@@ -7,7 +7,7 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 - Group 2 (accounts, sign-in, passwords, roles) is built on branch work/reuse-2-accounts (several commits), NOT pushed to GitHub yet; waiting for the owner's review.
   - Backend (backend/): FastAPI 0.115, SQLAlchemy async, Alembic, ONE migration 0001. 49 tests pass in Docker.
   - Frontend: sign-in, welcome, My account, Change password, Users (owner only). tsc, eslint, build clean; 58 vitest tests pass.
-  - Migration 0001 was approved by the owner (2026-12-06) with edits (email nullable + check, renames, index) and is regenerated in docs/migrations-sql/. NOT yet applied to the dev database `school_platform`: waiting for the owner to create .env (SECRET_KEY, OWNER_EMAIL, OWNER_PASSWORD), then start the api, seed the owner, run the browser check.
+  - Migration 0001 was approved by the owner (2026-12-06) with edits (email nullable + check, renames, index) and is regenerated in docs/migrations-sql/. APPLIED to the dev database `school_platform` (version 0001, 7 tables); owner seeded. Browser check done up to the sign-in page and a wrong-password message; the signed-in steps need the owner's own password (owner runs docs/test-lists/2026-12-06-accounts-sign-in.md). Use http://127.0.0.1:5173 (an older Vite on localhost/IPv6 has no API proxy).
   - Roles model (decided and built): users.role = owner | user; memberships table (school_id empty until group 3); parent from parent_links; student-only people have one live session, everyone else several.
 
   - Dev test list: docs/test-lists/2026-12-06-accounts-sign-in.md. PR text: docs/pr/reuse-2-accounts.md. Reuse log: docs/REUSE-FROM-LEARNSTICK.md (Group 2).
