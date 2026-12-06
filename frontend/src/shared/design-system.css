@@ -1,0 +1,336 @@
+/* ============================================================================
+   Redesign layer (designer's shared-design-system.css, 2026-11-12), ported:
+   - loaded LAST (main.tsx imports it after theme.css), so equal-specificity rules here win;
+   - no !important, no external fonts (the same fonts are self-hosted in /public/fonts);
+   - colours only through the --sp-* tokens defined at the top of theme.css, so every rule
+     follows Paper / Crisp / Slate;
+   - the designer's phone rules are re-stated at the end inside OUR breakpoint (900px) and
+     keep the Menu button working (the designer's version hid the nav for good).
+   Look and layout only: no rule here hides or adds a control.
+   ============================================================================ */
+
+body {
+  font-family: var(--font-body);
+  color: var(--sp-slate);
+  background-color: var(--sp-bg);
+  font-size: 14px; 
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3,
+h4,
+.modal-head h2 {
+  font-family: var(--font-display);
+  color: var(--sp-navy);
+  letter-spacing: -0.015em;
+}
+.modal-head h2 {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+code,
+pre {
+  font-family: var(--font-mono);
+}
+.brand {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: start;
+  gap: 11px;
+  padding: 4px 8px 14px;
+  margin-block-end: 4px;
+  border-block-end: 1px solid var(--sp-border-subtle);
+}
+.brand img {
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 10px;
+  object-fit: cover;
+  box-shadow: 0 2px 6px var(--sp-border);
+  flex-shrink: 0;
+}
+.brand > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.main {
+  padding: 24px 36px 64px;
+  max-inline-size: 1120px;
+}
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--sp-surface-3);
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius-control);
+  padding: 3px;
+}
+.lang-switch button {
+  border: none;
+  background: transparent;
+  color: var(--sp-slate);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: calc(var(--sp-radius-control) - 2px);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.lang-switch button:hover:not(.active) {
+  color: var(--sp-navy);
+}
+.lang-switch button.active {
+  background: var(--sp-btn-primary-bg);
+  color: var(--sp-btn-primary-fg);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+.sp-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-block-size: 36px;
+  padding-block: 6px;
+  padding-inline: 12px;
+  margin-inline-start: auto;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sp-ink);
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-border-strong);
+  border-radius: var(--sp-radius-control);
+  cursor: pointer;
+}
+.sp-theme-toggle:hover { background: var(--sp-surface-subtle); border-color: var(--sp-ink); }
+.sp-theme-toggle:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 2px; }
+@media (max-width: 599px) {
+.sp-theme-toggle {
+    inline-size: 44px;
+    block-size: 44px;
+    padding: 0;
+  }
+.sp-theme-toggle__text { display: none; }
+}
+.eyebrow,
+.sp-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sp-teal-ink);
+  margin-block-end: 6px;
+}
+.sp-eyebrow__dot {
+  background: var(--sp-teal);
+}
+.card,
+.sp-card,
+.modal {
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius-card);
+  box-shadow: var(--sp-shadow-card);
+}
+.btn,
+.sp-btn {
+  font-family: var(--font-body);
+  font-weight: 600;
+  border-radius: var(--sp-radius-control);
+  padding: 9px 18px;
+  font-size: 14px;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+  text-decoration: none;
+}
+.sp-btn--primary {
+  background: var(--sp-btn-primary-bg);
+  color: var(--sp-btn-primary-fg);
+  border: 1px solid var(--sp-btn-primary-bg);
+  box-shadow: var(--sp-shadow-btn);
+}
+.sp-btn--primary:hover:not(:disabled) {
+  background: var(--sp-primary);
+  border-color: var(--sp-primary);
+}
+.sp-btn--ghost {
+  background: var(--sp-surface);
+  color: var(--sp-navy);
+  border: 1px solid var(--sp-border);
+  box-shadow: none;
+}
+.sp-btn--ghost:hover:not(:disabled) {
+  background: var(--sp-surface-3);
+  border-color: var(--sp-slate);
+}
+.seg,
+.segmented {
+  background: var(--sp-surface-3);
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius-control);
+  padding: 4px;
+  box-shadow: none;
+}
+.seg-btn,
+.segmented button {
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--sp-slate);
+  border-radius: calc(var(--sp-radius-control) - 2px);
+  padding: 6px 15px;
+}
+.seg-btn.active,
+.segmented button.active {
+  background: var(--sp-btn-primary-bg);
+  color: var(--sp-btn-primary-fg);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+}
+.text-input,
+.select-input {
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius-input);
+  color: var(--sp-navy);
+  font-family: var(--font-body);
+  padding: 10px 14px;
+}
+.text-input:focus,
+.select-input:focus {
+  outline: none;
+  border-color: var(--sp-teal);
+  box-shadow: 0 0 0 3px var(--sp-tint-teal);
+}
+.chip,
+.sp-chip {
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: var(--sp-radius-pill);
+}
+.sp-chip--success {
+  background: var(--sp-success-bg);
+  color: var(--sp-green-ink);
+}
+.sp-chip--pending {
+  background: var(--sp-warning-bg);
+  
+  color: var(--sp-alarm-amber);
+}
+.sp-chip--danger {
+  background: var(--sp-danger-bg);
+  color: var(--sp-danger);
+}
+a {
+  color: var(--sp-blue);
+}
+a:where(:visited) {
+  color: var(--sp-blue);
+}
+a:where(:hover) {
+  color: var(--sp-teal);
+}
+blockquote {
+  font-family: var(--font-body);
+}
+:root {
+  --sp-chart-gap: #c98a1a;
+  --sp-chart-partial: #20a4d4;
+  --sp-chart-mastered: #1e7d4c;
+}
+html[data-theme="slate"] {
+  --sp-chart-gap: #bd851f;
+  --sp-chart-partial: #1e9fd6;
+  --sp-chart-mastered: #2fae6a;
+}
+.seg-gap { background: var(--sp-chart-gap); }
+.seg-partial { background: var(--sp-chart-partial); }
+.seg-mastered { background: var(--sp-chart-mastered); }
+@media (max-width: 900px) {
+.brand {
+    border-block-end: none;
+    padding: 2px 4px;
+    margin-block-end: 0;
+  }
+.main {
+    padding: 14px 14px 72px;
+    max-inline-size: none;
+  }
+}
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--sp-focus);
+  outline-offset: 2px;
+}
+.sp-btn--primary:hover:not(:disabled) {
+  background: var(--sp-primary-hover);
+  border-color: var(--sp-primary-hover);
+}
+.sp-btn--ghost {
+  border-color: var(--sp-border-strong);
+  color: var(--sp-ink);
+}
+:where(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])) {
+  border-radius: var(--sp-radius-control);
+}
+.text-input,
+.select-input,
+:where(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"])) {
+  border-color: var(--sp-control-border);
+}
+.text-input:focus,
+.select-input:focus {
+  border-color: var(--sp-focus);
+  box-shadow: 0 0 0 3px var(--sp-selected-bg);
+}
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--sp-primary);
+}
+.modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 36px;
+  min-block-size: 36px;
+  border-radius: var(--sp-radius-control);
+}
+@media (max-width: 599px) {
+.modal-close { min-inline-size: 44px; min-block-size: 44px; }
+}
+:where(select) {
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 12px;
+  min-block-size: 40px;
+  border: 1px solid var(--sp-control-border);
+}
+:where(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"], [type="hidden"])) {
+  background-color: var(--sp-surface);
+  color: var(--sp-ink);
+}
+.text-input:focus-visible,
+.select-input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+input:not([type="checkbox"], [type="radio"]):focus-visible {
+  outline: 2px solid var(--sp-focus);
+  outline-offset: 2px;
+}
+html[data-theme="slate"] .sp-btn--primary:disabled {
+  opacity: 1;
+  background: var(--sp-surface-subtle);
+  border: 1px dashed var(--sp-control-border);
+  color: var(--sp-muted-ink);
+  box-shadow: none;
+}

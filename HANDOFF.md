@@ -5,8 +5,9 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 ## Current state
 - Git repo created (main = "Starter kit"); core.hooksPath = .githooks; pre-push hook tested (blocks a .zip and a fake token, passes a clean push). No remote yet.
 - Decisions of 2026-12-06 are on branch work/decisions-2026-12-06 (not merged yet): stack, LRS, parents, monorepo, reuse rules.
-- No application code yet. Production: none. Online dev server: none yet (laptop only).
-- This PC: Git works. Node, Docker and Python 3.12 were NOT found by Claude Code (may be a stale PATH; owner to confirm) - needed before any build or test run.
+- Group 1 (design system + translations) built on branch work/reuse-1-design-translations, waiting for the owner's review: frontend/ scaffold, 44 tests, tsc/eslint/build clean on Node 26. Test list: docs/test-lists/2026-12-06-design-system-translations.md; PR text: docs/pr/reuse-1-design-translations.md.
+- No backend code yet. Production: none. Online dev server: none yet (laptop only).
+- This PC: Git, Node 26.14, npm 11, Python 3.12.10, Docker 29.10 installed. Claude's shell needs PATH additions for git/node (session started before install).
 - LearnStick export (read-only reference): C:\Users\User\Documents\learnstick-export, commit e820849e.
 
 ## Decisions taken
@@ -16,15 +17,13 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 - Themes and design system copied from LearnStick (Paper / Slate).
 
 ## Next steps
-1. Owner reviews the plan for reuse group 1 (design system + translations), then merges work/decisions-2026-12-06.
-2. Install/confirm Node LTS, Docker Desktop, Python 3.12 on the PC.
-3. Group 1 on its own branch, then stop for review; groups 2-6 follow one at a time (order in docs/DECISIONS.md).
-4. Prompt 2 (local Docker environment) is still to do; group 1 needs at least a minimal frontend scaffold.
+1. Owner: run the dev test list for group 1, review the branch, merge work/decisions-2026-12-06 then work/reuse-1-design-translations.
+2. Group 2: accounts, sign-in, passwords, roles (plan first; needs backend scaffold + Docker, i.e. prompt 2 pieces).
+3. Prompt 2 (local Docker environment) is still to do; groups 2-6 follow one at a time.
+4. Before prompt 4: verify the Yet Analytics LRS supports xAPI 1.0.3, State API and a cmi5 token flow.
 
 ## Open questions for the owner
-- Backend framework exactly as LearnStick? (confirm from LearnStick's repo)
 - Hosting provider and data location for the school.
-- Parents in the first version?
 - First integration: LTI with Moodle, Google Classroom, or Teams?
 - Product name and domain.
 

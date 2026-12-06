@@ -14,3 +14,6 @@
 - 2026-12-06 · Reuse order, one group per branch, stop for owner review after each: 1 design system + translations, 2 accounts/sign-in/passwords/roles, 3 schools/memberships/coordinator, 4 classes/rosters/Excel import/join codes with teacher approval, 5 content grants instead of book seats, 6 assignments on our own activity model · owner
 - 2026-12-06 · Neutral working name for the product until the owner chooses (name/domain, hosting provider, first integration are decided later) · owner
 - (to decide, later) Hosting provider and data location, first integration (Moodle LTI / Google Classroom / Teams), product name and domain
+- 2026-12-06 · Group 1: Arabic switched ON in the interface (ARABIC_ENABLED = true), Arabic bundle prepared and pending native review; missing keys fall back to English · brief lists AR/RTL as a target · owner (approved with the group 1 plan)
+- 2026-12-06 · Group 1: shared prefix renamed to `sp-` / `Sp*` / `--sp-*` (neutral working name) · remove LearnStick naming · Claude Code
+- 2026-12-06 · Node 26.14.0 works with Vite 5.4.21 and vitest 2.1.9 (build, tests, lint all pass). Node 26 hides jsdom's localStorage, so test-setup.ts adds an in-memory one for tests; no Node downgrade needed · Claude Code
