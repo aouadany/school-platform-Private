@@ -40,3 +40,11 @@ and follows the skills in .claude/skills/.
 Build phases 1-3 on the laptop. When you start LTI, Google Classroom, Teams, the card quiz on phones,
 or live sessions with real phones, create an online dev server with a domain and HTTPS
 (see docs/ARCHITECTURE.md, "Environments").
+
+## 5. Run group 2 (accounts) on your laptop
+1. Copy .env.example to .env (once) and fill SECRET_KEY, OWNER_EMAIL, OWNER_PASSWORD yourself. Never share .env.
+2. Review docs/migrations-sql/0001_initial_accounts_schema.sql, then tell Claude Code to apply it.
+3. Start the database and API: `docker compose -f docker-compose.dev.yml up -d db redis api`
+4. Create the owner once: `docker compose -f docker-compose.dev.yml run --rm api python -m app.seed_owner`
+5. Backend tests: `docker compose -f docker-compose.dev.yml run --rm api pytest -q`
+6. Web app: in the frontend folder, `npm run dev`, then open http://127.0.0.1:5173/login

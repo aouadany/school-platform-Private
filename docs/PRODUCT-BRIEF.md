@@ -33,14 +33,18 @@ classes, people, content and data. The owner is also the publisher of ready-made
 - Card quiz: printed cards (own marker design), teacher scans with phone camera; MCQ up to 4 options and
   true/false; images never stored.
 - Tracking and reports: xAPI to one LRS; dashboards per student, class, objective, activity; parent view.
-- Import/export: SCORM 1.2/2004, cmi5, H5P, IMS Common Cartridge, plain HTML. Protected publisher
+- Import/export: cmi5 first (dual cmi5 + SCORM 1.2 packages accepted); later SCORM 1.2/2004 playback and SCORM-only
+  import, H5P, IMS Common Cartridge, plain HTML. Protected publisher
   content leaves only as an LTI link.
 - Integrations: LTI 1.3 Advantage (Deep Linking, grade passback, rosters), Google Classroom, Microsoft Teams.
 - Languages: EN / FR / AR (RTL). Themes Paper (light) / Slate (dark).
 
 ## Phases (each ends with a gate the school can see)
 1. Core — accounts, schools, roles with parents, classes, imports, design. Gate: everyone can sign in.
-2. Content and tracking — activity types, HTML and cmi5 lessons, LRS, SCORM import, protection.
+2. Content and tracking — activity types, HTML and cmi5 lessons, LRS, protection. cmi5 is the format played and
+   tracked first. A dual package (cmi5 + SCORM 1.2) is accepted: its cmi5 part is validated and used, the SCORM files
+   are kept untouched and the package is marked "also has SCORM". SCORM playback and SCORM-only import are postponed
+   to a later stage; a package without cmi5.xml is refused for now with a clear message.
    Gate: a class follows a course and every action is tracked.
 3. Library and builder — library, builder, H5P blocks, LearnStick questions, conditional assignments.
    Gate: teachers build and assign their own activities.

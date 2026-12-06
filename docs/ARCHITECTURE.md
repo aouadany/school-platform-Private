@@ -19,15 +19,44 @@
 - content.<domain> — protected content only (different origin from the app).
 - lrs.<domain> or internal — the LRS endpoint used by cmi5 launches.
 
+## School branding (plan, built in group 3)
+- Stored with the school: display name, logo (PNG or sanitized SVG), favicon, optional sign-in image, one brand colour.
+- Files: PNG limited by size and pixel dimensions; SVG passed through an allowlist sanitizer (no scripts, no event
+  attributes, no external references); kept in object storage and served with safe content types.
+- Colour: from the brand colour we compute the accent tokens for Paper and Slate (base, hover, text-on-accent, soft
+  background). Each pair is checked against WCAG 2.2 AA; we adjust the shade, or refuse the colour with a clear message.
+  Only accent tokens change. Layout, spacing and the two themes stay ours.
+- School admin edits branding on a settings page with a live preview, saved only on confirmation.
+- Applied on the sign-in page and the app shell of that school; emails use the school name and logo.
+
+## School address (plan, built at going live)
+- Default: <school>.<platform-domain>, one wildcard certificate, set by the owner.
+- Optional own domain (for example learn.school.example): the school adds a CNAME; the owner registers the domain to
+  the school; HTTPS certificates are issued automatically on demand (Let's Encrypt), ONLY for registered domains.
+- Tenant resolution: from the Host header against a table of registered hosts. An unknown host is refused (no default
+  tenant, no certificate issued).
+- Cookies are per domain (no shared parent-domain cookie), so a school domain never receives another school's session.
+- Protected content always stays on the separate content domain, whatever the school address is.
+- Phase 5 (LTI, OIDC, Classroom, Teams): redirect URIs and LTI launch URLs are registered per school domain.
+
 ## Main data (sketch)
 | Area | Records |
 | --- | --- |
+| Person | user (platform level owner / user), memberships (school role per school, several allowed; school empty until group 3), parent link (parent = has linked children) |
 | School | school, member (role), class, enrolment, parent link |
 | Catalogue | content node (subject/year/chapter/part), grant (school, node, dates, seats) |
 | Content | library item (kind, tags, rights), activity (JSON blocks), version, package (scorm/cmi5/h5p) |
 | Teaching | course, unit, assignment (dates, conditions, attempts), live session, card set |
 | Tracking | statements (in LRS), progress summary per student and activity |
 | Integrations | LTI platform registration and deployment, Google/Microsoft link per school |
+
+## Package upload (phase 2)
+- Accepts a zip with cmi5.xml at the root, alone or inside a dual cmi5 + SCORM 1.2 package. Validated before storing.
+- The cmi5 part is what is launched and tracked. The SCORM files (imsmanifest.xml and its resources) are stored
+  untouched, and the package record carries a flag "has_scorm" (and the SCORM version read from the manifest), so SCORM
+  can be switched on later without a re-upload.
+- A package with no cmi5.xml (SCORM-only) is refused for now with a clear message ("SCORM-only packages are not
+  supported yet; ask the publisher for a cmi5 or dual package"). SCORM runtime (scorm-again) is not adopted yet.
 
 ## cmi5 launch (summary)
 1. Student opens an activity; API creates a registration and a one-time auth token.
