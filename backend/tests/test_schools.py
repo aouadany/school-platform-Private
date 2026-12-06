@@ -155,3 +155,33 @@ async def test_the_database_itself_refuses_bad_slugs_roles_and_oversized_images(
             s.add(bad)
             with pytest.raises(IntegrityError):
                 await s.commit()
+
+
+async def test_a_school_with_memberships_cannot_be_deleted_but_one_without_can():
+    """No Delete school in the app; and even a hand-written DELETE is refused while people hold roles in it (RESTRICT).
+    The images go with the school (CASCADE); the audit rows stay (SET NULL)."""
+    import pytest
+    from sqlalchemy import delete, select
+    from sqlalchemy.exc import IntegrityError
+
+    from app.models import Membership, MembershipEvent, SchoolAsset
+    school = await make_school("Held")
+    await make_user("teacher", email="held@example.test", school=school)
+    async with AsyncSessionLocal() as s:
+        with pytest.raises(IntegrityError):
+            await s.execute(delete(School).where(School.id == school.id))
+            await s.commit()
+    async with AsyncSessionLocal() as s:
+        assert await s.get(School, school.id) is not None
+        assert (await s.execute(select(Membership).where(Membership.school_id == school.id))).first() is not None
+    empty = await make_school("Empty")
+    async with AsyncSessionLocal() as s:
+        s.add(SchoolAsset(school_id=empty.id, kind="logo", content_type="image/png", data=b"\x00" * 10, width=64, height=64))
+        s.add(MembershipEvent(school_id=empty.id, role="teacher", action="added"))
+        await s.commit()
+        await s.execute(delete(School).where(School.id == empty.id))
+        await s.commit()
+    async with AsyncSessionLocal() as s:
+        assert (await s.execute(select(SchoolAsset).where(SchoolAsset.school_id == empty.id))).first() is None
+        ev = (await s.execute(select(MembershipEvent).where(MembershipEvent.school_id.is_(None)))).scalars().all()
+        assert len(ev) == 1 and ev[0].role == "teacher"

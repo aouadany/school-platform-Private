@@ -62,7 +62,7 @@ DELETE FROM memberships WHERE school_id IS NULL;
 
 ALTER TABLE memberships ALTER COLUMN school_id SET NOT NULL;
 
-ALTER TABLE memberships ADD CONSTRAINT fk_memberships_school_id_schools FOREIGN KEY(school_id) REFERENCES schools (id) ON DELETE CASCADE;
+ALTER TABLE memberships ADD CONSTRAINT fk_memberships_school_id_schools FOREIGN KEY(school_id) REFERENCES schools (id) ON DELETE RESTRICT;
 
 ALTER TABLE memberships DROP CONSTRAINT uq_memberships_user_school_role;
 

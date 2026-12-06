@@ -71,7 +71,7 @@ def upgrade() -> None:
     # Group 2 "pending" memberships have no school: remove them (see the note at the top).
     op.execute("DELETE FROM memberships WHERE school_id IS NULL")
     op.alter_column('memberships', 'school_id', existing_type=sa.UUID(), nullable=False)
-    op.create_foreign_key(op.f('fk_memberships_school_id_schools'), 'memberships', 'schools', ['school_id'], ['id'], ondelete='CASCADE')
+    op.create_foreign_key(op.f('fk_memberships_school_id_schools'), 'memberships', 'schools', ['school_id'], ['id'], ondelete='RESTRICT')
     # The old unique treated an empty school as one value; now a plain unique is enough.
     op.drop_constraint('uq_memberships_user_school_role', 'memberships', type_='unique')
     op.create_unique_constraint('uq_memberships_user_school_role', 'memberships', ['user_id', 'school_id', 'role'])
