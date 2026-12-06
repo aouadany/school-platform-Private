@@ -164,6 +164,12 @@ export const en = {
       duplicate: "This person already has this role in this school.",
       lastAdmin: "A school must keep at least one active school admin. Appoint another one first.",
       unlinkFirst: "Unlink the children first (More → Link a child), then remove the Parent role.",
+      studentConfirm: {
+        title: "Remove the Student role of {{name}}?",
+        body_one: "This also removes them from {{count}} class, including their class history. To keep their history when a student leaves the school, turn the account off instead.",
+        body_other: "This also removes them from {{count}} classes, including their class history. To keep their history when a student leaves the school, turn the account off instead.",
+        confirm: "Remove the role and the class places",
+      },
     },
     schools: {
       title: "Schools",

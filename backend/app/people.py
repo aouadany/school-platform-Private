@@ -15,7 +15,7 @@ from sqlalchemy.orm import aliased
 from app import accounts, password_history, sessions, usernames
 from app.api.schemas import ChildOut, MembershipOut, TeacherOut, UserCreateIn, UserOut
 from app.api.security import generate_temp_password, hash_password, temp_password_fields
-from app.models import CoordinatorTeacher, Membership, MembershipEvent, ParentLink, School, User
+from app.models import ClassStudent, CoordinatorTeacher, Membership, MembershipEvent, ParentLink, School, User
 from app.school_access import ADMIN, Actor, roles_in_school
 
 # Only the owner and school admins create people (a coordinator creates no accounts): every role.
@@ -118,6 +118,13 @@ async def _other_active_admins(session: AsyncSession, school_id: uuid.UUID, excl
 
 LAST_ADMIN = "a school must keep at least one active school admin"
 UNLINK_FIRST = "Unlink the children first"
+
+
+async def class_place_count(session: AsyncSession, user_id: uuid.UUID, school_id: uuid.UUID) -> int:
+    """How many class places (ANY status, left ones too: they are history) a person has in a school. Removing their Student
+    role deletes all of them, so the screen warns first (owner rule 2026-12-07: leaving the school = turn the account off)."""
+    return (await session.execute(select(func.count()).select_from(ClassStudent).where(
+        ClassStudent.student_id == user_id, ClassStudent.school_id == school_id))).scalar_one()
 
 
 async def assigned_teachers(session: AsyncSession, school_id: uuid.UUID, coordinator_id: uuid.UUID) -> list[TeacherOut]:

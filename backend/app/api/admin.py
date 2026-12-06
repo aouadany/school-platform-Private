@@ -102,6 +102,13 @@ async def owner_add_role(user_id: uuid.UUID, body: OwnerRoleIn, owner: User = De
     return (await people.user_out(session, user)).memberships
 
 
+@router.get("/users/{user_id}/class-places")
+async def owner_class_places(user_id: uuid.UUID, school_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> dict[str, int]:
+    """Class places (any status) of a person in one school: the warning before removing their Student role."""
+    user = await _person(session, user_id)
+    return {"count": await people.class_place_count(session, user.id, school_id)}
+
+
 @router.delete("/users/{user_id}/memberships/{membership_id}", response_model=list[MembershipOut])
 async def owner_remove_role(user_id: uuid.UUID, membership_id: uuid.UUID, owner: User = Depends(require_owner),
                             session: AsyncSession = Depends(get_session)) -> list[MembershipOut]:

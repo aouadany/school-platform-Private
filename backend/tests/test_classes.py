@@ -357,3 +357,31 @@ async def test_a_class_reset_never_lists_or_logs_the_password(client, capsys):
         assert secret not in (await client.get(url, headers=ht1)).text
     out = capsys.readouterr()
     assert secret not in out.out and secret not in out.err
+
+
+async def test_class_places_count_any_status_and_only_this_school(client):
+    w = await world()
+    c1 = await new_class(client, w, name="One", teachers=(w.t1,))
+    c2 = await new_class(client, w, name="Two", teachers=(w.t1,))
+    await fill(client, w, c1, [w.s1])
+    await fill(client, w, c2, [w.s1])
+    ha = await hdr(client, "admin.a@example.test")
+    url = f"/api/schools/{w.a.id}/users/{w.s1.id}/class-places"
+    assert (await client.get(url, headers=ha)).json() == {"count": 2}
+    await client.delete(c(w.a, f"/{c1['id']}/students/{w.s1.id}"), headers=ha)  # left: still history, still counted
+    assert (await client.get(url, headers=ha)).json() == {"count": 2}
+    assert (await client.get(f"/api/schools/{w.a.id}/users/{w.s2.id}/class-places", headers=ha)).json() == {"count": 0}
+    assert (await client.get(f"/api/schools/{w.a.id}/users/{w.sb.id}/class-places", headers=ha)).status_code == 404  # school B's student
+    for who in ("t1.a@example.test", "coord.a@example.test", "s1.a@example.test"):
+        assert (await client.get(url, headers=await hdr(client, who))).status_code == 403
+    ho = await hdr(client, "owner@example.test")
+    assert (await client.get(f"/api/admin/users/{w.s1.id}/class-places?school_id={w.a.id}", headers=ho)).json() == {"count": 2}
+    assert (await client.get(f"/api/admin/users/{w.s1.id}/class-places?school_id={w.b.id}", headers=ho)).json() == {"count": 0}
+    assert (await client.get(f"/api/admin/users/{w.s1.id}/class-places?school_id={w.a.id}", headers=ha)).status_code == 403
+    # Removing the Student role really does delete every place (the warning is true).
+    roles = (await client.get(f"/api/schools/{w.a.id}/users/{w.s1.id}/roles", headers=ha)).json()
+    mid = next(m["id"] for m in roles if m["role"] == "student")
+    assert (await client.delete(f"/api/schools/{w.a.id}/users/{w.s1.id}/roles/{mid}", headers=ha)).status_code == 200
+    async with AsyncSessionLocal() as s2:
+        left = (await s2.execute(select(ClassStudent).where(ClassStudent.student_id == w.s1.id))).scalars().all()
+    assert left == []

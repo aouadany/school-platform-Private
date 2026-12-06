@@ -215,6 +215,8 @@ export interface PeopleApi {
   unlinkChild?: (parent_id: string, child_id: string) => Promise<{ ok: boolean }>;
   addRole: (userId: string, role: string, schoolId?: string) => Promise<MembershipRow[]>;
   removeRole: (userId: string, membershipId: string) => Promise<MembershipRow[]>;
+  /** Class places (any status) a person has in a school: the warning before removing their Student role. */
+  classPlaces: (userId: string, schoolId: string) => Promise<{ count: number }>;
   /** Coordinators' teachers (one school only). */
   listTeachers?: (coordinatorId: string) => Promise<TeacherRow[]>;
   setTeachers?: (coordinatorId: string, teacherIds: string[]) => Promise<TeacherRow[]>;
@@ -228,6 +230,7 @@ export function peopleApi(schoolId: string | null): PeopleApi {
       resetPassword: (id, pw) => request("POST", `/api/admin/users/${id}/reset-password`, pw ? { new_password: pw } : {}),
       addRole: (id, role, school_id) => request("POST", `/api/admin/users/${id}/memberships`, { role, school_id }),
       removeRole: (id, mid) => request("DELETE", `/api/admin/users/${id}/memberships/${mid}`),
+      classPlaces: (id, sid) => request("GET", `/api/admin/users/${id}/class-places${qs({ school_id: sid })}`),
     };
   }
   const base = `/api/schools/${schoolId}`;
@@ -241,6 +244,7 @@ export function peopleApi(schoolId: string | null): PeopleApi {
     unlinkChild: (parent_id, child_id) => request("DELETE", `${base}/parent-links`, { parent_id, child_id }),
     addRole: (id, role) => request("POST", `${base}/users/${id}/roles`, { role }),
     removeRole: (id, mid) => request("DELETE", `${base}/users/${id}/roles/${mid}`),
+    classPlaces: (id) => request("GET", `${base}/users/${id}/class-places`),
     listTeachers: (id) => request<TeacherRow[]>("GET", `${base}/users/${id}/teachers`),
     setTeachers: (id, teacher_ids) => request<TeacherRow[]>("PUT", `${base}/users/${id}/teachers`, { teacher_ids }),
   };

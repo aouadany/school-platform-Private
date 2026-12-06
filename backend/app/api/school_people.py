@@ -102,6 +102,13 @@ async def reset_password(user_id: uuid.UUID, body: ResetPasswordIn, actor: Actor
     return PasswordResetOut(temporary_password=await people.reset_password(session, actor.user, person, body.new_password))
 
 
+@router.get("/users/{user_id}/class-places")
+async def class_places(user_id: uuid.UUID, actor: Actor = Depends(staff), session: AsyncSession = Depends(get_session)) -> dict[str, int]:
+    """How many class places this person has in this school (any status). Used by the "Remove the Student role" warning."""
+    person = await get_person(session, actor, user_id)
+    return {"count": await people.class_place_count(session, person.id, actor.school.id)}
+
+
 @router.get("/users/{user_id}/password-history", response_model=list[PasswordEventOut])
 async def password_history_of(user_id: uuid.UUID, actor: Actor = Depends(staff),
                               session: AsyncSession = Depends(get_session)) -> list[PasswordEventOut]:

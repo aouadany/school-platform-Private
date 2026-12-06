@@ -265,6 +265,57 @@ describe("Assign teachers", () => {
   });
 });
 
+describe("Remove the Student role (class places)", () => {
+  async function openKid(count: number) {
+    const base = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/schools/s1/users/k1/class-places") { calls.push(`GET ${url}`); return json(200, { count }); }
+      return base(url, init);
+    }));
+    render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
+    await chooseFromMore("Kai Kid", "Edit roles of Kai Kid");
+    await screen.findByText("Current roles");
+  }
+  const deletes = () => calls.filter((c) => c.startsWith("DELETE"));
+
+  it("asks first, in our dialog, when the student has class places, and says how many", async () => {
+    vi.spyOn(window, "confirm").mockImplementation(() => { throw new Error("native confirm must not be used"); });
+    await openKid(3);
+    fireEvent.click(screen.getByRole("button", { name: "Remove the role Student" }));
+    const dialog = await screen.findByRole("dialog", { name: "Remove the Student role of Kai Kid?" });
+    expect(dialog.textContent).toContain("This also removes them from 3 classes, including their class history. To keep their history when a student leaves the school, turn the account off instead.");
+    expect(deletes()).toEqual([]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Remove the Student role of Kai Kid?" })).toBeNull());
+    expect(deletes()).toEqual([]); // cancelling changes nothing
+    fireEvent.click(screen.getByRole("button", { name: "Remove the role Student" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Remove the Student role of Kai Kid?" })).getByRole("button", { name: "Remove the role and the class places" }));
+    await waitFor(() => expect(deletes()).toEqual(["DELETE /api/schools/s1/users/k1/roles/k1-student"]));
+  });
+
+  it("uses the singular for one class", async () => {
+    await openKid(1);
+    fireEvent.click(screen.getByRole("button", { name: "Remove the role Student" }));
+    expect((await screen.findByRole("dialog", { name: "Remove the Student role of Kai Kid?" })).textContent).toContain("This also removes them from 1 class, including");
+  });
+
+  it("removes at once, with no dialog, when the student has no class place", async () => {
+    await openKid(0);
+    fireEvent.click(screen.getByRole("button", { name: "Remove the role Student" }));
+    await waitFor(() => expect(deletes()).toEqual(["DELETE /api/schools/s1/users/k1/roles/k1-student"]));
+    expect(screen.queryByRole("dialog", { name: "Remove the Student role of Kai Kid?" })).toBeNull();
+  });
+
+  it("does not even ask for the count when the role is not Student", async () => {
+    render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
+    await chooseFromMore("Tina Teacher", "Edit roles of Tina Teacher");
+    await screen.findByText("Current roles");
+    fireEvent.click(screen.getByRole("button", { name: "Remove the role Teacher" }));
+    await waitFor(() => expect(deletes()).toHaveLength(1));
+    expect(calls.some((c) => c.includes("class-places"))).toBe(false);
+  });
+});
+
 describe("Remove Parent while children are linked", () => {
   it("shows the clear refusal (Unlink the children first)", async () => {
     roleReply = (method) => (method === "DELETE" ? json(409, { detail: "Unlink the children first" }) : json(200, PARENT.memberships));

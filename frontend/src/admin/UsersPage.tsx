@@ -204,7 +204,10 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
     }
   }
 
-  async function removeMembership(m: MembershipRow) {
+  // Removing the Student role deletes the person's class places (and their class history): ask first, in our Modal.
+  const [confirmRemove, setConfirmRemove] = useState<{ m: MembershipRow; count: number } | null>(null);
+
+  async function doRemove(m: MembershipRow) {
     if (!editing) return;
     setRolesError(null);
     try {
@@ -213,6 +216,23 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
     } catch (err) {
       setRolesError(errorKey(err));
     }
+  }
+
+  async function removeMembership(m: MembershipRow) {
+    if (!editing) return;
+    if (m.role === "student") {
+      try {
+        const { count } = await api.classPlaces(editing.id, m.school_id);
+        if (count > 0) {
+          setConfirmRemove({ m, count });
+          return;
+        }
+      } catch (err) {
+        setRolesError(errorKey(err));
+        return;
+      }
+    }
+    await doRemove(m);
   }
 
   // --- Assign teachers: a coordinator's teachers (school admin or owner, one school).
@@ -475,6 +495,17 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
         </div>
         {rolesError && <p role="alert" style={{ color: "var(--sp-danger)" }}>{t(rolesError)}</p>}
         <SpButton onClick={addMembership} disabled={!addRole || (schoolId === null && !addSchool)}>{t("admin.roles.addSubmit")}</SpButton>
+      </Modal>
+      <Modal
+        open={confirmRemove !== null}
+        onClose={() => setConfirmRemove(null)}
+        title={t("admin.roles.studentConfirm.title", { name: editing?.display_name })}
+        footer={<SpButton variant="secondary" onClick={() => setConfirmRemove(null)}>{t("dialog.cancel")}</SpButton>}
+      >
+        <p>{t("admin.roles.studentConfirm.body", { count: confirmRemove?.count ?? 0 })}</p>
+        <SpButton onClick={() => { const m = confirmRemove?.m; setConfirmRemove(null); if (m) void doRemove(m); }}>
+          {t("admin.roles.studentConfirm.confirm")}
+        </SpButton>
       </Modal>
       <Modal
         open={reveal !== null}

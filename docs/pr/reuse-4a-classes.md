@@ -10,14 +10,15 @@ Branch: `work/reuse-4-classes` (from main after group 3). Plan: docs/GROUP-4-PLA
 - Roster: admin or the class's teacher adds students (by a name search that needs two letters, shows at most 20, name and username only, never email, never another school) and removes them (the row stays as history, status "left"). Archived classes accept no new students.
 - Password reset for a student of a class (teacher, coordinator, admin), same dialog as People (generate or type), recorded in `password_events` with the actor. Teacher/coordinator limits: the student is ACTIVE in the class, the class is not archived, the person holds only the Student role in this school, belongs to no other school, and is not the actor. Recomputed on every request: it ends at once when the student leaves, the class is archived, or the teacher is unassigned or removed from the class.
 - Screens: Classes (admin, teacher, coordinator), one class page, My classes (student), "Classes" link per teacher on My teachers; navigation per role; route guards by the selected school's roles.
+- Owner rule: Edit roles asks before removing the Student role from someone with class places (any status), in our Modal, with the count; leaving the school means turning the account off (keeps history). New `class-places` count routes.
 - Dev seed now also makes four classes (three in School A, one in B).
 
 ## Database change (0003, additive)
 New tables `classes`, `class_teachers`, `class_students` (no existing table changes). Down drops them.
 
 ## Tests
-- Backend: 94 pass (17 new in tests/test_classes.py): creation rules, name uniqueness and archiving, who sees what, coordinator scope and read-only, roster add/remove/re-add, the picker's limits, role removal removes the person from classes, every route from the wrong school (404), database-level isolation, reset rules (teacher, coordinator, limits, power ends at once, recorded actor, password never listed or logged).
-- Frontend: 118 pass; tsc, eslint clean. New: classes list per role, class page per role, add student, reset dialog (generate and type), My classes, navigation and guards, labels on the new pages.
+- Backend: 95 pass (18 new in tests/test_classes.py): creation rules, name uniqueness and archiving, who sees what, coordinator scope and read-only, roster add/remove/re-add, the picker's limits, role removal removes the person from classes, every route from the wrong school (404), database-level isolation, reset rules (teacher, coordinator, limits, power ends at once, recorded actor, password never listed or logged).
+- Frontend: 122 pass; tsc, eslint clean. New: classes list per role, class page per role, add student, reset dialog (generate and type), My classes, navigation and guards, labels on the new pages.
 
 ## Not in this PR
 Join codes and approval (4b), Excel import (4c), assignments and content grants (later groups).

@@ -164,6 +164,13 @@ export const fr = {
       duplicate: "Cette personne a déjà ce rôle dans cette école.",
       lastAdmin: "Une école doit garder au moins un administrateur actif. Nommez d'abord un autre administrateur.",
       unlinkFirst: "Détachez d'abord les enfants (Plus → Lier un enfant), puis retirez le rôle Parent.",
+      studentConfirm: {
+        title: "Retirer le rôle d'élève de {{name}} ?",
+        body_one: "Cela le retire aussi de {{count}} classe, y compris son historique de classe. Pour conserver son historique quand un élève quitte l'école, désactivez plutôt le compte.",
+        body_many: "Cela le retire aussi de {{count}} classes, y compris son historique de classe. Pour conserver son historique quand un élève quitte l'école, désactivez plutôt le compte.",
+        body_other: "Cela le retire aussi de {{count}} classes, y compris son historique de classe. Pour conserver son historique quand un élève quitte l'école, désactivez plutôt le compte.",
+        confirm: "Retirer le rôle et les places en classe",
+      },
     },
     schools: {
       title: "Écoles",
