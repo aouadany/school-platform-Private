@@ -26,3 +26,6 @@ coverage/
 Thumbs.db
 *.tsbuildinfo
 .vite/
+
+# local dev files (generated logins etc.)
+.local/

@@ -60,8 +60,8 @@ export function LoginPage() {
           </div>
           <PasswordField label={t("auth.login.password")} autoComplete="current-password" value={password}
             onChange={(e) => setPassword(e.target.value)} />
-          <label style={{ display: "flex", gap: 8, alignItems: "center", marginBlock: 12 }}>
-            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+          <label htmlFor="login-remember" style={{ display: "flex", gap: 8, alignItems: "center", marginBlock: 12 }}>
+            <input id="login-remember" type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
             {t("auth.login.remember")}
           </label>
           {error && (

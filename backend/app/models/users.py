@@ -42,6 +42,8 @@ class User(Base):
     temp_password_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     temp_password_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     temp_password_issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The school whose staff created this person. Lets a school see a parent it just created, before any child is linked.
+    home_school_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("schools.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = created_at_column()
 
 
@@ -55,6 +57,7 @@ def _split_name(mapper, connection, target: "User") -> None:  # noqa: ARG001 - S
 
 event.listen(User, "before_insert", _split_name)
 
+Index("ix_users_home_school_id", User.home_school_id)
 # One account per sign-in name, ignoring capitals.
 Index("uq_users_username_lower", func.lower(User.username), unique=True, postgresql_where=User.username.isnot(None))
 Index("uq_users_email_lower", func.lower(User.email), unique=True)

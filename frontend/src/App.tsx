@@ -1,33 +1,65 @@
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
 
 import { ChangePasswordPage } from "./account/ChangePasswordPage";
 import { MyAccountPage } from "./account/MyAccountPage";
-import { UsersPage } from "./admin/UsersPage";
+import { MyTeachersPage } from "./admin/MyTeachersPage";
+import { SchoolSettingsPage } from "./admin/SchoolSettingsPage";
+import { SchoolsPage } from "./admin/SchoolsPage";
+import { PeoplePage } from "./admin/UsersPage";
 import { useAuth } from "./auth/AuthContext";
 import { LoginPage } from "./auth/LoginPage";
 import { RequireRole } from "./auth/RequireRole";
 import { roleKeys } from "./auth/roles";
+import { SchoolProvider, useSchool } from "./schools/SchoolContext";
+import { SchoolSwitcher } from "./schools/SchoolSwitcher";
+import { ARABIC_ENABLED } from "./shared/features";
 import { LanguageSwitcher } from "./shared/LanguageSwitcher";
 import { StyleGuide } from "./shared/primitives/StyleGuide";
 import { SpButton } from "./shared/primitives";
 import { ThemeSwitcher } from "./shared/ThemeSwitcher";
 
-/** The app chrome for a signed-in person: brand, name, account link, language, theme, sign out. */
+/** Arabic is offered when the master switch is on AND (the owner, who reviews it, or the selected school turned it on). */
+function HeaderLanguage() {
+  const { i18n } = useTranslation();
+  const { user } = useAuth();
+  const { current } = useSchool();
+  const allowed = ARABIC_ENABLED && (user?.role === "owner" || Boolean(current?.arabic_enabled));
+  useEffect(() => {
+    if (!allowed && i18n.language.startsWith("ar")) void i18n.changeLanguage("en");
+  }, [allowed, i18n]);
+  return <LanguageSwitcher arabic arabicEnabled={allowed} />;
+}
+
+/** The app chrome for a signed-in person: brand (the school's name when one is selected), nav, school switcher,
+ *  account link, language, theme, sign out. */
 function Shell() {
   const { t } = useTranslation();
   const { user, signOut } = useAuth();
+  const { current, myRoles, logoUrl } = useSchool();
   const nav = useNavigate();
+  const owner = user?.role === "owner";
+  const admin = (owner && current !== null) || myRoles.includes("school_admin");
+  const people = owner || myRoles.includes("school_admin"); // a coordinator has no People page, only My teachers
+  const coordinator = !owner && myRoles.includes("coordinator");
   return (
     <>
       <header style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between", padding: "12px 24px" }}>
-        <nav aria-label={t("nav.main")} style={{ display: "flex", gap: 16, alignItems: "center" }}>
-          <Link to="/"><strong>{t("brand")}</strong></Link>
-          {user?.role === "owner" && <Link to="/admin/users">{t("admin.users.title")}</Link>}
+        <nav aria-label={t("nav.main")} style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
+          <Link to="/" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            {logoUrl && <img src={logoUrl} alt="" style={{ blockSize: 32, maxInlineSize: 120, objectFit: "contain" }} />}
+            <strong>{current?.name ?? t("brand")}</strong>
+          </Link>
+          {owner && <Link to="/admin/schools">{t("admin.schools.title")}</Link>}
+          {people && <Link to="/people">{t("admin.users.title")}</Link>}
+          {coordinator && <Link to="/my-teachers">{t("nav.myTeachers")}</Link>}
+          {admin && <Link to="/school/settings">{t("admin.school.title")}</Link>}
         </nav>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <SchoolSwitcher />
           <Link to="/account">{user?.display_name}</Link>
-          <LanguageSwitcher arabic />
+          <HeaderLanguage />
           <ThemeSwitcher />
           <SpButton variant="secondary" onClick={() => signOut().then(() => nav("/login", { replace: true }))}>
             {t("auth.signOut")}
@@ -54,29 +86,56 @@ function Home() {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/design-system" element={<StyleGuide />} />
-      <Route
-        element={
-          <RequireRole>
-            <Shell />
-          </RequireRole>
-        }
-      >
-        <Route index element={<Home />} />
-        <Route path="/account" element={<MyAccountPage />} />
-        <Route path="/change-password" element={<ChangePasswordPage />} />
+    <SchoolProvider>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/design-system" element={<StyleGuide />} />
         <Route
-          path="/admin/users"
           element={
-            <RequireRole roles={["owner"]}>
-              <UsersPage />
+            <RequireRole>
+              <Shell />
             </RequireRole>
           }
-        />
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        >
+          <Route index element={<Home />} />
+          <Route path="/account" element={<MyAccountPage />} />
+          <Route path="/change-password" element={<ChangePasswordPage />} />
+          <Route
+            path="/admin/schools"
+            element={
+              <RequireRole roles={["owner"]}>
+                <SchoolsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/people"
+            element={
+              <RequireRole roles={["owner", "school_admin"]} inSchool={["school_admin"]}>
+                <PeoplePage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/my-teachers"
+            element={
+              <RequireRole roles={["coordinator"]} inSchool={["coordinator"]}>
+                <MyTeachersPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/school/settings"
+            element={
+              <RequireRole roles={["owner", "school_admin"]} inSchool={["school_admin"]}>
+                <SchoolSettingsPage />
+              </RequireRole>
+            }
+          />
+          <Route path="/admin/users" element={<Navigate to="/people" replace />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </SchoolProvider>
   );
 }

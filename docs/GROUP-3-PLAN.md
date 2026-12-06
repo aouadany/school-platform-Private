@@ -1,5 +1,7 @@
 # Group 3 plan: schools, memberships, coordinator, branding
 
+> **Superseded in part (owner, 2026-12-06):** Parent is now an explicit membership role, and the coordinator has no people powers (only "My teachers", with teachers assigned by a school admin). See the last entry of docs/DECISIONS.md. The tables below describe the first plan.
+
 Status: PLAN ONLY, for the owner's review. Nothing here is built. Branch when approved: `work/reuse-3-schools`.
 
 ## Goal

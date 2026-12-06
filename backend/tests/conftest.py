@@ -26,7 +26,7 @@ os.environ["APP_ENV"] = "test"
 
 # Imported after the environment is set (the engine reads DATABASE_URL at import).
 from httpx import ASGITransport, AsyncClient  # noqa: E402
-from sqlalchemy import text  # noqa: E402
+from sqlalchemy import select, text  # noqa: E402
 
 from app import accounts  # noqa: E402
 from app.api import security  # noqa: E402
@@ -56,7 +56,8 @@ def _database():
 async def _clean():
     yield
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE auth_rate_limits, password_events, parent_links, memberships, sessions, users CASCADE"))
+        await conn.execute(text("TRUNCATE auth_rate_limits, password_events, parent_links, coordinator_teachers, membership_events, memberships, "
+                                "school_assets, schools, sessions, users CASCADE"))
 
 
 @pytest_asyncio.fixture
@@ -71,26 +72,54 @@ PASSWORD = "correct-horse-battery"  # a test-only value, used only against the t
 AUTO = object()  # make_user: "invent an email"; pass email=None for an account with no email
 
 
-async def make_user(role="teacher", email=AUTO, password=PASSWORD, also=(), **fields):
+async def make_school(name="Test School", **fields):
+    from app.models import School
+    async with AsyncSessionLocal() as s:
+        school = School(name=name, **fields)
+        s.add(school)
+        await s.commit()
+        return school
+
+
+async def _default_school():
+    """The school a test person joins when the test does not name one (made once per test)."""
+    from app.models import School
+    async with AsyncSessionLocal() as s:
+        found = (await s.execute(select(School).where(School.name == "Default School"))).scalars().first()
+    return found or await make_school("Default School")
+
+
+async def make_user(role="teacher", email=AUTO, password=PASSWORD, also=(), school=None, **fields):
     """Insert an account directly (bypassing the API) with a password of the person's own choosing.
 
     ``role``: "owner" is the platform owner; a school role (school_admin, coordinator, teacher, student) is a person
-    with that (school-less) membership; "parent" is a plain person (parenthood comes from parent links); "none" is a
-    person with no role at all. ``also`` adds more school roles to the same person."""
+    with that membership in ``school`` (a default school when none is given), "parent" included; "none" is a person with
+    no role at all. ``also``
+    adds more school roles to the same person in the same school."""
     from app.models import Membership, User
     if email is AUTO:
         email = f"{role}-{secrets.token_hex(3)}@example.test"
     fields.setdefault("display_name", f"Test {role}")
-    school_roles = [r for r in (role, *also) if r in ("school_admin", "coordinator", "teacher", "student")]
+    school_roles = [r for r in (role, *also) if r in ("school_admin", "coordinator", "teacher", "student", "parent")]
+    if school is None and school_roles:
+        school = await _default_school()
     async with AsyncSessionLocal() as s:
         u = User(email=accounts.normalize_email(email) if email else None, role="owner" if role == "owner" else "user",
                  password_hash=security.hash_password(password), **fields)
         s.add(u)
         await s.flush()
         for r in school_roles:
-            s.add(Membership(user_id=u.id, school_id=None, role=r))
+            s.add(Membership(user_id=u.id, school_id=school.id, role=r))
         await s.commit()
         return u
+
+
+async def add_role(user, school, role):
+    """Give an existing person one more membership (directly in the database)."""
+    from app.models import Membership
+    async with AsyncSessionLocal() as s:
+        s.add(Membership(user_id=user.id, school_id=school.id, role=role))
+        await s.commit()
 
 
 async def login(client, ident, password=PASSWORD, remember_me=False):

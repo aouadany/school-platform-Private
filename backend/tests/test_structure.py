@@ -73,6 +73,17 @@ def test_admin_routes_are_owner_only():
             assert require_owner in _dependency_calls(route), route.path
 
 
+def test_every_school_route_goes_through_the_school_door():
+    """Group 3: a route under /api/schools/{school_id} that forgot school_actor would let any signed-in person in."""
+    checked = 0
+    for route in app.routes:
+        if getattr(route, "path", "").startswith("/api/schools/{school_id}"):
+            names = [getattr(c, "__name__", "") for c in _dependency_calls(route)]
+            assert any(n.startswith("school_actor_") for n in names), route.path
+            checked += 1
+    assert checked >= 15
+
+
 async def test_seed_owner_creates_once_never_resets_and_never_prints_the_password(capsys):
     from app.seed_owner import seed_owner
 

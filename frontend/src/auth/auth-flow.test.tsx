@@ -16,7 +16,7 @@ function person(over: Partial<Me> = {}): Me {
     email: "ada@example.test",
     role: "user",
     school_roles: ["teacher"],
-    is_parent: false,
+    schools: [],
     display_name: "Ada Test",
     first_name: "Ada",
     last_name: "Test",
@@ -172,7 +172,7 @@ describe("change password form", () => {
 describe("several roles in one person", () => {
   it("shows every role a person holds, parent included", async () => {
     world.session = true;
-    world.me = person({ school_roles: ["coordinator", "teacher"], is_parent: true });
+    world.me = person({ school_roles: ["coordinator", "teacher", "parent"] });
     open("/");
     expect(await screen.findByText(/Coordinator, Teacher, Parent/)).toBeTruthy();
   });
@@ -193,5 +193,22 @@ describe("several roles in one person", () => {
     world.me = person({ school_roles: ["student", "teacher"] });
     open("/account");
     expect(((await screen.findByLabelText("First name")) as HTMLInputElement).disabled).toBe(false);
+  });
+});
+
+describe("navigation by role in the selected school", () => {
+  const school = (roles: string[]) => ({ id: "s1", name: "School One", slug: null, active: true, arabic_enabled: false, brand_color: null, assets: [], my_roles: roles });
+
+  it("a coordinator gets My teachers and no People page; a school admin gets People and no My teachers", async () => {
+    world.session = true;
+    world.me = person({ school_roles: ["coordinator"], schools: [school(["coordinator"])] });
+    const first = open("/");
+    expect(await screen.findByRole("link", { name: "My teachers" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Users" })).toBeNull();
+    first.unmount();
+    world.me = person({ school_roles: ["school_admin"], schools: [school(["school_admin"])] });
+    open("/");
+    expect(await screen.findByRole("link", { name: "Users" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "My teachers" })).toBeNull();
   });
 });

@@ -129,7 +129,7 @@ async def test_everyone_else_may_have_several_live_sessions(client):
 async def test_me_reports_platform_level_school_roles_and_parenthood(client):
     await make_user("teacher", email="m@example.test", also=("coordinator",))
     me = (await client.get("/api/auth/me", headers=bearer(await token_for(client, "m@example.test")))).json()
-    assert me["role"] == "user" and me["school_roles"] == ["coordinator", "teacher"] and me["is_parent"] is False
+    assert me["role"] == "user" and me["school_roles"] == ["coordinator", "teacher"]
 
 
 async def test_access_token_carries_only_the_platform_level(client):

@@ -1,8 +1,8 @@
 """What a person is allowed to be. ONE place that answers it (owner 2026-12-06):
 
 - users.role is the platform level: "owner" or "user".
-- School roles (school_admin, coordinator, teacher, student) come from memberships; a person may hold several.
-- "parent" is not a membership role: a person is a parent when parent_links names them as the parent.
+- School roles (school_admin, coordinator, teacher, student, parent) all come from memberships; a person may hold several.
+  "parent" is an explicit role like the others; which children a parent sees comes from parent_links.
 
 Guards, sessions and the API read these helpers, never users.role, for anything below the owner."""
 
@@ -14,7 +14,7 @@ from collections.abc import Iterable
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Membership, ParentLink, User
+from app.models import Membership, User
 
 
 async def school_roles(session: AsyncSession, user_id: uuid.UUID) -> set[str]:
@@ -22,17 +22,9 @@ async def school_roles(session: AsyncSession, user_id: uuid.UUID) -> set[str]:
     return set(rows.scalars())
 
 
-async def is_parent(session: AsyncSession, user_id: uuid.UUID) -> bool:
-    return (await session.execute(select(ParentLink.id).where(ParentLink.parent_id == user_id).limit(1))).first() is not None
-
-
 async def held_roles(session: AsyncSession, user: User) -> set[str]:
-    """Every role the person holds that a guard can name: school roles, plus "parent" when they have linked children.
-    The owner is checked separately (require_owner) and is not in this set."""
-    held = await school_roles(session, user.id)
-    if await is_parent(session, user.id):
-        held.add("parent")
-    return held
+    """Every role the person holds that a guard can name (the owner is checked separately: require_owner)."""
+    return await school_roles(session, user.id)
 
 
 async def is_student_only(session: AsyncSession, user: User) -> bool:
@@ -40,16 +32,11 @@ async def is_student_only(session: AsyncSession, user: User) -> bool:
     return user.role != "owner" and await school_roles(session, user.id) == {"student"}
 
 
-async def summaries(session: AsyncSession, user_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, tuple[list[str], bool]]:
-    """{user id: (sorted school roles, is a parent)} for a list of people, in two queries."""
+async def summaries(session: AsyncSession, user_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
+    """{user id: sorted school roles} for a list of people, in one query."""
     ids = list(user_ids)
-    out: dict[uuid.UUID, tuple[list[str], bool]] = {i: ([], False) for i in ids}
-    if not ids:
-        return out
     roles: dict[uuid.UUID, set[str]] = {i: set() for i in ids}
-    for uid, role in (await session.execute(select(Membership.user_id, Membership.role).where(Membership.user_id.in_(ids)))):
-        roles[uid].add(role)
-    parents = set((await session.execute(select(ParentLink.parent_id).where(ParentLink.parent_id.in_(ids)))).scalars())
-    for i in ids:
-        out[i] = (sorted(roles[i]), i in parents)
-    return out
+    if ids:
+        for uid, role in (await session.execute(select(Membership.user_id, Membership.role).where(Membership.user_id.in_(ids)))):
+            roles[uid].add(role)
+    return {i: sorted(r) for i, r in roles.items()}

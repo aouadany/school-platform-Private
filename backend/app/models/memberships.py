@@ -1,10 +1,10 @@
 """A person's role in a school (owner 2026-12-06: school roles live here, users.role is only the platform level).
 
-One person may hold several rows (teacher + coordinator in school A, admin in school B). "parent" is NOT a membership
-role: parenthood comes from parent_links.
+One person may hold several rows (teacher + coordinator in school A, admin in school B, teacher + parent). "parent" IS a
+membership role (owner decision, group 3): a parent belongs to the school that created them, and may be linked to
+students of that school.
 
-Group 2 has no schools yet, so school_id is NULL = "no school yet" (pending). Group 3 adds the schools table, fills the
-column, adds the foreign key and makes it NOT NULL."""
+Group 3: every membership belongs to a school (foreign key, NOT NULL)."""
 import uuid
 from datetime import datetime
 
@@ -14,22 +14,21 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, created_at_column, uuid_pk
 
-SCHOOL_ROLES = ("school_admin", "coordinator", "teacher", "student")
+SCHOOL_ROLES = ("school_admin", "coordinator", "teacher", "student", "parent")
 
 
 class Membership(Base):
     __tablename__ = "memberships"
     __table_args__ = (
-        CheckConstraint("role IN ('school_admin', 'coordinator', 'teacher', 'student')", name="role"),
-        # NULL school ("pending") counts as one value, so the same role cannot be given twice before group 3.
-        UniqueConstraint("user_id", "school_id", "role", name="uq_memberships_user_school_role",
-                         postgresql_nulls_not_distinct=True),
+        CheckConstraint("role IN ('school_admin', 'coordinator', 'teacher', 'student', 'parent')", name="role"),
+        UniqueConstraint("user_id", "school_id", "role", name="uq_memberships_user_school_role"),
         Index("ix_memberships_user_id", "user_id"),
+        Index("ix_memberships_school_id", "school_id"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    school_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    school_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("schools.id", ondelete="RESTRICT"), nullable=False)
     role: Mapped[str] = mapped_column(Text, nullable=False)
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = created_at_column()

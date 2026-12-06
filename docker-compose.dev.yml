@@ -35,7 +35,7 @@ services:
       SESSION_COOKIE_SECURE: "false"
       CORS_ORIGINS: http://localhost:5173
     ports: ["8000:8000"]
-    volumes: ["./backend/app:/app/app"]
+    volumes: ["./backend/app:/app/app", "./.local:/app/.local"]
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
 volumes:
   dbdata:

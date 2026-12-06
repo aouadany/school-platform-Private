@@ -28,12 +28,111 @@ class TokenOut(BaseModel):
     idle_timeout_seconds: int | None = None
 
 
+_SLUG = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")  # the same rule as the database CHECK
+_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+RESERVED_SLUGS = frozenset({"www", "api", "admin", "app", "mail", "static", "assets", "login", "auth", "support", "help",
+                            "status", "owner", "platform", "school", "schools", "content", "lrs", "lti", "cdn"})
+
+
+def _clean_slug(v: str | None) -> str | None:
+    if v is None or not v.strip():
+        return None
+    v = v.strip().lower()
+    if v in RESERVED_SLUGS:
+        raise ValueError("this slug is reserved")
+    if not _SLUG.match(v):
+        raise ValueError("slug: 1-63 characters, a-z, 0-9 and hyphens, not starting or ending with a hyphen")
+    return v
+
+
+def _clean_color(v: str | None) -> str | None:
+    if v is None or not v.strip():
+        return None
+    if not _COLOR.match(v.strip()):
+        raise ValueError("colour must look like #1a2b3c")
+    return v.strip().lower()
+
+
+class MembershipOut(BaseModel):
+    id: uuid.UUID
+    school_id: uuid.UUID
+    school_name: str
+    role: str
+
+
+class SchoolOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    slug: str | None = None
+    active: bool
+    arabic_enabled: bool
+    brand_color: str | None = None
+    assets: list[str] = []  # which branding images exist: logo, favicon, sign_in_image
+    my_roles: list[str] = []  # the signed-in person's roles in this school ("school_admin" for the owner)
+
+
+class SchoolCreateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    slug: str | None = None
+
+    @field_validator("slug")
+    @classmethod
+    def _slug(cls, v: str | None) -> str | None:
+        return _clean_slug(v)
+
+
+class SchoolOwnerPatchIn(BaseModel):
+    """The owner's edit: everything a school admin may change, plus the slug and the on/off switch."""
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    slug: str | None = None
+    active: bool | None = None
+    arabic_enabled: bool | None = None
+    brand_color: str | None = None  # present and empty/null = clear
+
+    @field_validator("slug")
+    @classmethod
+    def _slug(cls, v: str | None) -> str | None:
+        return _clean_slug(v)
+
+    @field_validator("brand_color")
+    @classmethod
+    def _color(cls, v: str | None) -> str | None:
+        return _clean_color(v)
+
+
+class SchoolSettingsIn(BaseModel):
+    """A school admin's edit of their own school."""
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    arabic_enabled: bool | None = None
+    brand_color: str | None = None  # present and empty/null = clear
+
+    @field_validator("brand_color")
+    @classmethod
+    def _color(cls, v: str | None) -> str | None:
+        return _clean_color(v)
+
+
+class MembershipAddIn(BaseModel):
+    role: str
+
+    @field_validator("role")
+    @classmethod
+    def _role(cls, v: str) -> str:
+        if v not in SCHOOL_ROLES:
+            raise ValueError("role must be one of: " + ", ".join(SCHOOL_ROLES))
+        return v
+
+
+class OwnerRoleIn(MembershipAddIn):
+    school_id: uuid.UUID
+
+
 class MeOut(BaseModel):
     id: uuid.UUID
     email: str | None = None
     role: str  # platform level: "owner" or "user"
-    school_roles: list[str] = []  # from memberships; empty until group 3 gives the person a school
-    is_parent: bool = False  # has linked children
+    school_roles: list[str] = []  # from memberships (all schools)
+    schools: list[SchoolOut] = []  # the person's schools with their roles there (empty for the owner: see /api/admin/schools)
     display_name: str
     first_name: str | None = None
     last_name: str | None = None
@@ -62,9 +161,8 @@ class UserCreateIn(BaseModel):
     @field_validator("role")
     @classmethod
     def _role(cls, v: str) -> str:
-        # What the person will be. The owner account is made only by the seed command, never through the API.
-        # A school role becomes a (school-less, "pending") membership until group 3; "parent" gets no membership:
-        # they become a parent when the owner links a child.
+        # What the person will be (a membership in the creating school). The owner account is made only by the seed
+        # command, never through the API.
         if v not in CREATABLE_ROLES:
             raise ValueError("role must be one of: " + ", ".join(CREATABLE_ROLES))
         return v
@@ -91,13 +189,21 @@ class ResetPasswordIn(BaseModel):
     new_password: str | None = Field(default=None, min_length=MIN_PASSWORD_LENGTH)
 
 
+class ChildOut(BaseModel):
+    id: uuid.UUID
+    display_name: str
+
+
 class UserOut(BaseModel):
     id: uuid.UUID
     email: str | None = None
     username: str | None = None
     role: str  # platform level: "owner" or "user"
-    school_roles: list[str] = []
-    is_parent: bool = False
+    school_roles: list[str] = []  # roles shown in this view (in one school's view: only that school's roles)
+    memberships: list[MembershipOut] = []
+    children: list[ChildOut] = []  # a parent's children (in one school's view: that school's students)
+    parents: list[ChildOut] = []  # a student's parents
+    teachers: list[ChildOut] = []  # a coordinator's assigned teachers (in one school's view: that school's)
     display_name: str
     first_name: str | None = None
     last_name: str | None = None
@@ -125,6 +231,15 @@ class ParentLinkIn(BaseModel):
     child_id: uuid.UUID
 
 
-class ChildOut(BaseModel):
+class AssignTeachersIn(BaseModel):
+    """The whole set of teachers a coordinator looks after (replaces the old set)."""
+    teacher_ids: list[uuid.UUID] = Field(max_length=500)
+
+
+class TeacherOut(BaseModel):
     id: uuid.UUID
     display_name: str
+    email: str | None = None
+    username: str | None = None
+
+
