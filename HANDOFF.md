@@ -5,8 +5,10 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 ## Current state
 - GitHub: private repo aouadany/school-platform-Private (origin). main contains the decisions and group 1 (design system + translations), merged by the owner.
 - Group 2 (accounts, sign-in, passwords, roles) is built on branch work/reuse-2-accounts, NOT committed to GitHub yet; waiting for the owner's review.
-  - Backend (backend/): FastAPI 0.115, SQLAlchemy async, Alembic, ONE migration 0001. 36 tests pass in Docker.
+  - Backend (backend/): FastAPI 0.115, SQLAlchemy async, Alembic, ONE migration 0001. 43 tests pass in Docker.
   - Frontend: sign-in, welcome, My account, Change password, Users (owner only). tsc, eslint, build clean; 55 vitest tests pass.
+  - Migration 0001 was approved by the owner (2026-12-06) with edits (email nullable + check, renames, index) and is regenerated in docs/migrations-sql/. NOT yet applied to the dev database `school_platform`: waiting for the owner to create .env (SECRET_KEY, OWNER_EMAIL, OWNER_PASSWORD), then start the api, seed the owner, run the browser check.
+  - Proposed for group 3 (awaiting owner decision): users.role becomes the platform level only; school roles move to memberships.
 
   - Dev test list: docs/test-lists/2026-12-06-accounts-sign-in.md. PR text: docs/pr/reuse-2-accounts.md. Reuse log: docs/REUSE-FROM-LEARNSTICK.md (Group 2).
   - Admin API is owner-only until group 3 (no schools yet, so a school admin cannot be scoped).
