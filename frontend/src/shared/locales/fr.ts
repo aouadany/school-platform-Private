@@ -153,6 +153,8 @@ export const fr = {
       deactivate: "Désactiver",
       activate: "Activer",
       confirmReset: "Créer un nouveau mot de passe temporaire pour {{name}} ?",
+      parentOf: "Parent de : {{names}}",
+      parentIs: "Parent : {{names}}",
       notAllowed: "Vous n'avez pas le droit de faire cela pour cette personne. Un compte qui appartient aussi à une autre école ne peut être modifié que par le propriétaire de la plateforme.",
       link: {
         open: "Lier un enfant",

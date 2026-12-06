@@ -8,7 +8,7 @@ import { UsersPage } from "./UsersPage";
 function row(id: string, name: string, roles: string[], over: Partial<UserRow> = {}): UserRow {
   const memberships: MembershipRow[] = roles.map((role) => ({ id: `${id}-${role}`, school_id: "s1", school_name: "School One", role }));
   return {
-    id, email: `${id}@example.test`, username: null, role: "user", school_roles: roles, memberships, is_parent: false,
+    id, email: `${id}@example.test`, username: null, role: "user", school_roles: roles, memberships, children: [], parents: [], is_parent: false,
     display_name: name, first_name: name, last_name: null, active: true, must_change_password: false, ...over,
   };
 }
@@ -123,5 +123,30 @@ describe("Edit roles", () => {
     fireEvent.change(screen.getByLabelText("School"), { target: { value: "s2" } });
     fireEvent.click(add);
     await waitFor(() => expect(calls).toContain("POST /api/admin/users/t1/memberships"));
+  });
+});
+
+describe("Create form", () => {
+  it("is emptied after a successful Create: names, email, and the role back to Choose a role", async () => {
+    const base = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/schools/s1/users" && init?.method === "POST") {
+        return json(201, { ...TEACHER, display_name: "New Person", temporary_password: "temp-secret-123" });
+      }
+      return base(url, init);
+    }));
+    render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
+    await screen.findByText("Tina Teacher");
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "New" } });
+    fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "Person" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@example.test" } });
+    fireEvent.change(screen.getByLabelText("Role"), { target: { value: "teacher" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await screen.findByTestId("temp-password");
+    expect((screen.getByLabelText("First name") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Last name") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Role") as HTMLSelectElement).value).toBe("");
+    expect((screen.getByRole("button", { name: "Create" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

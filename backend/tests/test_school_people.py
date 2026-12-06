@@ -292,3 +292,26 @@ async def test_removing_a_two_school_person_from_one_school_cuts_access_at_once_
     ho = await hdr(client, "owner@example.test")
     r = await client.post(f"/api/admin/users/{w.teacher_a.id}/memberships", headers=ho, json={"school_id": str(w.a.id), "role": "teacher"})
     assert r.status_code == 201
+
+
+async def test_lists_show_who_is_whose_parent_in_the_school_view_and_in_all_people(client):
+    w = await world(client)
+    ha = await hdr(client, "school_admin.a@example.test")
+    ho = await hdr(client, "owner@example.test")
+    mom = (await client.post(u(w.a), headers=ha, json={"email": "mom@example.test", "first_name": "Mom", "role": "parent"})).json()
+    sibling = await make_user("student", email="sib@example.test", school=w.a, display_name="Sib A")
+    base = f"/api/schools/{w.a.id}/parent-links"
+    for kid in (w.student_a, sibling):
+        assert (await client.post(base, headers=ha, json={"parent_id": mom["id"], "child_id": str(kid.id)})).status_code == 201
+
+    def by_name(rows):
+        return {r["display_name"]: r for r in rows}
+    for rows in (by_name((await client.get(u(w.a), headers=ha)).json()), by_name((await client.get("/api/admin/users", headers=ho)).json())):
+        assert [c["display_name"] for c in rows["Mom"]["children"]] == ["Sib A", "Student A"] and rows["Mom"]["is_parent"] is True
+        assert [p["display_name"] for p in rows["Student A"]["parents"]] == ["Mom"]
+        assert [p["display_name"] for p in rows["Sib A"]["parents"]] == ["Mom"]
+        assert rows["Teacher A"]["children"] == [] and rows["Teacher A"]["parents"] == []
+    # Unlinking is reflected at once.
+    assert (await client.request("DELETE", base, headers=ha, json={"parent_id": mom["id"], "child_id": str(sibling.id)})).status_code == 200
+    rows = by_name((await client.get(u(w.a), headers=ha)).json())
+    assert [c["display_name"] for c in rows["Mom"]["children"]] == ["Student A"] and rows["Sib A"]["parents"] == []

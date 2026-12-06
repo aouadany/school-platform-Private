@@ -52,6 +52,8 @@ export interface UserRow {
   role: string;
   school_roles: string[];
   memberships: MembershipRow[];
+  children: ChildRow[]; // a parent's children
+  parents: ChildRow[]; // a student's parents
   is_parent: boolean;
   display_name: string;
   first_name: string | null;

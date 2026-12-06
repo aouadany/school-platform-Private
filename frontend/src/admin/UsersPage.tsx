@@ -77,7 +77,7 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
         ...(form.email.trim() ? { email: form.email.trim() } : {}),
       });
       setReveal({ who: made.display_name, password: made.temporary_password });
-      setForm({ first: "", last: "", email: "", role: form.role });
+      setForm({ first: "", last: "", email: "", role: "" });
       await load();
     } catch (err) {
       setError(errorKey(err));
@@ -255,7 +255,15 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
             {rows.map((u) => (
               <tr key={u.id}>
                 <td style={CELL}>{u.display_name}</td>
-                <td style={CELL}>{roleText(u)}</td>
+                <td style={CELL}>
+                  {roleText(u)}
+                  {u.children.length > 0 && (
+                    <div><small>{t("admin.users.parentOf", { names: u.children.map((c) => c.display_name).join(", ") })}</small></div>
+                  )}
+                  {u.parents.length > 0 && (
+                    <div><small>{t("admin.users.parentIs", { names: u.parents.map((p) => p.display_name).join(", ") })}</small></div>
+                  )}
+                </td>
                 <td style={CELL}>{u.username ?? u.email}</td>
                 <td style={CELL}>
                   <SpBadge tone={u.active ? "success" : "neutral"}>

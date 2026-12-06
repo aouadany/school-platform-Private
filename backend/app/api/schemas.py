@@ -191,6 +191,11 @@ class ResetPasswordIn(BaseModel):
     new_password: str | None = Field(default=None, min_length=MIN_PASSWORD_LENGTH)
 
 
+class ChildOut(BaseModel):
+    id: uuid.UUID
+    display_name: str
+
+
 class UserOut(BaseModel):
     id: uuid.UUID
     email: str | None = None
@@ -199,6 +204,8 @@ class UserOut(BaseModel):
     school_roles: list[str] = []  # roles shown in this view (in one school's view: only that school's roles)
     memberships: list[MembershipOut] = []
     is_parent: bool = False
+    children: list[ChildOut] = []  # a parent's children (in one school's view: that school's students)
+    parents: list[ChildOut] = []  # a student's parents
     display_name: str
     first_name: str | None = None
     last_name: str | None = None
@@ -226,6 +233,3 @@ class ParentLinkIn(BaseModel):
     child_id: uuid.UUID
 
 
-class ChildOut(BaseModel):
-    id: uuid.UUID
-    display_name: str

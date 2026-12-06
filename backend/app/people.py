@@ -10,9 +10,10 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app import accounts, password_history, sessions, usernames
-from app.api.schemas import MembershipOut, UserCreateIn, UserOut
+from app.api.schemas import ChildOut, MembershipOut, UserCreateIn, UserOut
 from app.api.security import generate_temp_password, hash_password, temp_password_fields
 from app.models import Membership, MembershipEvent, ParentLink, School, User
 from app.school_access import ADMIN, Actor
@@ -34,6 +35,8 @@ async def user_outs(session: AsyncSession, users: list[User], school_id: uuid.UU
     ids = [u.id for u in users]
     by_user: dict[uuid.UUID, list[MembershipOut]] = {i: [] for i in ids}
     parents: set[uuid.UUID] = set()
+    kids: dict[uuid.UUID, list[ChildOut]] = {i: [] for i in ids}
+    dads: dict[uuid.UUID, list[ChildOut]] = {i: [] for i in ids}
     if ids:
         stmt = (select(Membership.id, Membership.user_id, Membership.school_id, School.name, Membership.role)
                 .join(School, School.id == Membership.school_id).where(Membership.user_id.in_(ids))
@@ -42,14 +45,25 @@ async def user_outs(session: AsyncSession, users: list[User], school_id: uuid.UU
             stmt = stmt.where(Membership.school_id == school_id)
         for mid, uid, sid, sname, role in await session.execute(stmt):
             by_user[uid].append(MembershipOut(id=mid, school_id=sid, school_name=sname, role=role))
-        pstmt = select(ParentLink.parent_id).where(ParentLink.parent_id.in_(ids))
+        # Parent links of these people, with names. In one school's view only that school's students count as children.
+        pu, cu = aliased(User), aliased(User)
+        lstmt = (select(ParentLink.parent_id, ParentLink.child_id, pu.display_name, cu.display_name)
+                 .join(pu, pu.id == ParentLink.parent_id).join(cu, cu.id == ParentLink.child_id)
+                 .where(ParentLink.parent_id.in_(ids) | ParentLink.child_id.in_(ids))
+                 .order_by(cu.display_name, pu.display_name))
         if school_id:
-            pstmt = pstmt.join(Membership, Membership.user_id == ParentLink.child_id).where(
-                Membership.school_id == school_id, Membership.role == "student")
-        parents = set((await session.execute(pstmt)).scalars())
+            lstmt = lstmt.where(ParentLink.child_id.in_(select(Membership.user_id).where(
+                Membership.school_id == school_id, Membership.role == "student")))
+        for parent_id, child_id, parent_name, child_name in await session.execute(lstmt):
+            if parent_id in kids:
+                kids[parent_id].append(ChildOut(id=child_id, display_name=child_name))
+                parents.add(parent_id)
+            if child_id in dads:
+                dads[child_id].append(ChildOut(id=parent_id, display_name=parent_name))
     return [UserOut(id=u.id, email=u.email, username=u.username, role=u.role,
                     school_roles=sorted({m.role for m in by_user[u.id]}), memberships=by_user[u.id],
-                    is_parent=u.id in parents, display_name=u.display_name, first_name=u.first_name,
+                    is_parent=u.id in parents, children=kids[u.id], parents=dads[u.id],
+                    display_name=u.display_name, first_name=u.first_name,
                     last_name=u.last_name, active=u.active, must_change_password=u.must_change_password)
             for u in users]
 

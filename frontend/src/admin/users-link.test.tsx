@@ -7,7 +7,7 @@ import { UsersPage } from "./UsersPage";
 
 function row(id: string, name: string, over: Partial<UserRow> = {}): UserRow {
   return {
-    id, email: `${id}@example.test`, username: null, role: "user", school_roles: [], memberships: [], is_parent: false,
+    id, email: `${id}@example.test`, username: null, role: "user", school_roles: [], memberships: [], children: [], parents: [], is_parent: false,
     display_name: name, first_name: name, last_name: null, active: true, must_change_password: false, ...over,
   };
 }
@@ -33,7 +33,7 @@ beforeEach(() => {
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
       calls.push(`${method} ${url}`);
-      if (url.startsWith("/api/schools/s1/users")) return json(200, url.includes("role=student") ? [KID] : [PARENT, KID]);
+      if (url.startsWith("/api/schools/s1/users")) return json(200, url.includes("role=student") ? [KID] : [{ ...PARENT, is_parent: linked.length > 0, children: linked }, { ...KID, parents: linked.length ? [{ id: PARENT.id, display_name: PARENT.display_name }] : [] }]);
       if (url.startsWith("/api/schools/s1/parent-links") && method === "GET") return json(200, linked);
       if (url === "/api/schools/s1/parent-links" && method === "POST") {
         if (linkStatus === 201) linked = [{ id: KID.id, display_name: KID.display_name }];
@@ -111,5 +111,27 @@ describe("Link a child (owner, Users page)", () => {
     linkStatus = 422;
     fireEvent.click(screen.getByRole("button", { name: "Link" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("must be a student"));
+  });
+});
+
+describe("parent links in the table", () => {
+  it("shows Parent of / Parent under the role and updates right after Link and Unlink", async () => {
+    render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Link a child to Pat Parent" }));
+    await screen.findByText("No child linked yet.");
+    expect(screen.queryByText(/Parent of:/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Student to link"), { target: { value: KID.id } });
+    fireEvent.click(screen.getByRole("button", { name: "Link" }));
+    expect(await screen.findByText("Parent of: Sam Student")).toBeTruthy(); // no page reload
+    expect(screen.getByText("Parent: Pat Parent")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Unlink Sam Student" }));
+    await waitFor(() => expect(screen.queryByText("Parent of: Sam Student")).toBeNull());
+    expect(screen.queryByText("Parent: Pat Parent")).toBeNull();
+  });
+
+  it("lists several children of one parent", async () => {
+    linked = [{ id: "s1", display_name: "Sam Student" }, { id: "s2", display_name: "Sue Student" }];
+    render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
+    expect(await screen.findByText("Parent of: Sam Student, Sue Student")).toBeTruthy();
   });
 });

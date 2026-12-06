@@ -153,6 +153,8 @@ export const en = {
       deactivate: "Turn off",
       activate: "Turn on",
       confirmReset: "Create a new temporary password for {{name}}?",
+      parentOf: "Parent of: {{names}}",
+      parentIs: "Parent: {{names}}",
       notAllowed: "You are not allowed to do this for this person. Accounts that also belong to another school can only be changed by the platform owner.",
       link: {
         open: "Link a child",

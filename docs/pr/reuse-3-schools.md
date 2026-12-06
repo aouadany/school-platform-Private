@@ -13,14 +13,15 @@ Branch: `work/reuse-3-schools` (from main after group 2). Plan: docs/GROUP-3-PLA
 - Parent links stay inside one school (the child must be that school's student; the parent must be a person of that school).
 - Per-school Arabic switch (default off); the language menu offers Arabic only if the master switch AND the school (or the owner) allow it.
 - Branding: name, logo, browser icon, sign-in image (PNG/WebP only, size and dimension limits, type read from the file header), brand colour turned into accent tokens that pass 4.5:1 in both themes, live preview, header logo, tab title and icon.
+- People table shows "Parent of" / "Parent" lines; the Create form empties after Create.
 - Frontend: Schools page (owner), School settings, People page that follows the school switcher (owner also has "All people"), Edit roles dialog, school switcher in the header when there is more than one school.
 
 ## Database change (0002)
 New tables `schools` (slug CHECK, colour CHECK), `school_assets` (CHECK image at most 2 MiB), `membership_events` (role CHECK); new column `users.home_school_id`; `memberships.school_id` becomes NOT NULL with a foreign key (ON DELETE RESTRICT: a school with memberships cannot be deleted). IT DELETES the group 2 school-less memberships (accounts stay). Down-migration provided.
 
 ## Tests
-- Backend (pytest, Docker): 67 pass, including: every school route from the wrong school (404), every person route with another school's person (404 and nothing changes), coordinator limits, last-admin rule, parent links across schools, two-school person, school turned off, image limits and safe serving, a structural test that every school route goes through the school door.
-- Frontend (vitest): 76 pass; tsc, eslint, build clean. New: brand colour AA for awkward colours in both themes, school switcher, People per staff kind, Edit roles.
+- Backend (pytest, Docker): 69 pass, including: every school route from the wrong school (404), every person route with another school's person (404 and nothing changes), coordinator limits, last-admin rule, parent links across schools, two-school person, school turned off, image limits and safe serving, a structural test that every school route goes through the school door.
+- Frontend (vitest): 79 pass; tsc, eslint, build clean. New: brand colour AA for awkward colours in both themes, school switcher, People per staff kind, Edit roles.
 
 ## Not in this PR
 Classes, rosters, join codes (group 4); SVG logos; branding in emails (no email sending yet); the sign-in page showing the school's branding before sign-in (needs the address work); two-step sign-in (backlog).
