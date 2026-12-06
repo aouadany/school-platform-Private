@@ -3,7 +3,7 @@
     docker compose -f docker-compose.dev.yml run --rm api python -m app.seed_dev          (first time)
     docker compose -f docker-compose.dev.yml run --rm api python -m app.seed_dev --reset  (delete the demo data, make it again)
 
-Makes: School A and School B; in A an admin, a coordinator (looking after two teachers), teachers, students (with and
+Makes: School A and School B (with four classes: three in A, one in B); in A an admin, a coordinator (looking after two teachers), teachers, students (with and
 without an email), a parent linked to a child; in B an admin, a teacher and a student; one person in both schools.
 All invented, all @seed.example.test.
 
@@ -19,7 +19,7 @@ from sqlalchemy import delete, or_, select
 
 from app import accounts, password_history, usernames
 from app.db import AsyncSessionLocal, engine
-from app.models import CoordinatorTeacher, Membership, ParentLink, School, User
+from app.models import Class, ClassStudent, ClassTeacher, CoordinatorTeacher, Membership, ParentLink, School, User
 
 DOMAIN = "seed.example.test"
 SCHOOLS = ("School A", "School B")
@@ -47,6 +47,9 @@ async def _remove_demo(session) -> None:
     cond = User.email.like(f"%@{DOMAIN}")
     if schools:
         cond = or_(cond, User.home_school_id.in_(schools))
+    if schools:  # classes first: a class with students cannot be deleted while they are in it
+        for model in (ClassStudent, ClassTeacher, Class):
+            await session.execute(delete(model).where(model.school_id.in_(schools)))
     ids = list((await session.execute(select(User.id).where(cond, User.role != "owner"))).scalars())
     if ids:
         await session.execute(delete(User).where(User.id.in_(ids)))  # memberships, links, assignments cascade
@@ -90,6 +93,22 @@ async def seed(reset: bool = False) -> int:
         session.add(ParentLink(parent_id=made["Pat Parent"].id, child_id=made["Sam Student"].id))
         for t in ("Tom Teacher", "Tina Teacher"):
             session.add(CoordinatorTeacher(school_id=a, coordinator_id=made["Carla Coordinator"].id, teacher_id=made[t].id))
+        # Classes: Tom teaches 7A Maths (Sam, Sally), Tina teaches 8B Science (Sally), Theo (not Carla's) teaches 9C
+        # History (nobody yet), School B has one class. A student who is also unassigned shows the coordinator's limits.
+        def cls(school, name, grade, subject, teachers, students):
+            c = Class(school_id=schools[school].id, name=name, grade=grade, subject=subject)
+            session.add(c)
+            return c, teachers, students
+        planned = [cls("School A", "7A Maths", "7", "Maths", ["Tom Teacher"], ["Sam Student", "Sally Student"]),
+                   cls("School A", "8B Science", "8", "Science", ["Tina Teacher"], ["Sally Student"]),
+                   cls("School A", "9C History", "9", "History", ["Theo Teacher"], []),
+                   cls("School B", "B1 Maths", "7", "Maths", ["Tess Teacher"], ["Stan Student"])]
+        await session.flush()
+        for c, teachers, students in planned:
+            for name in teachers:
+                session.add(ClassTeacher(class_id=c.id, school_id=c.school_id, teacher_id=made[name].id))
+            for name in students:
+                session.add(ClassStudent(class_id=c.id, school_id=c.school_id, student_id=made[name].id, status="active"))
         await session.commit()
 
     LOGINS_FILE.parent.mkdir(parents=True, exist_ok=True)

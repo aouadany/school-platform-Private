@@ -243,3 +243,67 @@ class TeacherOut(BaseModel):
     username: str | None = None
 
 
+
+
+class ClassIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    grade: str | None = Field(default=None, max_length=20)
+    subject: str | None = Field(default=None, max_length=120)
+    teacher_ids: list[uuid.UUID] = Field(default=[], max_length=100)  # admin only; a teacher's own class names themself
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("a class needs a name")
+        return v
+
+    @field_validator("grade", "subject")
+    @classmethod
+    def _blank(cls, v: str | None) -> str | None:
+        return " ".join(v.split()) or None if v else None
+
+
+class ClassPatchIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    grade: str | None = Field(default=None, max_length=20)
+    subject: str | None = Field(default=None, max_length=120)
+    archived: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("a class needs a name")
+        return v
+
+
+class ClassStudentsIn(BaseModel):
+    student_ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
+
+
+class ClassOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    grade: str | None = None
+    subject: str | None = None
+    archived: bool
+    teachers: list[ChildOut] = []
+    student_count: int = 0
+    can_edit: bool = False
+
+
+class ClassDetailOut(ClassOut):
+    # None for a student: a student sees the class and its teachers, never the other students.
+    students: list[TeacherOut] | None = None
+    can_reset: bool = False  # may this person reset the password of the students listed
+
+
+class StudentChoiceOut(BaseModel):
+    id: uuid.UUID
+    display_name: str
+    username: str | None = None

@@ -56,7 +56,7 @@ def _database():
 async def _clean():
     yield
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE auth_rate_limits, password_events, parent_links, coordinator_teachers, membership_events, memberships, "
+        await conn.execute(text("TRUNCATE auth_rate_limits, password_events, parent_links, class_students, class_teachers, classes, coordinator_teachers, membership_events, memberships, "
                                 "school_assets, schools, sessions, users CASCADE"))
 
 

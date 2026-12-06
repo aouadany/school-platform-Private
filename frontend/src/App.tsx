@@ -4,6 +4,8 @@ import { Link, Navigate, Outlet, Route, Routes, useNavigate } from "react-router
 
 import { ChangePasswordPage } from "./account/ChangePasswordPage";
 import { MyAccountPage } from "./account/MyAccountPage";
+import { ClassPage } from "./admin/ClassPage";
+import { ClassesPage } from "./admin/ClassesPage";
 import { MyTeachersPage } from "./admin/MyTeachersPage";
 import { SchoolSettingsPage } from "./admin/SchoolSettingsPage";
 import { SchoolsPage } from "./admin/SchoolsPage";
@@ -12,6 +14,7 @@ import { useAuth } from "./auth/AuthContext";
 import { LoginPage } from "./auth/LoginPage";
 import { RequireRole } from "./auth/RequireRole";
 import { roleKeys } from "./auth/roles";
+import { MyClassesPage } from "./student/MyClassesPage";
 import { SchoolProvider, useSchool } from "./schools/SchoolContext";
 import { SchoolSwitcher } from "./schools/SchoolSwitcher";
 import { ARABIC_ENABLED } from "./shared/features";
@@ -43,6 +46,8 @@ function Shell() {
   const admin = (owner && current !== null) || myRoles.includes("school_admin");
   const people = owner || myRoles.includes("school_admin"); // a coordinator has no People page, only My teachers
   const coordinator = !owner && myRoles.includes("coordinator");
+  const classesNav = admin || myRoles.includes("teacher") || coordinator;
+  const studentNav = !owner && myRoles.includes("student") && !classesNav;
   return (
     <>
       <header style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between", padding: "12px 24px" }}>
@@ -54,6 +59,8 @@ function Shell() {
           {owner && <Link to="/admin/schools">{t("admin.schools.title")}</Link>}
           {people && <Link to="/people">{t("admin.users.title")}</Link>}
           {coordinator && <Link to="/my-teachers">{t("nav.myTeachers")}</Link>}
+          {classesNav && <Link to="/classes">{t("nav.classes")}</Link>}
+          {studentNav && <Link to="/my-classes">{t("nav.myClasses")}</Link>}
           {admin && <Link to="/school/settings">{t("admin.school.title")}</Link>}
         </nav>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
@@ -121,6 +128,30 @@ export default function App() {
             element={
               <RequireRole roles={["coordinator"]} inSchool={["coordinator"]}>
                 <MyTeachersPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/classes"
+            element={
+              <RequireRole roles={["owner", "school_admin", "teacher", "coordinator"]} inSchool={["school_admin", "teacher", "coordinator"]}>
+                <ClassesPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/classes/:id"
+            element={
+              <RequireRole roles={["owner", "school_admin", "teacher", "coordinator", "student"]} inSchool={["school_admin", "teacher", "coordinator", "student"]}>
+                <ClassPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/my-classes"
+            element={
+              <RequireRole roles={["student"]} inSchool={["student"]}>
+                <MyClassesPage />
               </RequireRole>
             }
           />

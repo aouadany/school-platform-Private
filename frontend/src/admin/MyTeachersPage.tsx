@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 
 import { authErrorKey } from "../auth/errors";
 import { useSchool } from "../schools/SchoolContext";
@@ -8,7 +9,7 @@ import { api, type TeacherRow } from "../shared/api";
 const CELL = { textAlign: "start", verticalAlign: "middle", padding: "8px 12px" } as const;
 
 /** A coordinator's page: only the teachers a school admin assigned to them (name and email). Nothing else in the school is
- *  visible to a coordinator. Their classes and students arrive with group 4. */
+ *  visible to a coordinator. Open a teacher's classes from here. */
 export function MyTeachersPage() {
   const { t } = useTranslation();
   const { current } = useSchool();
@@ -39,6 +40,7 @@ export function MyTeachersPage() {
             <tr>
               <th scope="col" style={CELL}>{t("myTeachers.name")}</th>
               <th scope="col" style={CELL}>{t("myTeachers.signIn")}</th>
+              <th scope="col" style={CELL}>{t("classes.title")}</th>
             </tr>
           </thead>
           <tbody>
@@ -46,6 +48,9 @@ export function MyTeachersPage() {
               <tr key={r.id}>
                 <td style={CELL}>{r.display_name}</td>
                 <td style={CELL}>{r.email ?? r.username}</td>
+                <td style={CELL}>
+                  <Link to={`/classes?teacher=${r.id}`} aria-label={t("myTeachers.classesLink", { name: r.display_name })}>{t("classes.title")}</Link>
+                </td>
               </tr>
             ))}
           </tbody>

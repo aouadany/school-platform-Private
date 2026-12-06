@@ -28,6 +28,36 @@ export interface SchoolSettings {
   brand_color?: string | null;
 }
 
+export interface ClassRow {
+  id: string;
+  name: string;
+  grade: string | null;
+  subject: string | null;
+  archived: boolean;
+  teachers: ChildRow[];
+  student_count: number;
+  can_edit: boolean;
+}
+
+export interface ClassDetail extends ClassRow {
+  /** null for a student: they never see the other students. */
+  students: TeacherRow[] | null;
+  can_reset: boolean;
+}
+
+export interface StudentChoice {
+  id: string;
+  display_name: string;
+  username: string | null;
+}
+
+export interface ClassInput {
+  name: string;
+  grade?: string | null;
+  subject?: string | null;
+  teacher_ids?: string[];
+}
+
 export type AssetKind = "logo" | "favicon" | "sign_in_image";
 
 export interface Me {
@@ -234,6 +264,26 @@ export const api = {
     request<Me>("PATCH", "/api/auth/me/name", { first_name, last_name }),
   /** A coordinator's own list: the teachers assigned to them in a school. */
   myTeachers: (schoolId: string) => request<TeacherRow[]>("GET", `/api/schools/${schoolId}/my-teachers`),
+  classes: {
+    list: (schoolId: string, opts: { archived?: boolean; teacherId?: string } = {}) =>
+      request<ClassRow[]>("GET", `/api/schools/${schoolId}/classes${qs({
+        include_archived: opts.archived ? "true" : "", teacher_id: opts.teacherId ?? "" })}`),
+    get: (schoolId: string, id: string) => request<ClassDetail>("GET", `/api/schools/${schoolId}/classes/${id}`),
+    create: (schoolId: string, body: ClassInput) => request<ClassDetail>("POST", `/api/schools/${schoolId}/classes`, body),
+    edit: (schoolId: string, id: string, patch: { name?: string; grade?: string | null; subject?: string | null; archived?: boolean }) =>
+      request<ClassDetail>("PATCH", `/api/schools/${schoolId}/classes/${id}`, patch),
+    setTeachers: (schoolId: string, id: string, teacher_ids: string[]) =>
+      request<ClassDetail>("PUT", `/api/schools/${schoolId}/classes/${id}/teachers`, { teacher_ids }),
+    findStudents: (schoolId: string, id: string, q: string) =>
+      request<StudentChoice[]>("GET", `/api/schools/${schoolId}/classes/${id}/addable-students${qs({ q })}`),
+    addStudents: (schoolId: string, id: string, student_ids: string[]) =>
+      request<ClassDetail>("POST", `/api/schools/${schoolId}/classes/${id}/students`, { student_ids }),
+    removeStudent: (schoolId: string, id: string, studentId: string) =>
+      request<ClassDetail>("DELETE", `/api/schools/${schoolId}/classes/${id}/students/${studentId}`),
+    resetPassword: (schoolId: string, id: string, studentId: string, pw?: string) =>
+      request<{ temporary_password: string }>("POST", `/api/schools/${schoolId}/classes/${id}/students/${studentId}/reset-password`,
+        pw ? { new_password: pw } : {}),
+  },
   schools: {
     /** Owner: every school. */
     listAll: () => request<SchoolRow[]>("GET", "/api/admin/schools"),
