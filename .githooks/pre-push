@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Blocks pushes that add secrets or content packages. Never bypass with --no-verify.
+set -e
+range="$(git rev-parse @{u} 2>/dev/null || git hash-object -t tree /dev/null)..HEAD"
+files=$(git diff --name-only $range 2>/dev/null || git ls-files)
+bad=0
+for f in $files; do
+  case "$f" in
+    *.zip|*.scorm|*.h5p|*.dump|*.pem|*.key|.env|.env.*) [ "$f" = ".env.example" ] || { echo "BLOCKED file: $f"; bad=1; } ;;
+  esac
+done
+if git diff $range 2>/dev/null | grep -nE '^\+.*(AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|xox[abp]-[0-9A-Za-z-]+|ghp_[0-9A-Za-z]{36})' ; then
+  echo "BLOCKED: something that looks like a secret was added."; bad=1
+fi
+[ $bad -eq 0 ] || { echo "Push stopped by the pre-push scan."; exit 1; }
+echo "pre-push scan: clean"

@@ -1,0 +1,26 @@
+# secrets and local settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# content packages, media and data never go to git
+*.zip
+*.scorm
+*.h5p
+content-packages/
+uploads/
+data/
+*.dump
+*.sql.gz
+# build and tooling
+node_modules/
+dist/
+build/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+coverage/
+.DS_Store
+Thumbs.db
