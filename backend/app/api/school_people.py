@@ -2,8 +2,8 @@
 
 Every route depends on ``school_actor`` (app/school_access.py), the single door. Who may do what (owner 2026-12-06):
 - school admin (and the owner, in every school): everything below, for people of the school.
-- coordinator: list; create teachers, students and parents; link children; turn off / reset the password of STUDENTS only
-  (recorded in the password history like every reset); never roles.
+- coordinator: none of the people screens. Only "My teachers" (GET /my-teachers): the teachers assigned to them by a
+  school admin. Their students and classes, and resets for students of their teachers' classes, come with group 4.
 A person outside the school is a 404."""
 
 import uuid
@@ -15,7 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import people
 from app.api.schemas import (
+    AssignTeachersIn,
     ChildOut,
+    TeacherOut,
     MembershipAddIn,
     MembershipOut,
     ParentLinkIn,
@@ -58,9 +60,7 @@ async def list_users(role: str | None = None, q: str | None = None, actor: Actor
                      session: AsyncSession = Depends(get_session)) -> list[UserOut]:
     sid = actor.school.id
     stmt = select(User).where(in_school(sid)).order_by(User.display_name, User.id).limit(500)
-    if role == "parent":
-        stmt = stmt.where(User.id.in_(select(ParentLink.parent_id)))
-    elif role:
+    if role:
         stmt = stmt.where(User.id.in_(select(Membership.user_id).where(Membership.school_id == sid, Membership.role == role)))
     if q:
         like = "%" + q.strip().lower().replace("%", "").replace("_", "\\_") + "%"
@@ -135,23 +135,59 @@ async def remove_role(user_id: uuid.UUID, membership_id: uuid.UUID, actor: Actor
     return (await people.user_out(session, person, actor.school.id)).memberships
 
 
+# --- Coordinators and their teachers ----------------------------------------------------------------------------------
+
+@router.get("/users/{user_id}/teachers", response_model=list[TeacherOut])
+async def teachers_of(user_id: uuid.UUID, actor: Actor = Depends(admin_only),
+                      session: AsyncSession = Depends(get_session)) -> list[TeacherOut]:
+    person = await get_person(session, actor, user_id)
+    return await people.assigned_teachers(session, actor.school.id, person.id)
+
+
+@router.put("/users/{user_id}/teachers", response_model=list[TeacherOut])
+async def assign_teachers(user_id: uuid.UUID, body: AssignTeachersIn, actor: Actor = Depends(admin_only),
+                          session: AsyncSession = Depends(get_session)) -> list[TeacherOut]:
+    """School admin (or owner): set the teachers a coordinator looks after. Replaces the old set."""
+    person = await get_person(session, actor, user_id)
+    await people.set_teachers(session, actor, person, body.teacher_ids)
+    return await people.assigned_teachers(session, actor.school.id, person.id)
+
+
+@router.get("/my-teachers", response_model=list[TeacherOut])
+async def my_teachers(actor: Actor = Depends(school_actor("coordinator")),
+                      session: AsyncSession = Depends(get_session)) -> list[TeacherOut]:
+    """A coordinator's own list: only the teachers assigned to them in this school (name and email). Nobody else."""
+    return await people.assigned_teachers(session, actor.school.id, actor.user.id)
+
+
 # --- Parent links (inside one school) ---------------------------------------------------------------------------------
+
+LINK_RULE = "a link joins a person with the Parent role to a student of this school"
+
 
 async def _child_of_school(session: AsyncSession, actor: Actor, child_id: uuid.UUID) -> User:
     child = await get_person(session, actor, child_id)
     if "student" not in await roles_in_school(session, child.id, actor.school.id):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "a link joins a parent account to a student of this school")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, LINK_RULE)
     return child
+
+
+async def _parent_of_school(session: AsyncSession, actor: Actor, parent_id: uuid.UUID) -> User:
+    parent = await get_person(session, actor, parent_id)
+    if "parent" not in await roles_in_school(session, parent.id, actor.school.id):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, LINK_RULE)
+    return parent
 
 
 @router.post("/parent-links", status_code=status.HTTP_201_CREATED)
 async def create_parent_link(body: ParentLinkIn, actor: Actor = Depends(staff),
                              session: AsyncSession = Depends(get_session)) -> dict[str, bool]:
-    # Both people must belong to THIS school (a parent from another school is a 404), and the child must be its student.
-    parent = await get_person(session, actor, body.parent_id)
+    # Both people must belong to THIS school (a person from another school is a 404): the parent holds the Parent role
+    # here and the child is a student here.
+    parent = await _parent_of_school(session, actor, body.parent_id)
     child = await _child_of_school(session, actor, body.child_id)
     if parent.id == child.id:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "a link joins a parent account to a student of this school")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, LINK_RULE)
     session.add(ParentLink(parent_id=parent.id, child_id=child.id, created_by=actor.user.id))
     try:
         await session.commit()
@@ -177,7 +213,7 @@ async def list_parent_links(parent_id: uuid.UUID, actor: Actor = Depends(staff),
 @router.delete("/parent-links", status_code=status.HTTP_200_OK)
 async def delete_parent_link(body: ParentLinkIn, actor: Actor = Depends(staff),
                              session: AsyncSession = Depends(get_session)) -> dict[str, bool]:
-    await get_person(session, actor, body.parent_id)
+    await get_person(session, actor, body.parent_id)  # unlinking stays possible even if the role was since removed
     await _child_of_school(session, actor, body.child_id)
     link = (await session.execute(select(ParentLink).where(
         ParentLink.parent_id == body.parent_id, ParentLink.child_id == body.child_id))).scalar_one_or_none()

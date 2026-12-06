@@ -9,13 +9,15 @@ import { UsersPage } from "./UsersPage";
 function row(id: string, name: string, roles: string[], over: Partial<UserRow> = {}): UserRow {
   const memberships: MembershipRow[] = roles.map((role) => ({ id: `${id}-${role}`, school_id: "s1", school_name: "School One", role }));
   return {
-    id, email: `${id}@example.test`, username: null, role: "user", school_roles: roles, memberships, children: [], parents: [], is_parent: false, parent_account: false,
+    id, email: `${id}@example.test`, username: null, role: "user", school_roles: roles, memberships, children: [], parents: [], teachers: [],
     display_name: name, first_name: name, last_name: null, active: true, must_change_password: false, ...over,
   };
 }
 const TEACHER = row("t1", "Tina Teacher", ["teacher"]);
 const KID = row("k1", "Kai Kid", ["student"]);
 const ADMIN = row("a1", "Ada Admin", ["school_admin"]);
+const PARENT = row("p1", "Pam Parent", ["parent"]);
+const COORD = row("c1", "Cora Coord", ["coordinator"], { teachers: [{ id: "t1", display_name: "Tina Teacher" }] });
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -34,7 +36,7 @@ beforeEach(() => {
       const method = init?.method ?? "GET";
       calls.push(`${method} ${url}`);
       if (url.includes("/roles") || url.includes("/memberships")) return roleReply(method);
-      if (url.startsWith("/api/schools/s1/users") || url.startsWith("/api/admin/users")) return json(200, [TEACHER, KID, ADMIN]);
+      if (url.startsWith("/api/schools/s1/users") || url.startsWith("/api/admin/users")) return json(200, [TEACHER, KID, ADMIN, PARENT, COORD]);
       return json(404, { detail: "unknown" });
     }),
   );
@@ -45,22 +47,20 @@ afterEach(() => {
 });
 
 describe("People page: what each kind of staff sees", () => {
-  it("a coordinator cannot edit roles, creates only teacher/student/parent, and manages students only", async () => {
-    render(<UsersPage schoolId="s1" myRoles={["coordinator"]} />);
+  it("Link a child is on parents only, Assign teachers on coordinators only; a coordinator row lists their teachers", async () => {
+    render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
     await screen.findByText("Tina Teacher");
-    fireEvent.click(screen.getByRole("button", { name: "More actions for Tina Teacher" }));
-    expect(screen.getByRole("menuitem", { name: /Link a child/ })).toBeTruthy();
-    expect(screen.queryByRole("menuitem", { name: /Edit roles/ })).toBeNull();
-    const options = Array.from((screen.getByLabelText("Role") as HTMLSelectElement).options).map((o) => o.text);
-    expect(options).toEqual(["Choose a role", "Teacher", "Student", "Parent"]);
-    const kidRow = screen.getByText("Kai Kid").closest("tr")!;
-    expect(within(kidRow).getByRole("button", { name: /Reset password/ })).toBeTruthy();
-    expect(within(kidRow).getByRole("button", { name: "Turn off" })).toBeTruthy();
-    for (const name of ["Tina Teacher", "Ada Admin"]) {
-      const r = screen.getByText(name).closest("tr")!;
-      expect(within(r).queryByRole("button", { name: /Reset password/ })).toBeNull();
-      expect(within(r).queryByRole("button", { name: "Turn off" })).toBeNull();
-    }
+    const itemsOf = (name: string) => {
+      fireEvent.click(screen.getByRole("button", { name: `More actions for ${name}` }));
+      const names = screen.getAllByRole("menuitem").map((i) => i.textContent);
+      fireEvent.keyDown(screen.getAllByRole("menuitem")[0], { key: "Escape" });
+      return names;
+    };
+    expect(itemsOf("Pam Parent")).toEqual(["Link a child", "Edit roles"]);
+    expect(itemsOf("Cora Coord")).toEqual(["Assign teachers", "Edit roles"]);
+    expect(itemsOf("Tina Teacher")).toEqual(["Edit roles"]);
+    expect(itemsOf("Kai Kid")).toEqual(["Edit roles"]);
+    expect(screen.getByText("Cora Coord").closest("tr")!.textContent).toContain("Teachers: Tina Teacher");
   });
 
   it("a school admin creates every role and sees Edit roles on every row", async () => {
@@ -68,7 +68,7 @@ describe("People page: what each kind of staff sees", () => {
     await screen.findByText("Tina Teacher");
     const options = Array.from((screen.getByLabelText("Role") as HTMLSelectElement).options).map((o) => o.text);
     expect(options).toEqual(["Choose a role", "School admin", "Coordinator", "Teacher", "Student", "Parent"]);
-    expect(screen.getAllByRole("button", { name: /More actions for/ })).toHaveLength(3);
+    expect(screen.getAllByRole("button", { name: /More actions for/ })).toHaveLength(5);
     fireEvent.click(screen.getByRole("button", { name: "More actions for Kai Kid" }));
     expect(screen.getByRole("menuitem", { name: "Edit roles of Kai Kid" })).toBeTruthy();
   });
@@ -199,18 +199,12 @@ describe("Reset password dialog", () => {
     expect(screen.queryByTestId("temp-password")).toBeNull();
     expect(resetBodies).toEqual([{ new_password: "typed-temp-pw-1" }]);
   });
-
-  it("a coordinator gets the same dialog, for a student", async () => {
-    render(<UsersPage schoolId="s1" myRoles={["coordinator"]} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Reset password of Kai Kid" }));
-    expect(await screen.findByRole("dialog", { name: "Reset password of Kai Kid" })).toBeTruthy();
-  });
 });
 
 describe("More menu (keyboard)", () => {
   it("opens with ArrowDown, moves with the arrows, closes with Escape and returns focus to the button", async () => {
     render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
-    const button = await screen.findByRole("button", { name: "More actions for Tina Teacher" });
+    const button = await screen.findByRole("button", { name: "More actions for Pam Parent" });
     button.focus();
     fireEvent.keyDown(button, { key: "ArrowDown" });
     const items = await screen.findAllByRole("menuitem");
@@ -228,17 +222,37 @@ describe("More menu (keyboard)", () => {
   });
 });
 
-describe("A parent with no child", () => {
-  it("is shown as Parent · no child linked yet, not No role yet, and a plain person is still No role yet", async () => {
+describe("Assign teachers", () => {
+  it("shows the school's teachers with the coordinator's ticked, saves the whole set, and reloads the row", async () => {
     const base = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<Response>;
-    const parent = row("p9", "Pam Parent", [], { parent_account: true });
-    const plain = row("n9", "Nobody Yet", []);
-    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) =>
-      url.startsWith("/api/schools/s1/users") ? json(200, [parent, plain]) : base(url, init)));
+    const puts: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      if (url === "/api/schools/s1/users/c1/teachers" && method === "GET") return json(200, [{ id: "t1", display_name: "Tina Teacher", email: "t1@example.test", username: null }]);
+      if (url === "/api/schools/s1/users/c1/teachers" && method === "PUT") { puts.push(JSON.parse(String(init?.body))); return json(200, []); }
+      if (url.startsWith("/api/schools/s1/users?") && url.includes("role=teacher")) return json(200, [TEACHER, row("t2", "Theo Teacher", ["teacher"])]);
+      return base(url, init);
+    }));
     render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
-    const parentRow = (await screen.findByText("Pam Parent")).closest("tr")!;
-    expect(parentRow.textContent).toContain("Parent · no child linked yet");
-    expect(parentRow.textContent).not.toContain("No role yet");
-    expect(screen.getByText("Nobody Yet").closest("tr")!.textContent).toContain("No role yet");
+    await chooseFromMore("Cora Coord", "Assign teachers to Cora Coord");
+    const dialog = await screen.findByRole("dialog", { name: "Teachers of Cora Coord" });
+    const tina = (await within(dialog).findByLabelText(/Tina Teacher/)) as HTMLInputElement;
+    const theo = within(dialog).getByLabelText(/Theo Teacher/) as HTMLInputElement;
+    await waitFor(() => expect(tina.checked).toBe(true));
+    expect(theo.checked).toBe(false);
+    fireEvent.click(theo);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(puts).toEqual([{ teacher_ids: ["t1", "t2"] }]));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Teachers of Cora Coord" })).toBeNull());
+  });
+});
+
+describe("Remove Parent while children are linked", () => {
+  it("shows the clear refusal (Unlink the children first)", async () => {
+    roleReply = (method) => (method === "DELETE" ? json(409, { detail: "Unlink the children first" }) : json(200, PARENT.memberships));
+    render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
+    await chooseFromMore("Pam Parent", "Edit roles of Pam Parent");
+    fireEvent.click(await screen.findByRole("button", { name: /Remove/ }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Unlink the children first");
   });
 });

@@ -1,7 +1,8 @@
 """A person's role in a school (owner 2026-12-06: school roles live here, users.role is only the platform level).
 
-One person may hold several rows (teacher + coordinator in school A, admin in school B). "parent" is NOT a membership
-role: parenthood comes from parent_links.
+One person may hold several rows (teacher + coordinator in school A, admin in school B, teacher + parent). "parent" IS a
+membership role (owner decision, group 3): a parent belongs to the school that created them, and may be linked to
+students of that school.
 
 Group 3: every membership belongs to a school (foreign key, NOT NULL)."""
 import uuid
@@ -13,13 +14,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, created_at_column, uuid_pk
 
-SCHOOL_ROLES = ("school_admin", "coordinator", "teacher", "student")
+SCHOOL_ROLES = ("school_admin", "coordinator", "teacher", "student", "parent")
 
 
 class Membership(Base):
     __tablename__ = "memberships"
     __table_args__ = (
-        CheckConstraint("role IN ('school_admin', 'coordinator', 'teacher', 'student')", name="role"),
+        CheckConstraint("role IN ('school_admin', 'coordinator', 'teacher', 'student', 'parent')", name="role"),
         UniqueConstraint("user_id", "school_id", "role", name="uq_memberships_user_school_role"),
         Index("ix_memberships_user_id", "user_id"),
         Index("ix_memberships_school_id", "school_id"),

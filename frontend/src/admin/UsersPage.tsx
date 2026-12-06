@@ -2,31 +2,27 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { useTranslation } from "react-i18next";
 
 import { authErrorKey } from "../auth/errors";
-import { heldRoles, roleKeys } from "../auth/roles";
+import { roleKeys } from "../auth/roles";
 import { useSchool } from "../schools/SchoolContext";
-import { ApiError, peopleApi, type ChildRow, type MembershipRow, type SchoolRow, type UserRow } from "../shared/api";
+import { ApiError, peopleApi, type ChildRow, type MembershipRow, type SchoolRow, type TeacherRow, type UserRow } from "../shared/api";
 import { Modal } from "../shared/Modal";
 import { RowMenu, type RowMenuItem } from "../shared/RowMenu";
 import { SpBadge, SpButton, SpCard, SpInput, SpSelect } from "../shared/primitives";
 
 const ALL_ROLES = ["school_admin", "coordinator", "teacher", "student", "parent"] as const;
-const COORDINATOR_MAY_CREATE = ["teacher", "student", "parent"];
-const SCHOOL_ROLES = ["school_admin", "coordinator", "teacher", "student"] as const;
 
 const MIN_TEMP_PASSWORD = 10; // the server enforces the same floor
 
 const CELL = { textAlign: "start", verticalAlign: "middle", padding: "8px 12px" } as const;
 
-/** Only role is Student: a child cannot be a parent, so no "Link a child" on this row. */
-function studentOnly(u: UserRow): boolean {
-  const held = heldRoles(u);
-  return held.length === 1 && held[0] === "student";
-}
+/** "Link a child" and "Assign teachers" belong to people who hold the Parent / Coordinator role (in the school shown). */
+const has = (u: UserRow, role: string) => u.school_roles.includes(role);
 
 function errorKey(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 409 && err.detail.includes("at least one")) return "admin.roles.lastAdmin";
     if (err.status === 409 && err.detail.includes("already has")) return "admin.roles.duplicate";
+    if (err.status === 409 && err.detail.includes("Unlink the children")) return "admin.roles.unlinkFirst";
     if (err.status === 403) return "admin.users.notAllowed";
   }
   return authErrorKey(err);
@@ -49,7 +45,7 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
   const { t } = useTranslation();
   const api = useMemo(() => peopleApi(schoolId), [schoolId]);
   const isAdmin = myRoles.includes("school_admin");
-  const creatable = isAdmin ? ALL_ROLES : ALL_ROLES.filter((r) => COORDINATOR_MAY_CREATE.includes(r));
+  const creatable = isAdmin ? ALL_ROLES : [];
   const [rows, setRows] = useState<UserRow[]>([]);
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -219,18 +215,53 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
     }
   }
 
+  // --- Assign teachers: a coordinator's teachers (school admin or owner, one school).
+  const [assigning, setAssigning] = useState<UserRow | null>(null);
+  const [teachers, setTeachers] = useState<UserRow[]>([]);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [assignError, setAssignError] = useState<string | null>(null);
+
+  async function openAssign(c: UserRow) {
+    if (!api.listTeachers) return;
+    setAssignError(null);
+    setAssigning(c);
+    try {
+      const [all, mine] = await Promise.all([api.list("", "teacher"), api.listTeachers(c.id)]);
+      setTeachers(all.filter((x) => x.id !== c.id));
+      setChosen(new Set(mine.map((x: TeacherRow) => x.id)));
+    } catch (err) {
+      setAssignError(errorKey(err));
+    }
+  }
+
+  async function saveAssign() {
+    if (!assigning || !api.setTeachers) return;
+    setAssignError(null);
+    try {
+      await api.setTeachers(assigning.id, [...chosen]);
+      setAssigning(null);
+      await load();
+    } catch (err) {
+      setAssignError(errorKey(err));
+    }
+  }
+
   /** The rarer actions live under "More" on each row. */
   const moreItems = (u: UserRow): RowMenuItem[] => [
-    ...(api.listChildren && !studentOnly(u)
+    ...(api.listChildren && has(u, "parent")
       ? [{ key: "link", label: t("admin.users.link.open"), ariaLabel: t("admin.users.link.openNamed", { name: u.display_name }),
            onSelect: () => void openLink(u) }]
+      : []),
+    ...(api.setTeachers && isAdmin && has(u, "coordinator")
+      ? [{ key: "assign", label: t("admin.users.assign.open"), ariaLabel: t("admin.users.assign.openNamed", { name: u.display_name }),
+           onSelect: () => void openAssign(u) }]
       : []),
     ...(isAdmin
       ? [{ key: "roles", label: t("admin.roles.open"), ariaLabel: t("admin.roles.openNamed", { name: u.display_name }),
            onSelect: () => openRoles(u) }]
       : []),
   ];
-  const canManage = (u: UserRow) => u.role !== "owner" && (isAdmin || studentOnly(u));
+  const canManage = (u: UserRow) => u.role !== "owner" && isAdmin;
   const roleText = (u: UserRow) =>
     schoolId === null && u.memberships.length > 0
       ? u.memberships.map((m) => `${t(`roles.${m.role}`)} · ${m.school_name}`).join(", ")
@@ -295,6 +326,9 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
                   {roleText(u)}
                   {u.children.length > 0 && (
                     <div><small>{t("admin.users.parentOf", { names: u.children.map((c) => c.display_name).join(", ") })}</small></div>
+                  )}
+                  {u.teachers.length > 0 && (
+                    <div><small>{t("admin.users.teachersLine", { names: u.teachers.map((x) => x.display_name).join(", ") })}</small></div>
                   )}
                   {u.parents.length > 0 && (
                     <div><small>{t("admin.users.parentIs", { names: u.parents.map((p) => p.display_name).join(", ") })}</small></div>
@@ -368,6 +402,33 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
         <SpButton onClick={link} disabled={!pick}>{t("admin.users.link.submit")}</SpButton>
       </Modal>
       <Modal
+        open={assigning !== null}
+        onClose={() => setAssigning(null)}
+        title={t("admin.users.assign.title", { name: assigning?.display_name })}
+        footer={<SpButton variant="secondary" onClick={() => setAssigning(null)}>{t("dialog.cancel")}</SpButton>}
+      >
+        {teachers.length === 0 ? (
+          <p>{t("admin.users.assign.noTeachers")}</p>
+        ) : (
+          <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend>{t("admin.users.assign.legend")}</legend>
+            {teachers.map((x) => (
+              <label key={x.id} style={{ display: "block", marginBlock: 6 }}>
+                <input type="checkbox" checked={chosen.has(x.id)}
+                  onChange={(e) => setChosen((prev) => {
+                    const next = new Set(prev);
+                    if (e.target.checked) next.add(x.id); else next.delete(x.id);
+                    return next;
+                  })} />{" "}
+                {x.display_name}{x.email ? ` (${x.email})` : ""}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {assignError && <p role="alert" style={{ color: "var(--sp-danger)" }}>{t(assignError)}</p>}
+        <SpButton onClick={saveAssign}>{t("admin.users.assign.save")}</SpButton>
+      </Modal>
+      <Modal
         open={editing !== null}
         onClose={() => setEditing(null)}
         title={t("admin.roles.title", { name: editing?.display_name })}
@@ -407,7 +468,7 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
           <label htmlFor="role-add">{t("admin.roles.add")}</label>
           <SpSelect id="role-add" value={addRole} onChange={(e) => setAddRole(e.target.value)}>
             <option value="">{t("admin.users.chooseRole")}</option>
-            {SCHOOL_ROLES.filter((r) => !memberships.some((m) => m.role === r && (schoolId !== null || m.school_id === addSchool))).map((r) => (
+            {ALL_ROLES.filter((r) => !memberships.some((m) => m.role === r && (schoolId !== null || m.school_id === addSchool))).map((r) => (
               <option key={r} value={r}>{t(`roles.${r}`)}</option>
             ))}
           </SpSelect>

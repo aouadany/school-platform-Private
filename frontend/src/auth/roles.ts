@@ -1,16 +1,14 @@
-/** What a person is. The server decides (owner 2026-12-06): `role` is only the platform level ("owner" | "user"), school
- *  roles come from memberships (`school_roles`, several allowed) and "parent" from having linked children (`is_parent`).
+/** What a person is. The server decides (owner 2026-12-06): `role` is only the platform level ("owner" | "user"); school
+ *  roles come from memberships (`school_roles`, several allowed). Parent is an explicit role like the others.
  *  Screens use these helpers, never `role` alone, for anything below the owner. */
 export interface Person {
   role: string;
   school_roles: string[];
-  is_parent: boolean;
-  parent_account?: boolean;
 }
 
 export function heldRoles(p: Person): string[] {
   if (p.role === "owner") return ["owner"];
-  return [...p.school_roles, ...(p.is_parent ? ["parent"] : [])];
+  return [...p.school_roles];
 }
 
 export function hasAnyRole(p: Person, roles: string[]): boolean {
@@ -21,8 +19,6 @@ export function hasAnyRole(p: Person, roles: string[]): boolean {
 /** Translation keys (roles.*) for the roles a person holds; "none" until a school gives them one. */
 export function roleKeys(p: Person): string[] {
   const held = heldRoles(p);
-  // Created as a parent and no child linked (yet, or any more): still a parent, said so.
-  if (held.length === 0 && p.parent_account) return ["roles.parentNoChild"];
   return (held.length ? held : ["none"]).map((r) => `roles.${r}`);
 }
 

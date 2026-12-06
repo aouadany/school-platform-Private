@@ -55,7 +55,7 @@ def upgrade() -> None:
     sa.Column('action', sa.Text(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("action IN ('added', 'removed')", name=op.f('ck_membership_events_action')),
-    sa.CheckConstraint("role IN ('school_admin', 'coordinator', 'teacher', 'student')", name=op.f('ck_membership_events_role')),
+    sa.CheckConstraint("role IN ('school_admin', 'coordinator', 'teacher', 'student', 'parent')", name=op.f('ck_membership_events_role')),
     sa.ForeignKeyConstraint(['actor_id'], ['users.id'], name=op.f('fk_membership_events_actor_id_users'), ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['school_id'], ['schools.id'], name=op.f('fk_membership_events_school_id_schools'), ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('fk_membership_events_user_id_users'), ondelete='SET NULL'),
@@ -64,9 +64,6 @@ def upgrade() -> None:
     op.create_index('ix_membership_events_school_id', 'membership_events', ['school_id'], unique=False)
     op.create_index('ix_membership_events_user_id', 'membership_events', ['user_id'], unique=False)
 
-    op.add_column('users', sa.Column('parent_account', sa.Boolean(), server_default=sa.text('false'), nullable=False))
-    # Anyone who already has a linked child counts as created-as-parent.
-    op.execute("UPDATE users SET parent_account = true WHERE id IN (SELECT parent_id FROM parent_links)")
     op.add_column('users', sa.Column('home_school_id', sa.UUID(), nullable=True))
     op.create_foreign_key(op.f('fk_users_home_school_id_schools'), 'users', 'schools', ['home_school_id'], ['id'], ondelete='SET NULL')
     op.create_index('ix_users_home_school_id', 'users', ['home_school_id'], unique=False)
@@ -79,19 +76,57 @@ def upgrade() -> None:
     op.drop_constraint('uq_memberships_user_school_role', 'memberships', type_='unique')
     op.create_unique_constraint('uq_memberships_user_school_role', 'memberships', ['user_id', 'school_id', 'role'])
     op.create_index('ix_memberships_school_id', 'memberships', ['school_id'], unique=False)
+    # "parent" becomes an explicit role (owner decision): the role list in the CHECK gains it.
+    op.drop_constraint(op.f('ck_memberships_role'), 'memberships', type_='check')
+    op.create_check_constraint(op.f('ck_memberships_role'), 'memberships',
+                               "role IN ('school_admin', 'coordinator', 'teacher', 'student', 'parent')")
+
+    # Which teachers a coordinator looks after. Two composite foreign keys make the database itself require the right
+    # role in that school; removing either role removes the assignment (CASCADE).
+    op.create_table('coordinator_teachers',
+    sa.Column('id', sa.UUID(), server_default=sa.text('gen_random_uuid()'), nullable=False),
+    sa.Column('school_id', sa.UUID(), nullable=False),
+    sa.Column('coordinator_id', sa.UUID(), nullable=False),
+    sa.Column('teacher_id', sa.UUID(), nullable=False),
+    sa.Column('coordinator_role', sa.Text(), server_default=sa.text("'coordinator'"), nullable=False),
+    sa.Column('teacher_role', sa.Text(), server_default=sa.text("'teacher'"), nullable=False),
+    sa.Column('created_by', sa.UUID(), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.CheckConstraint("coordinator_role = 'coordinator'", name=op.f('ck_coordinator_teachers_coordinator_role')),
+    sa.CheckConstraint("teacher_role = 'teacher'", name=op.f('ck_coordinator_teachers_teacher_role')),
+    sa.CheckConstraint("coordinator_id <> teacher_id", name=op.f('ck_coordinator_teachers_not_self')),
+    sa.ForeignKeyConstraint(['coordinator_id', 'school_id', 'coordinator_role'],
+                            ['memberships.user_id', 'memberships.school_id', 'memberships.role'],
+                            name=op.f('fk_coordinator_teachers_coordinator_membership'), ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['teacher_id', 'school_id', 'teacher_role'],
+                            ['memberships.user_id', 'memberships.school_id', 'memberships.role'],
+                            name=op.f('fk_coordinator_teachers_teacher_membership'), ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['created_by'], ['users.id'], name=op.f('fk_coordinator_teachers_created_by_users'), ondelete='SET NULL'),
+    sa.PrimaryKeyConstraint('id', name=op.f('pk_coordinator_teachers')),
+    sa.UniqueConstraint('school_id', 'coordinator_id', 'teacher_id', name='uq_coordinator_teachers_pair')
+    )
+    op.create_index('ix_coordinator_teachers_teacher', 'coordinator_teachers', ['school_id', 'teacher_id'], unique=False)
 
 
 def downgrade() -> None:
+    op.drop_index('ix_coordinator_teachers_teacher', table_name='coordinator_teachers')
+    op.drop_table('coordinator_teachers')
+    op.execute("DELETE FROM memberships WHERE role = 'parent'")  # the old role list has no parent
+    op.drop_constraint(op.f('ck_memberships_role'), 'memberships', type_='check')
+    op.create_check_constraint(op.f('ck_memberships_role'), 'memberships',
+                               "role IN ('school_admin', 'coordinator', 'teacher', 'student')")
     op.drop_index('ix_memberships_school_id', table_name='memberships')
     op.drop_constraint('uq_memberships_user_school_role', 'memberships', type_='unique')
     op.create_unique_constraint('uq_memberships_user_school_role', 'memberships', ['user_id', 'school_id', 'role'],
                                 postgresql_nulls_not_distinct=True)
     op.drop_constraint(op.f('fk_memberships_school_id_schools'), 'memberships', type_='foreignkey')
     op.alter_column('memberships', 'school_id', existing_type=sa.UUID(), nullable=True)
+    # Before schools there was no school on a membership: keep one row per person and role, and forget the school.
+    op.execute("DELETE FROM memberships m USING memberships n WHERE m.user_id = n.user_id AND m.role = n.role AND m.id > n.id")
+    op.execute("UPDATE memberships SET school_id = NULL")
     op.drop_index('ix_users_home_school_id', table_name='users')
     op.drop_constraint(op.f('fk_users_home_school_id_schools'), 'users', type_='foreignkey')
     op.drop_column('users', 'home_school_id')
-    op.drop_column('users', 'parent_account')
     op.drop_index('ix_membership_events_user_id', table_name='membership_events')
     op.drop_index('ix_membership_events_school_id', table_name='membership_events')
     op.drop_table('membership_events')

@@ -4,6 +4,7 @@ import { Link, Navigate, Outlet, Route, Routes, useNavigate } from "react-router
 
 import { ChangePasswordPage } from "./account/ChangePasswordPage";
 import { MyAccountPage } from "./account/MyAccountPage";
+import { MyTeachersPage } from "./admin/MyTeachersPage";
 import { SchoolSettingsPage } from "./admin/SchoolSettingsPage";
 import { SchoolsPage } from "./admin/SchoolsPage";
 import { PeoplePage } from "./admin/UsersPage";
@@ -39,8 +40,9 @@ function Shell() {
   const { current, myRoles, logoUrl } = useSchool();
   const nav = useNavigate();
   const owner = user?.role === "owner";
-  const staff = owner || myRoles.includes("school_admin") || myRoles.includes("coordinator");
   const admin = (owner && current !== null) || myRoles.includes("school_admin");
+  const people = owner || myRoles.includes("school_admin"); // a coordinator has no People page, only My teachers
+  const coordinator = !owner && myRoles.includes("coordinator");
   return (
     <>
       <header style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between", padding: "12px 24px" }}>
@@ -50,7 +52,8 @@ function Shell() {
             <strong>{current?.name ?? t("brand")}</strong>
           </Link>
           {owner && <Link to="/admin/schools">{t("admin.schools.title")}</Link>}
-          {staff && <Link to="/people">{t("admin.users.title")}</Link>}
+          {people && <Link to="/people">{t("admin.users.title")}</Link>}
+          {coordinator && <Link to="/my-teachers">{t("nav.myTeachers")}</Link>}
           {admin && <Link to="/school/settings">{t("admin.school.title")}</Link>}
         </nav>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
@@ -108,8 +111,16 @@ export default function App() {
           <Route
             path="/people"
             element={
-              <RequireRole roles={["owner", "school_admin", "coordinator"]}>
+              <RequireRole roles={["owner", "school_admin"]}>
                 <PeoplePage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/my-teachers"
+            element={
+              <RequireRole roles={["coordinator"]}>
+                <MyTeachersPage />
               </RequireRole>
             }
           />

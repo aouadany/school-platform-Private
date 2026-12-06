@@ -83,9 +83,9 @@ async def test_the_owner_acts_in_every_school(client):
     assert r.status_code == 200
 
 
-async def test_only_staff_may_use_the_people_screens(client):
+async def test_only_school_admins_may_use_the_people_screens(client):
     w = await world(client)
-    for who in ("teacher.a", "student.a"):
+    for who in ("teacher.a", "student.a", "coordinator.a"):
         h = await hdr(client, f"{who}@example.test")
         assert (await client.get(u(w.a), headers=h)).status_code == 403
         assert (await client.post(u(w.a), headers=h, json={"first_name": "N", "role": "student"})).status_code == 403
@@ -105,8 +105,8 @@ async def test_a_school_admin_creates_any_role_and_appoints_another_admin(client
         made[role] = r.json()
         assert len(r.json()["temporary_password"]) >= 10
     assert made["school_admin"]["school_roles"] == ["school_admin"] and made["school_admin"]["role"] == "user"
-    assert made["parent"]["school_roles"] == [] and made["parent"]["is_parent"] is False
-    # The new parent is already visible to this school (they were made here), before any child is linked.
+    assert made["parent"]["school_roles"] == ["parent"] and made["parent"]["children"] == []
+    # The new parent is visible to this school (a Parent membership here), before any child is linked.
     assert "parent" in [p["display_name"] for p in (await client.get(u(w.a) + "?q=parent", headers=h)).json()]
     # ... and invisible to the other school.
     hb = await hdr(client, "school_admin.b@example.test")
@@ -120,31 +120,28 @@ async def test_a_school_admin_creates_any_role_and_appoints_another_admin(client
     assert (await client.post(u(w.a), headers=h, json={"first_name": "T", "role": "teacher"})).status_code == 422
 
 
-async def test_a_coordinator_creates_teachers_students_parents_but_not_admins_or_coordinators(client):
+async def test_a_coordinator_has_no_people_powers_at_all(client):
+    """No People page, no account creation, no roles, no resets, no turning off, no links, no assigning: 403 everywhere
+    (their school exists for them, but the door is closed). They see nobody else in the school."""
     w = await world(client)
     h = await hdr(client, "coordinator.a@example.test")
-    for role in ("teacher", "student", "parent"):
-        assert (await client.post(u(w.a), headers=h, json={"email": f"c.{role}@example.test", "first_name": role, "role": role})).status_code == 201
-    for role in ("coordinator", "school_admin"):
-        assert (await client.post(u(w.a), headers=h, json={"email": f"c.{role}@example.test", "first_name": role, "role": role})).status_code == 403
-
-
-async def test_a_coordinator_resets_students_only_and_it_is_recorded(client):
-    w = await world(client)
-    h = await hdr(client, "coordinator.a@example.test")
-    r = await client.post(u(w.a, f"/{w.student_a.id}/reset-password"), headers=h, json={})
-    assert r.status_code == 200 and len(r.json()["temporary_password"]) >= 10
-    async with AsyncSessionLocal() as s:
-        events = (await s.execute(select(PasswordEvent).where(PasswordEvent.user_id == w.student_a.id))).scalars().all()
-    assert [(e.kind, e.actor_id) for e in events] == [("admin_reset", w.coordinator_a.id)]
-    for other in (w.teacher_a, w.coordinator_a, w.school_admin_a):  # never teachers, coordinators or admins (nor oneself)
-        assert (await client.post(u(w.a, f"/{other.id}/reset-password"), headers=h, json={})).status_code == 403, other.display_name
-        assert (await client.patch(u(w.a, f"/{other.id}"), headers=h, json={"active": False})).status_code == 403
-    # A student who is also a teacher is not "only a student".
-    both = await make_user("student", email="both@example.test", school=w.a, also=("teacher",))
-    assert (await client.post(u(w.a, f"/{both.id}/reset-password"), headers=h, json={})).status_code == 403
-    # Turning a student off is allowed.
-    assert (await client.patch(u(w.a, f"/{w.student_a.id}"), headers=h, json={"active": False})).json()["active"] is False
+    t, s_ = w.teacher_a.id, w.student_a.id
+    calls = [("GET", u(w.a), None), ("GET", u(w.a) + "?role=teacher", None),
+             ("POST", u(w.a), {"email": "c@example.test", "first_name": "C", "role": "teacher"}),
+             ("PATCH", u(w.a, f"/{s_}"), {"active": False}), ("POST", u(w.a, f"/{s_}/reset-password"), {}),
+             ("GET", u(w.a, f"/{s_}/password-history"), None), ("GET", u(w.a, f"/{t}/roles"), None),
+             ("POST", u(w.a, f"/{t}/roles"), {"role": "school_admin"}),
+             ("GET", u(w.a, f"/{w.coordinator_a.id}/teachers"), None),
+             ("PUT", u(w.a, f"/{w.coordinator_a.id}/teachers"), {"teacher_ids": [str(t)]}),
+             ("POST", f"/api/schools/{w.a.id}/parent-links", {"parent_id": str(t), "child_id": str(s_)}),
+             ("DELETE", f"/api/schools/{w.a.id}/parent-links", {"parent_id": str(t), "child_id": str(s_)}),
+             ("GET", f"/api/schools/{w.a.id}/parent-links?parent_id={t}", None)]
+    for method, url, body in calls:
+        assert (await client.request(method, url, headers=h, json=body)).status_code == 403, (method, url)
+    from app.models import User
+    async with AsyncSessionLocal() as s:  # nothing changed
+        assert (await s.get(User, s_)).active is True
+    assert (await client.get(f"/api/schools/{w.a.id}/my-teachers", headers=h)).json() == []
 
 
 async def test_a_school_admin_resets_their_schools_people_but_not_themselves_or_the_owner(client):
@@ -231,12 +228,11 @@ async def test_parent_links_stay_inside_one_school(client):
     assert (await client.post(base, headers=ha, json={"parent_id": parent_b["id"], "child_id": str(w.student_a.id)})).status_code == 404
     got = await client.get(f"{base}?parent_id={parent_a['id']}", headers=ha)
     assert [c["display_name"] for c in got.json()] == ["Student A"]
-    # The coordinator may link and unlink too; a teacher may not.
-    hc = await hdr(client, "coordinator.a@example.test")
-    assert (await client.request("DELETE", base, headers=hc, json=link(w.student_a))).status_code == 200
-    assert (await client.post(base, headers=hc, json=link(w.student_a))).status_code == 201
-    ht = await hdr(client, "teacher.a@example.test")
-    assert (await client.post(base, headers=ht, json=link(w.student_a))).status_code == 403
+    # Only a person with the Parent role can be linked as a parent (a teacher without it: 422), and a teacher or a
+    # coordinator may not link anyone.
+    assert (await client.post(base, headers=ha, json={"parent_id": str(w.teacher_a.id), "child_id": str(w.student_a.id)})).status_code == 422
+    for who in ("teacher.a", "coordinator.a"):
+        assert (await client.post(base, headers=await hdr(client, f"{who}@example.test"), json=link(w.student_a))).status_code == 403
     async with AsyncSessionLocal() as s:
         assert len((await s.execute(select(ParentLink))).all()) == 1
 
@@ -269,11 +265,11 @@ async def test_removing_a_two_school_person_from_one_school_cuts_access_at_once_
     await add_role(w.teacher_a, w.b, "coordinator")
     person = await hdr(client, "teacher.a@example.test")  # signed in before the removal
     assert (await client.get(u(w.a), headers=person)).status_code == 403  # a teacher: wrong role, but the school exists for them
-    await add_role(w.teacher_a, w.a, "coordinator")
-    assert (await client.get(u(w.a), headers=person)).status_code == 200  # now staff of A, with the same token
+    await add_role(w.teacher_a, w.a, "school_admin")
+    assert (await client.get(u(w.a), headers=person)).status_code == 200  # now an admin of A, with the same token
     ha = await hdr(client, "school_admin.a@example.test")
     roles = (await client.get(u(w.a, f"/{w.teacher_a.id}/roles"), headers=ha)).json()
-    assert sorted(m["role"] for m in roles) == ["coordinator", "teacher"]
+    assert sorted(m["role"] for m in roles) == ["school_admin", "teacher"]
     for m in roles:
         assert (await client.delete(u(w.a, f"/{w.teacher_a.id}/roles/{m['id']}"), headers=ha)).status_code == 200
     # Same token, next request: school A no longer exists for them (404 on every A route), and the account is fine.
@@ -282,7 +278,7 @@ async def test_removing_a_two_school_person_from_one_school_cuts_access_at_once_
     me = await client.get("/api/auth/me", headers=person)
     assert me.status_code == 200 and me.json()["role"] == "user"
     assert [(s["name"], s["my_roles"]) for s in me.json()["schools"]] == [("School B", ["coordinator"])]
-    assert (await client.get(u(w.b), headers=person)).status_code == 200  # B intact
+    assert (await client.get(f"/api/schools/{w.b.id}/my-teachers", headers=person)).status_code == 200  # B intact
     async with AsyncSessionLocal() as s:
         from app.models import User
         assert (await s.get(User, w.teacher_a.id)).active is True
@@ -307,7 +303,7 @@ async def test_lists_show_who_is_whose_parent_in_the_school_view_and_in_all_peop
     def by_name(rows):
         return {r["display_name"]: r for r in rows}
     for rows in (by_name((await client.get(u(w.a), headers=ha)).json()), by_name((await client.get("/api/admin/users", headers=ho)).json())):
-        assert [c["display_name"] for c in rows["Mom"]["children"]] == ["Sib A", "Student A"] and rows["Mom"]["is_parent"] is True
+        assert [c["display_name"] for c in rows["Mom"]["children"]] == ["Sib A", "Student A"] and rows["Mom"]["school_roles"] == ["parent"]
         assert [p["display_name"] for p in rows["Student A"]["parents"]] == ["Mom"]
         assert [p["display_name"] for p in rows["Sib A"]["parents"]] == ["Mom"]
         assert rows["Teacher A"]["children"] == [] and rows["Teacher A"]["parents"] == []
@@ -317,36 +313,150 @@ async def test_lists_show_who_is_whose_parent_in_the_school_view_and_in_all_peop
     assert [c["display_name"] for c in rows["Mom"]["children"]] == ["Student A"] and rows["Sib A"]["parents"] == []
 
 
-async def test_a_parent_account_stays_a_parent_with_no_child_linked(client):
-    """Created with role Parent: remembered (parent_account), also after the last child is unlinked. A teacher who was
-    merely linked is not marked."""
+async def test_parent_is_an_explicit_role_and_removing_it_needs_the_children_unlinked_first(client):
     w = await world(client)
     ha = await hdr(client, "school_admin.a@example.test")
     mom = (await client.post(u(w.a), headers=ha, json={"email": "mom2@example.test", "first_name": "Mom", "role": "parent"})).json()
-    assert mom["parent_account"] is True and mom["is_parent"] is False and mom["children"] == []
+    assert mom["school_roles"] == ["parent"] and mom["children"] == []
+    parent_mid = mom["memberships"][0]["id"]
+    # A parent with no child still has the role (and stays listed under role=parent).
+    assert [p["id"] for p in (await client.get(u(w.a) + "?role=parent", headers=ha)).json()] == [mom["id"]]
     base = f"/api/schools/{w.a.id}/parent-links"
     link = {"parent_id": mom["id"], "child_id": str(w.student_a.id)}
     assert (await client.post(base, headers=ha, json=link)).status_code == 201
+    r = await client.delete(u(w.a, f"/{mom['id']}/roles/{parent_mid}"), headers=ha)
+    assert r.status_code == 409 and r.json()["detail"] == "Unlink the children first"
     assert (await client.request("DELETE", base, headers=ha, json=link)).status_code == 200
-    row = next(p for p in (await client.get(u(w.a) + "?q=mom", headers=ha)).json() if p["id"] == mom["id"])
-    assert row["parent_account"] is True and row["is_parent"] is False and row["children"] == []
-    teacher_link = {"parent_id": str(w.teacher_a.id), "child_id": str(w.student_a.id)}
-    assert (await client.post(base, headers=ha, json=teacher_link)).status_code == 201
-    assert (await client.request("DELETE", base, headers=ha, json=teacher_link)).status_code == 200
-    t_row = next(p for p in (await client.get(u(w.a) + "?q=teacher", headers=ha)).json() if p["id"] == str(w.teacher_a.id))
-    assert t_row["parent_account"] is False
+    assert (await client.delete(u(w.a, f"/{mom['id']}/roles/{parent_mid}"), headers=ha)).status_code == 200
+    # Without the role the person can no longer be linked as a parent.
+    assert (await client.post(base, headers=ha, json=link)).status_code == 422
+
+
+async def test_a_teacher_who_is_also_a_parent_shows_both_roles(client):
+    """Parent comes to an existing person through Edit roles; the children are linked as usual."""
+    w = await world(client)
+    ha = await hdr(client, "school_admin.a@example.test")
+    r = await client.post(u(w.a, f"/{w.teacher_a.id}/roles"), headers=ha, json={"role": "parent"})
+    assert r.status_code == 201 and sorted(m["role"] for m in r.json()) == ["parent", "teacher"]
+    link = {"parent_id": str(w.teacher_a.id), "child_id": str(w.student_a.id)}
+    assert (await client.post(f"/api/schools/{w.a.id}/parent-links", headers=ha, json=link)).status_code == 201
+    row = next(p for p in (await client.get(u(w.a) + "?q=teacher", headers=ha)).json() if p["id"] == str(w.teacher_a.id))
+    assert row["school_roles"] == ["parent", "teacher"] and [c["display_name"] for c in row["children"]] == ["Student A"]
+    # The person's own guards see both roles: the parent door (children) and the teacher role.
+    me = (await client.get("/api/auth/me", headers=await hdr(client, "teacher.a@example.test"))).json()
+    assert me["school_roles"] == ["parent", "teacher"]
+    kids = await client.get("/api/parent/children", headers=await hdr(client, "teacher.a@example.test"))
+    assert [c["display_name"] for c in kids.json()] == ["Student A"]
+
+
+async def test_the_parent_door_needs_the_parent_role(client):
+    w = await world(client)
+    assert (await client.get("/api/parent/children", headers=await hdr(client, "teacher.a@example.test"))).status_code == 403
+
+
+async def test_several_roles_in_one_school_work_together(client):
+    """admin + teacher, coordinator + teacher: every role's powers apply, and each shows in the list and in /me."""
+    w = await world(client)
+    ha = await hdr(client, "school_admin.a@example.test")
+    await client.post(u(w.a, f"/{w.school_admin_a.id}/roles"), headers=ha, json={"role": "teacher"})
+    await client.post(u(w.a, f"/{w.coordinator_a.id}/roles"), headers=ha, json={"role": "teacher"})
+    me = (await client.get("/api/auth/me", headers=ha)).json()
+    assert me["school_roles"] == ["school_admin", "teacher"] and me["schools"][0]["my_roles"] == ["school_admin", "teacher"]
+    assert (await client.get(u(w.a), headers=ha)).status_code == 200  # still an admin
+    hc = await hdr(client, "coordinator.a@example.test")
+    assert (await client.get(f"/api/schools/{w.a.id}/my-teachers", headers=hc)).status_code == 200  # coordinator door
+    assert (await client.get(u(w.a), headers=hc)).status_code == 403  # a teacher role adds no people powers
+    rows = {p["display_name"]: p["school_roles"] for p in (await client.get(u(w.a), headers=ha)).json()}
+    assert rows["School_Admin A"] == ["school_admin", "teacher"] and rows["Coordinator A"] == ["coordinator", "teacher"]
+    # Admin + coordinator: the people screens open (admin) and My teachers works (coordinator).
+    await client.post(u(w.a, f"/{w.school_admin_a.id}/roles"), headers=ha, json={"role": "coordinator"})
+    assert (await client.get(f"/api/schools/{w.a.id}/my-teachers", headers=ha)).status_code == 200
+
+
+# --- coordinators and their teachers -----------------------------------------------------------------------------------
+
+def tpath(school, coordinator):
+    return f"/api/schools/{school.id}/users/{coordinator.id}/teachers"
+
+
+async def test_a_school_admin_assigns_teachers_to_a_coordinator_who_sees_only_them(client):
+    w = await world(client)
+    other = await make_user("teacher", email="other.teacher@example.test", school=w.a, display_name="Other Teacher")
+    ha = await hdr(client, "school_admin.a@example.test")
+    r = await client.put(tpath(w.a, w.coordinator_a), headers=ha, json={"teacher_ids": [str(w.teacher_a.id)]})
+    assert r.status_code == 200
+    assert [(t["display_name"], t["email"]) for t in r.json()] == [("Teacher A", "teacher.a@example.test")]
+    hc = await hdr(client, "coordinator.a@example.test")
+    mine = (await client.get(f"/api/schools/{w.a.id}/my-teachers", headers=hc)).json()
+    assert [t["display_name"] for t in mine] == ["Teacher A"]  # not Other Teacher, not students, not admins
+    # The row in the People list carries the assignment too.
+    row = next(p for p in (await client.get(u(w.a), headers=ha)).json() if p["id"] == str(w.coordinator_a.id))
+    assert [t["display_name"] for t in row["teachers"]] == ["Teacher A"]
+    # Replace the set: the old one goes, the new one arrives; an empty list clears.
+    r = await client.put(tpath(w.a, w.coordinator_a), headers=ha, json={"teacher_ids": [str(other.id)]})
+    assert [t["display_name"] for t in r.json()] == ["Other Teacher"]
+    assert (await client.put(tpath(w.a, w.coordinator_a), headers=ha, json={"teacher_ids": []})).json() == []
+    # Another coordinator sees only their own list.
+    c2 = await make_user("coordinator", email="c2@example.test", school=w.a)
+    await client.put(tpath(w.a, c2), headers=ha, json={"teacher_ids": [str(other.id)]})
+    assert (await client.get(f"/api/schools/{w.a.id}/my-teachers", headers=hc)).json() == []
+    # The owner may assign too, in any school.
+    ho = await hdr(client, "owner@example.test")
+    assert (await client.put(tpath(w.b, w.coordinator_b), headers=ho, json={"teacher_ids": [str(w.teacher_b.id)]})).status_code == 200
+
+
+async def test_teacher_assignment_rules(client):
+    w = await world(client)
+    ha = await hdr(client, "school_admin.a@example.test")
+    put = lambda coord, ids: client.put(tpath(w.a, coord), headers=ha, json={"teacher_ids": [str(i) for i in ids]})  # noqa: E731
+    assert (await put(w.teacher_a, [w.teacher_a.id])).status_code == 422  # not a coordinator
+    assert (await put(w.coordinator_a, [w.student_a.id])).status_code == 422  # not a teacher
+    assert (await put(w.coordinator_a, [w.teacher_b.id])).status_code == 422  # a teacher of another school
+    assert (await put(w.coordinator_a, [w.coordinator_a.id])).status_code == 422  # not oneself
+    assert (await client.put(tpath(w.a, w.coordinator_b), headers=ha, json={"teacher_ids": []})).status_code == 404  # B's person
+    # A teacher/student may not assign.
+    ht = await hdr(client, "teacher.a@example.test")
+    assert (await client.put(tpath(w.a, w.coordinator_a), headers=ht, json={"teacher_ids": []})).status_code == 403
+
+
+async def test_removing_either_role_removes_the_assignment_and_the_database_enforces_the_roles(client):
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    from app.models import CoordinatorTeacher
+    w = await world(client)
+    ha = await hdr(client, "school_admin.a@example.test")
+    await client.put(tpath(w.a, w.coordinator_a), headers=ha, json={"teacher_ids": [str(w.teacher_a.id)]})
+    # The database refuses a row whose people lack the right roles (a student as the teacher; a teacher as coordinator).
+    for coord, teach in ((w.coordinator_a, w.student_a), (w.teacher_a, w.teacher_a), (w.coordinator_a, w.teacher_b)):
+        async with AsyncSessionLocal() as s:
+            s.add(CoordinatorTeacher(school_id=w.a.id, coordinator_id=coord.id, teacher_id=teach.id))
+            with pytest.raises(IntegrityError):
+                await s.commit()
+    # Removing the teacher role (Edit roles) removes the assignment; the coordinator's list shrinks at once.
+    mid = (await client.get(u(w.a, f"/{w.teacher_a.id}/roles"), headers=ha)).json()[0]["id"]
+    assert (await client.delete(u(w.a, f"/{w.teacher_a.id}/roles/{mid}"), headers=ha)).status_code == 200
+    hc = await hdr(client, "coordinator.a@example.test")
+    assert (await client.get(f"/api/schools/{w.a.id}/my-teachers", headers=hc)).json() == []
+    # Same for the coordinator's role.
+    await add_role(w.teacher_a, w.a, "teacher")
+    await client.put(tpath(w.a, w.coordinator_a), headers=ha, json={"teacher_ids": [str(w.teacher_a.id)]})
+    cmid = (await client.get(u(w.a, f"/{w.coordinator_a.id}/roles"), headers=ha)).json()[0]["id"]
+    assert (await client.delete(u(w.a, f"/{w.coordinator_a.id}/roles/{cmid}"), headers=ha)).status_code == 200
+    async with AsyncSessionLocal() as s:
+        assert (await s.execute(select(CoordinatorTeacher))).first() is None
 
 
 async def test_a_typed_temporary_password_follows_the_same_rules_as_a_generated_one(client):
-    """Admin and coordinator may type the temporary password: min 10 characters, forced change, 7-day expiry, history
-    admin_reset, sessions end. A coordinator still only for students."""
+    """A school admin may type the temporary password: min 10 characters, forced change, 7-day expiry, history
+    admin_reset, sessions end."""
     from datetime import datetime, timedelta, timezone
 
     from app.models import User
     w = await world(client)
     typed = "typed-temp-pw-123"
-    for who, target, expected in (("school_admin.a", w.teacher_a, 200), ("coordinator.a", w.student_a, 200),
-                                  ("coordinator.a", w.teacher_a, 403)):
+    for who, target, expected in (("school_admin.a", w.teacher_a, 200), ("school_admin.a", w.student_a, 200),
+                                  ("coordinator.a", w.student_a, 403)):
         h = await hdr(client, f"{who}@example.test")
         assert (await client.post(u(w.a, f"/{target.id}/reset-password"), headers=h, json={"new_password": "short"})).status_code in (422, 403)
         r = await client.post(u(w.a, f"/{target.id}/reset-password"), headers=h, json={"new_password": typed})

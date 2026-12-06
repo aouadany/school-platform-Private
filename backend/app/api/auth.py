@@ -161,7 +161,7 @@ async def logout(
 
 
 async def _me_out(session: AsyncSession, user: User) -> MeOut:
-    school_roles, parent = (await roles.summaries(session, [user.id]))[user.id]
+    school_roles = (await roles.summaries(session, [user.id]))[user.id]
     mine: dict = {}
     for sid, role in await session.execute(select(Membership.school_id, Membership.role).where(Membership.user_id == user.id)):
         mine.setdefault(sid, set()).add(role)
@@ -170,7 +170,6 @@ async def _me_out(session: AsyncSession, user: User) -> MeOut:
                                          .order_by(School.name, School.id))).scalars():
         schools.append(await school_out(session, school, mine[school.id]))
     return MeOut(id=user.id, email=user.email, role=user.role, school_roles=school_roles, schools=schools,
-                 is_parent=parent, parent_account=user.parent_account,
                  display_name=user.display_name,
                  first_name=user.first_name, last_name=user.last_name, username=user.username,
                  email_unverified=user.email_unverified, must_change_password=user.must_change_password)

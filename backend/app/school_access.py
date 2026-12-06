@@ -4,8 +4,8 @@ Who is who inside a school:
 - The owner acts as a school admin in every school.
 - Anyone else acts with the roles their memberships give them IN THAT SCHOOL. No membership there = the school does
   not exist for them (404, so its existence is not revealed). A membership with the wrong role = 403.
-- A person a school may see ("in the school") has a membership there, or was created by that school (home school), or
-  is the parent of a student of that school. Out of scope = 404.
+- A person a school may see ("in the school") has a membership there, or was created by that school (home school).
+  Out of scope = 404.
 """
 
 from __future__ import annotations
@@ -19,10 +19,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.security import get_current_user
 from app.db import get_session
-from app.models import Membership, ParentLink, School, User
+from app.models import Membership, School, User
 
 ADMIN = "school_admin"
-STAFF = (ADMIN, "coordinator")  # who may use the people screens
+STAFF = (ADMIN,)  # who may use the people screens: school admins only (a coordinator has "My teachers")
 
 
 @dataclass
@@ -71,12 +71,9 @@ def school_actor(*allowed: str):
 
 def in_school(school_id: uuid.UUID):
     """SQL condition on ``User``: the person is one the school may see (the owner is never in a school)."""
-    child_of_school = (select(ParentLink.parent_id).join(Membership, Membership.user_id == ParentLink.child_id)
-                       .where(Membership.school_id == school_id, Membership.role == "student"))
     return (User.role != "owner") & or_(
         User.id.in_(select(Membership.user_id).where(Membership.school_id == school_id)),
         User.home_school_id == school_id,
-        User.id.in_(child_of_school),
     )
 
 
@@ -89,14 +86,11 @@ async def get_person(session: AsyncSession, actor: Actor, user_id: uuid.UUID) ->
 
 
 async def schools_of(session: AsyncSession, user_id: uuid.UUID) -> set[uuid.UUID]:
-    """Every school a person touches: memberships, the school that created them, the schools of their children."""
+    """Every school a person touches: memberships and the school that created them."""
     found = set((await session.execute(select(Membership.school_id).where(Membership.user_id == user_id))).scalars())
     home = (await session.execute(select(User.home_school_id).where(User.id == user_id))).scalar_one_or_none()
     if home:
         found.add(home)
-    found |= set((await session.execute(
-        select(Membership.school_id).join(ParentLink, ParentLink.child_id == Membership.user_id)
-        .where(ParentLink.parent_id == user_id, Membership.role == "student"))).scalars())
     return found
 
 
@@ -105,14 +99,11 @@ async def can_manage_account(session: AsyncSession, actor: Actor, target: User) 
     schools, so a school may only act on people who belong to NO other school.)
     - owner: anyone but the owner account.   - never yourself (use Change password).
     - school admin: people who belong only to this school.
-    - coordinator: such people whose ONLY role anywhere is student."""
+    (A coordinator manages no accounts; their students' resets arrive with classes in group 4.)"""
     if target.role == "owner" or target.id == actor.user.id:
         return False
     if actor.is_owner:
         return True
     if await schools_of(session, target.id) - {actor.school.id}:
         return False
-    if actor.is_admin:
-        return True
-    held = set((await session.execute(select(Membership.role).where(Membership.user_id == target.id))).scalars())
-    return held == {"student"}
+    return actor.is_admin

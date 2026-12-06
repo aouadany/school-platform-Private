@@ -56,7 +56,7 @@ def _database():
 async def _clean():
     yield
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE auth_rate_limits, password_events, parent_links, membership_events, memberships, "
+        await conn.execute(text("TRUNCATE auth_rate_limits, password_events, parent_links, coordinator_teachers, membership_events, memberships, "
                                 "school_assets, schools, sessions, users CASCADE"))
 
 
@@ -93,18 +93,16 @@ async def make_user(role="teacher", email=AUTO, password=PASSWORD, also=(), scho
     """Insert an account directly (bypassing the API) with a password of the person's own choosing.
 
     ``role``: "owner" is the platform owner; a school role (school_admin, coordinator, teacher, student) is a person
-    with that membership in ``school`` (a default school when none is given); "parent" is a plain person (parenthood
-    comes from parent links; ``school`` becomes their home school); "none" is a person with no role at all. ``also``
+    with that membership in ``school`` (a default school when none is given), "parent" included; "none" is a person with
+    no role at all. ``also``
     adds more school roles to the same person in the same school."""
     from app.models import Membership, User
     if email is AUTO:
         email = f"{role}-{secrets.token_hex(3)}@example.test"
     fields.setdefault("display_name", f"Test {role}")
-    school_roles = [r for r in (role, *also) if r in ("school_admin", "coordinator", "teacher", "student")]
-    if school is None and (school_roles or role == "parent"):
+    school_roles = [r for r in (role, *also) if r in ("school_admin", "coordinator", "teacher", "student", "parent")]
+    if school is None and school_roles:
         school = await _default_school()
-    if role == "parent" and school is not None:
-        fields.setdefault("home_school_id", school.id)
     async with AsyncSessionLocal() as s:
         u = User(email=accounts.normalize_email(email) if email else None, role="owner" if role == "owner" else "user",
                  password_hash=security.hash_password(password), **fields)

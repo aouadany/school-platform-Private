@@ -13,7 +13,10 @@ from app.api.schemas import SchoolCreateIn, SchoolOut, SchoolOwnerPatchIn, Schoo
 from app.api.security import require_owner
 from app.db import get_session
 from app.models import ASSET_KINDS, School, SchoolAsset
-from app.school_access import ADMIN, STAFF, Actor, school_actor
+from app.school_access import ADMIN, Actor, school_actor
+
+# Everyone who belongs to a school may read its name and branding (a parent too).
+MEMBERS = (ADMIN, "coordinator", "teacher", "student", "parent")
 
 owner_router = APIRouter(prefix="/api/admin/schools", tags=["schools"], dependencies=[Depends(require_owner)])
 router = APIRouter(prefix="/api/schools/{school_id}", tags=["schools"])
@@ -75,7 +78,7 @@ async def owner_edit_school(school_id: uuid.UUID, body: SchoolOwnerPatchIn, sess
 # --- the school's own admin -------------------------------------------------------------------------------------------
 
 @router.get("", response_model=SchoolOut)
-async def get_school(actor: Actor = Depends(school_actor(*STAFF)), session: AsyncSession = Depends(get_session)) -> SchoolOut:
+async def get_school(actor: Actor = Depends(school_actor(*MEMBERS)), session: AsyncSession = Depends(get_session)) -> SchoolOut:
     return await school_out(session, actor.school, actor.roles)
 
 
@@ -133,7 +136,7 @@ async def delete_asset(kind: str, actor: Actor = Depends(school_actor(ADMIN)),
 
 
 @router.get("/assets/{kind}")
-async def get_asset(kind: str, actor: Actor = Depends(school_actor(*STAFF, "teacher", "student")),
+async def get_asset(kind: str, actor: Actor = Depends(school_actor(*MEMBERS)),
                     session: AsyncSession = Depends(get_session)) -> Response:
     """Any member of the school may see its branding. Served as a plain image: no sniffing, no scripts."""
     row = await session.get(SchoolAsset, (actor.school.id, _kind(kind)))

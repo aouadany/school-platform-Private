@@ -42,7 +42,7 @@ CREATE TABLE membership_events (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
     CONSTRAINT pk_membership_events PRIMARY KEY (id), 
     CONSTRAINT ck_membership_events_action CHECK (action IN ('added', 'removed')), 
-    CONSTRAINT ck_membership_events_role CHECK (role IN ('school_admin', 'coordinator', 'teacher', 'student')), 
+    CONSTRAINT ck_membership_events_role CHECK (role IN ('school_admin', 'coordinator', 'teacher', 'student', 'parent')), 
     CONSTRAINT fk_membership_events_actor_id_users FOREIGN KEY(actor_id) REFERENCES users (id) ON DELETE SET NULL, 
     CONSTRAINT fk_membership_events_school_id_schools FOREIGN KEY(school_id) REFERENCES schools (id) ON DELETE SET NULL, 
     CONSTRAINT fk_membership_events_user_id_users FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE SET NULL
@@ -51,10 +51,6 @@ CREATE TABLE membership_events (
 CREATE INDEX ix_membership_events_school_id ON membership_events (school_id);
 
 CREATE INDEX ix_membership_events_user_id ON membership_events (user_id);
-
-ALTER TABLE users ADD COLUMN parent_account BOOLEAN DEFAULT false NOT NULL;
-
-UPDATE users SET parent_account = true WHERE id IN (SELECT parent_id FROM parent_links);
 
 ALTER TABLE users ADD COLUMN home_school_id UUID;
 
@@ -73,6 +69,31 @@ ALTER TABLE memberships DROP CONSTRAINT uq_memberships_user_school_role;
 ALTER TABLE memberships ADD CONSTRAINT uq_memberships_user_school_role UNIQUE (user_id, school_id, role);
 
 CREATE INDEX ix_memberships_school_id ON memberships (school_id);
+
+ALTER TABLE memberships DROP CONSTRAINT ck_memberships_role;
+
+ALTER TABLE memberships ADD CONSTRAINT ck_memberships_role CHECK (role IN ('school_admin', 'coordinator', 'teacher', 'student', 'parent'));
+
+CREATE TABLE coordinator_teachers (
+    id UUID DEFAULT gen_random_uuid() NOT NULL, 
+    school_id UUID NOT NULL, 
+    coordinator_id UUID NOT NULL, 
+    teacher_id UUID NOT NULL, 
+    coordinator_role TEXT DEFAULT 'coordinator' NOT NULL, 
+    teacher_role TEXT DEFAULT 'teacher' NOT NULL, 
+    created_by UUID, 
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
+    CONSTRAINT pk_coordinator_teachers PRIMARY KEY (id), 
+    CONSTRAINT ck_coordinator_teachers_coordinator_role CHECK (coordinator_role = 'coordinator'), 
+    CONSTRAINT ck_coordinator_teachers_teacher_role CHECK (teacher_role = 'teacher'), 
+    CONSTRAINT ck_coordinator_teachers_not_self CHECK (coordinator_id <> teacher_id), 
+    CONSTRAINT fk_coordinator_teachers_coordinator_membership FOREIGN KEY(coordinator_id, school_id, coordinator_role) REFERENCES memberships (user_id, school_id, role) ON DELETE CASCADE, 
+    CONSTRAINT fk_coordinator_teachers_teacher_membership FOREIGN KEY(teacher_id, school_id, teacher_role) REFERENCES memberships (user_id, school_id, role) ON DELETE CASCADE, 
+    CONSTRAINT fk_coordinator_teachers_created_by_users FOREIGN KEY(created_by) REFERENCES users (id) ON DELETE SET NULL, 
+    CONSTRAINT uq_coordinator_teachers_pair UNIQUE (school_id, coordinator_id, teacher_id)
+);
+
+CREATE INDEX ix_coordinator_teachers_teacher ON coordinator_teachers (school_id, teacher_id);
 
 UPDATE alembic_version SET version_num='0002' WHERE alembic_version.version_num = '0001';
 

@@ -8,12 +8,12 @@ import { UsersPage } from "./UsersPage";
 
 function row(id: string, name: string, over: Partial<UserRow> = {}): UserRow {
   return {
-    id, email: `${id}@example.test`, username: null, role: "user", school_roles: [], memberships: [], children: [], parents: [], is_parent: false, parent_account: false,
+    id, email: `${id}@example.test`, username: null, role: "user", school_roles: [], memberships: [], children: [], parents: [], teachers: [],
     display_name: name, first_name: name, last_name: null, active: true, must_change_password: false, ...over,
   };
 }
 
-const PARENT = row("p1", "Pat Parent");
+const PARENT = row("p1", "Pat Parent", { school_roles: ["parent"] });
 const KID = row("s1", "Sam Student", { school_roles: ["student"] });
 
 function json(status: number, body: unknown): Response {
@@ -34,7 +34,7 @@ beforeEach(() => {
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
       calls.push(`${method} ${url}`);
-      if (url.startsWith("/api/schools/s1/users")) return json(200, url.includes("role=student") ? [KID] : [{ ...PARENT, is_parent: linked.length > 0, children: linked }, { ...KID, parents: linked.length ? [{ id: PARENT.id, display_name: PARENT.display_name }] : [] }]);
+      if (url.startsWith("/api/schools/s1/users")) return json(200, url.includes("role=student") ? [KID] : [{ ...PARENT, children: linked }, { ...KID, parents: linked.length ? [{ id: PARENT.id, display_name: PARENT.display_name }] : [] }]);
       if (url.startsWith("/api/schools/s1/parent-links") && method === "GET") return json(200, linked);
       if (url === "/api/schools/s1/parent-links" && method === "POST") {
         if (linkStatus === 201) linked = [{ id: KID.id, display_name: KID.display_name }];

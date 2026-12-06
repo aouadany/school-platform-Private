@@ -133,8 +133,6 @@ class MeOut(BaseModel):
     role: str  # platform level: "owner" or "user"
     school_roles: list[str] = []  # from memberships (all schools)
     schools: list[SchoolOut] = []  # the person's schools with their roles there (empty for the owner: see /api/admin/schools)
-    is_parent: bool = False  # has linked children
-    parent_account: bool = False  # created as a parent (shown as a parent even with no child linked)
     display_name: str
     first_name: str | None = None
     last_name: str | None = None
@@ -163,9 +161,8 @@ class UserCreateIn(BaseModel):
     @field_validator("role")
     @classmethod
     def _role(cls, v: str) -> str:
-        # What the person will be. The owner account is made only by the seed command, never through the API.
-        # A school role becomes a (school-less, "pending") membership until group 3; "parent" gets no membership:
-        # they become a parent when the owner links a child.
+        # What the person will be (a membership in the creating school). The owner account is made only by the seed
+        # command, never through the API.
         if v not in CREATABLE_ROLES:
             raise ValueError("role must be one of: " + ", ".join(CREATABLE_ROLES))
         return v
@@ -204,10 +201,9 @@ class UserOut(BaseModel):
     role: str  # platform level: "owner" or "user"
     school_roles: list[str] = []  # roles shown in this view (in one school's view: only that school's roles)
     memberships: list[MembershipOut] = []
-    is_parent: bool = False
-    parent_account: bool = False
     children: list[ChildOut] = []  # a parent's children (in one school's view: that school's students)
     parents: list[ChildOut] = []  # a student's parents
+    teachers: list[ChildOut] = []  # a coordinator's assigned teachers (in one school's view: that school's)
     display_name: str
     first_name: str | None = None
     last_name: str | None = None
@@ -233,5 +229,17 @@ class PasswordEventOut(BaseModel):
 class ParentLinkIn(BaseModel):
     parent_id: uuid.UUID
     child_id: uuid.UUID
+
+
+class AssignTeachersIn(BaseModel):
+    """The whole set of teachers a coordinator looks after (replaces the old set)."""
+    teacher_ids: list[uuid.UUID] = Field(max_length=500)
+
+
+class TeacherOut(BaseModel):
+    id: uuid.UUID
+    display_name: str
+    email: str | None = None
+    username: str | None = None
 
 

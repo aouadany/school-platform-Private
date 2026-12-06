@@ -1,0 +1,118 @@
+"""Recreate the dev test data in one go (development only; new in this project, group 3).
+
+    docker compose -f docker-compose.dev.yml run --rm api python -m app.seed_dev          (first time)
+    docker compose -f docker-compose.dev.yml run --rm api python -m app.seed_dev --reset  (delete the demo data, make it again)
+
+Makes: School A and School B; in A an admin, a coordinator (looking after two teachers), teachers, students (with and
+without an email), a parent linked to a child; in B an admin, a teacher and a student; one person in both schools.
+All invented, all @seed.example.test.
+
+- The TEMPORARY passwords are generated and written ONLY to a git-ignored local file (default /app/.local/dev-logins.txt,
+  which is ./.local/dev-logins.txt on the laptop). They are never printed or logged.
+- Refuses to run unless APP_ENV is "development". --reset removes only the demo people and the two demo schools."""
+import asyncio
+import os
+import sys
+from pathlib import Path
+
+from sqlalchemy import delete, or_, select
+
+from app import accounts, password_history, usernames
+from app.db import AsyncSessionLocal, engine
+from app.models import CoordinatorTeacher, Membership, ParentLink, School, User
+
+DOMAIN = "seed.example.test"
+SCHOOLS = ("School A", "School B")
+LOGINS_FILE = Path(os.environ.get("DEV_LOGINS_FILE", "/app/.local/dev-logins.txt"))
+
+# (school, first, last, roles, email or None)
+PEOPLE = [
+    ("School A", "Alice", "Admin", ["school_admin"], "alice.admin"),
+    ("School A", "Carla", "Coordinator", ["coordinator"], "carla.coordinator"),
+    ("School A", "Tom", "Teacher", ["teacher"], "tom.teacher"),
+    ("School A", "Tina", "Teacher", ["teacher"], "tina.teacher"),
+    ("School A", "Theo", "Teacher", ["teacher"], "theo.teacher"),  # not assigned to the coordinator
+    ("School A", "Sam", "Student", ["student"], "sam.student"),
+    ("School A", "Sally", "Student", ["student"], None),  # no email: signs in with a generated username
+    ("School A", "Pat", "Parent", ["parent"], "pat.parent"),
+    ("School B", "Bob", "Admin", ["school_admin"], "bob.admin"),
+    ("School B", "Tess", "Teacher", ["teacher"], "tess.teacher"),
+    ("School B", "Stan", "Student", ["student"], "stan.student"),
+]
+BOTH = ("Dana", "Both", "dana.both")  # teacher in A, school admin in B
+
+
+async def _remove_demo(session) -> None:
+    schools = list((await session.execute(select(School.id).where(School.name.in_(SCHOOLS)))).scalars())
+    cond = User.email.like(f"%@{DOMAIN}")
+    if schools:
+        cond = or_(cond, User.home_school_id.in_(schools))
+    ids = list((await session.execute(select(User.id).where(cond, User.role != "owner"))).scalars())
+    if ids:
+        await session.execute(delete(User).where(User.id.in_(ids)))  # memberships, links, assignments cascade
+    if schools:
+        await session.execute(delete(School).where(School.id.in_(schools)))
+    await session.commit()
+
+
+async def seed(reset: bool = False) -> int:
+    lines: list[str] = []
+    async with AsyncSessionLocal() as session:
+        exists = (await session.execute(select(School.id).where(School.name.in_(SCHOOLS)).limit(1))).first()
+        if exists and not reset:
+            raise ValueError("School A or School B already exists: use --reset to delete the demo data and make it again")
+        if reset:
+            await _remove_demo(session)
+        schools = {n: School(name=n) for n in SCHOOLS}
+        session.add_all(schools.values())
+        await session.flush()
+        made: dict[str, User] = {}
+
+        async def person(school, first, last, roles, local, extra=()):
+            email = f"{local}@{DOMAIN}" if local else None
+            username = None if email else await usernames.new_username(session, first, last)
+            user, temp = accounts.new_account(email=email, role="user", display_name=f"{first} {last}", first_name=first,
+                                              last_name=last, username=username, home_school_id=schools[school].id)
+            session.add(user)
+            await session.flush()
+            for sch, role in [(school, r) for r in roles] + list(extra):
+                session.add(Membership(user_id=user.id, school_id=schools[sch].id, role=role))
+            password_history.record(session, user_id=user.id, actor_id=None, kind="account_created")
+            made[f"{first} {last}"] = user
+            lines.append(f"{school:9} {'/'.join(roles + [r for _, r in extra]):14} {first} {last:12} "
+                         f"{email or username:34} {temp}")
+
+        for school, first, last, roles, local in PEOPLE:
+            await person(school, first, last, roles, local)
+        await person("School A", BOTH[0], BOTH[1], ["teacher"], BOTH[2], extra=[("School B", "school_admin")])
+        await session.flush()
+        a = schools["School A"].id
+        session.add(ParentLink(parent_id=made["Pat Parent"].id, child_id=made["Sam Student"].id))
+        for t in ("Tom Teacher", "Tina Teacher"):
+            session.add(CoordinatorTeacher(school_id=a, coordinator_id=made["Carla Coordinator"].id, teacher_id=made[t].id))
+        await session.commit()
+
+    LOGINS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    LOGINS_FILE.write_text(
+        "Dev test logins (temporary passwords: each person must choose their own at first sign-in; valid 7 days).\n"
+        "This file is git-ignored. Do not share it.\n\n" + "\n".join(lines) + "\n", encoding="utf-8")
+    return len(lines)
+
+
+async def _main() -> int:
+    if os.environ.get("APP_ENV") != "development":
+        print("seed_dev: refused (only runs when APP_ENV is development)", file=sys.stderr)
+        return 1
+    try:
+        count = await seed(reset="--reset" in sys.argv)
+    except ValueError as exc:
+        print(f"seed_dev: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        await engine.dispose()
+    print(f"made {count} people in School A and School B; logins written to {LOGINS_FILE} (not shown here)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(_main()))

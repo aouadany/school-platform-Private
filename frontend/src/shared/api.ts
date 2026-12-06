@@ -36,8 +36,6 @@ export interface Me {
   role: string;
   school_roles: string[];
   schools: SchoolRow[];
-  is_parent: boolean;
-  parent_account: boolean;
   display_name: string;
   first_name: string | null;
   last_name: string | null;
@@ -55,8 +53,7 @@ export interface UserRow {
   memberships: MembershipRow[];
   children: ChildRow[]; // a parent's children
   parents: ChildRow[]; // a student's parents
-  is_parent: boolean;
-  parent_account: boolean;
+  teachers: ChildRow[]; // a coordinator's assigned teachers
   display_name: string;
   first_name: string | null;
   last_name: string | null;
@@ -67,6 +64,13 @@ export interface UserRow {
 export interface ChildRow {
   id: string;
   display_name: string;
+}
+
+export interface TeacherRow {
+  id: string;
+  display_name: string;
+  email: string | null;
+  username: string | null;
 }
 
 export interface NewUser {
@@ -181,6 +185,9 @@ export interface PeopleApi {
   unlinkChild?: (parent_id: string, child_id: string) => Promise<{ ok: boolean }>;
   addRole: (userId: string, role: string, schoolId?: string) => Promise<MembershipRow[]>;
   removeRole: (userId: string, membershipId: string) => Promise<MembershipRow[]>;
+  /** Coordinators' teachers (one school only). */
+  listTeachers?: (coordinatorId: string) => Promise<TeacherRow[]>;
+  setTeachers?: (coordinatorId: string, teacherIds: string[]) => Promise<TeacherRow[]>;
 }
 
 export function peopleApi(schoolId: string | null): PeopleApi {
@@ -204,6 +211,8 @@ export function peopleApi(schoolId: string | null): PeopleApi {
     unlinkChild: (parent_id, child_id) => request("DELETE", `${base}/parent-links`, { parent_id, child_id }),
     addRole: (id, role) => request("POST", `${base}/users/${id}/roles`, { role }),
     removeRole: (id, mid) => request("DELETE", `${base}/users/${id}/roles/${mid}`),
+    listTeachers: (id) => request<TeacherRow[]>("GET", `${base}/users/${id}/teachers`),
+    setTeachers: (id, teacher_ids) => request<TeacherRow[]>("PUT", `${base}/users/${id}/teachers`, { teacher_ids }),
   };
 }
 
@@ -223,6 +232,8 @@ export const api = {
     request<{ ok: boolean }>("POST", "/api/auth/change-password", { current_password, new_password }),
   updateName: (first_name: string, last_name: string) =>
     request<Me>("PATCH", "/api/auth/me/name", { first_name, last_name }),
+  /** A coordinator's own list: the teachers assigned to them in a school. */
+  myTeachers: (schoolId: string) => request<TeacherRow[]>("GET", `/api/schools/${schoolId}/my-teachers`),
   schools: {
     /** Owner: every school. */
     listAll: () => request<SchoolRow[]>("GET", "/api/admin/schools"),

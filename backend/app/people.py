@@ -13,20 +13,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app import accounts, password_history, sessions, usernames
-from app.api.schemas import ChildOut, MembershipOut, UserCreateIn, UserOut
+from app.api.schemas import ChildOut, MembershipOut, TeacherOut, UserCreateIn, UserOut
 from app.api.security import generate_temp_password, hash_password, temp_password_fields
-from app.models import Membership, MembershipEvent, ParentLink, School, User
-from app.school_access import ADMIN, Actor
+from app.models import CoordinatorTeacher, Membership, MembershipEvent, ParentLink, School, User
+from app.school_access import ADMIN, Actor, roles_in_school
 
-# What each kind of school staff may create (the owner and school admins: every role; coordinators: no admins/coordinators).
-CREATABLE_BY = {
-    ADMIN: ("school_admin", "coordinator", "teacher", "student", "parent"),
-    "coordinator": ("teacher", "student", "parent"),
-}
+# Only the owner and school admins create people (a coordinator creates no accounts): every role.
+CREATABLE_BY = {ADMIN: ("school_admin", "coordinator", "teacher", "student", "parent")}
 
 
 def creatable_roles(actor: Actor) -> tuple[str, ...]:
-    return CREATABLE_BY[ADMIN] if actor.is_admin else CREATABLE_BY["coordinator"]
+    return CREATABLE_BY[ADMIN] if actor.is_admin else ()
 
 
 async def user_outs(session: AsyncSession, users: list[User], school_id: uuid.UUID | None = None) -> list[UserOut]:
@@ -34,9 +31,9 @@ async def user_outs(session: AsyncSession, users: list[User], school_id: uuid.UU
     view (school_id None) shows every membership."""
     ids = [u.id for u in users]
     by_user: dict[uuid.UUID, list[MembershipOut]] = {i: [] for i in ids}
-    parents: set[uuid.UUID] = set()
     kids: dict[uuid.UUID, list[ChildOut]] = {i: [] for i in ids}
     dads: dict[uuid.UUID, list[ChildOut]] = {i: [] for i in ids}
+    mates: dict[uuid.UUID, list[ChildOut]] = {i: [] for i in ids}
     if ids:
         stmt = (select(Membership.id, Membership.user_id, Membership.school_id, School.name, Membership.role)
                 .join(School, School.id == Membership.school_id).where(Membership.user_id.in_(ids))
@@ -57,12 +54,20 @@ async def user_outs(session: AsyncSession, users: list[User], school_id: uuid.UU
         for parent_id, child_id, parent_name, child_name in await session.execute(lstmt):
             if parent_id in kids:
                 kids[parent_id].append(ChildOut(id=child_id, display_name=child_name))
-                parents.add(parent_id)
             if child_id in dads:
                 dads[child_id].append(ChildOut(id=parent_id, display_name=parent_name))
+        # A coordinator's assigned teachers (in one school's view: that school's).
+        tu = aliased(User)
+        tstmt = (select(CoordinatorTeacher.coordinator_id, CoordinatorTeacher.teacher_id, tu.display_name)
+                 .join(tu, tu.id == CoordinatorTeacher.teacher_id).where(CoordinatorTeacher.coordinator_id.in_(ids))
+                 .order_by(tu.display_name, tu.id))
+        if school_id:
+            tstmt = tstmt.where(CoordinatorTeacher.school_id == school_id)
+        for coord_id, teacher_id, teacher_name in await session.execute(tstmt):
+            mates[coord_id].append(ChildOut(id=teacher_id, display_name=teacher_name))
     return [UserOut(id=u.id, email=u.email, username=u.username, role=u.role,
                     school_roles=sorted({m.role for m in by_user[u.id]}), memberships=by_user[u.id],
-                    is_parent=u.id in parents, parent_account=u.parent_account, children=kids[u.id], parents=dads[u.id],
+                    children=kids[u.id], parents=dads[u.id], teachers=mates[u.id],
                     display_name=u.display_name, first_name=u.first_name,
                     last_name=u.last_name, active=u.active, must_change_password=u.must_change_password)
             for u in users]
@@ -90,17 +95,15 @@ async def create_person(session: AsyncSession, actor: Actor, body: UserCreateIn)
         username = await usernames.new_username(session, first, last)
     user, temp = accounts.new_account(
         email=email, role="user", display_name=" ".join(x for x in (first, last) if x), first_name=first,
-        last_name=last or None, username=username, created_by=actor.user.id, home_school_id=actor.school.id,
-        parent_account=body.role == "parent")
+        last_name=last or None, username=username, created_by=actor.user.id, home_school_id=actor.school.id)
     session.add(user)
     try:
         await session.flush()
     except IntegrityError:  # a concurrent request took the same email/username
         await session.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, accounts.EMAIL_TAKEN)
-    if body.role != "parent":  # a parent has no membership: they become one when a child is linked
-        session.add(Membership(user_id=user.id, school_id=actor.school.id, role=body.role, created_by=actor.user.id))
-        _record(session, actor_id=actor.user.id, user_id=user.id, school_id=actor.school.id, role=body.role, action="added")
+    session.add(Membership(user_id=user.id, school_id=actor.school.id, role=body.role, created_by=actor.user.id))
+    _record(session, actor_id=actor.user.id, user_id=user.id, school_id=actor.school.id, role=body.role, action="added")
     password_history.record(session, user_id=user.id, actor_id=actor.user.id, kind="account_created")
     await session.commit()
     return user, temp
@@ -114,6 +117,36 @@ async def _other_active_admins(session: AsyncSession, school_id: uuid.UUID, excl
 
 
 LAST_ADMIN = "a school must keep at least one active school admin"
+UNLINK_FIRST = "Unlink the children first"
+
+
+async def assigned_teachers(session: AsyncSession, school_id: uuid.UUID, coordinator_id: uuid.UUID) -> list[TeacherOut]:
+    rows = (await session.execute(
+        select(User).join(CoordinatorTeacher, CoordinatorTeacher.teacher_id == User.id)
+        .where(CoordinatorTeacher.school_id == school_id, CoordinatorTeacher.coordinator_id == coordinator_id)
+        .order_by(User.display_name, User.id))).scalars()
+    return [TeacherOut(id=u.id, display_name=u.display_name, email=u.email, username=u.username) for u in rows]
+
+
+async def set_teachers(session: AsyncSession, actor: Actor, coordinator: User, teacher_ids: list[uuid.UUID]) -> None:
+    """Replace the set of teachers a coordinator looks after in the actor's school. Both ends must hold the right role in
+    that school (checked here for a clear message; the database requires it too)."""
+    if "coordinator" not in await roles_in_school(session, coordinator.id, actor.school.id):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "this person is not a coordinator of this school")
+    wanted = set(teacher_ids)
+    ok = set((await session.execute(select(Membership.user_id).where(
+        Membership.school_id == actor.school.id, Membership.role == "teacher", Membership.user_id.in_(wanted)))).scalars())
+    if wanted - ok or coordinator.id in wanted:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "every chosen person must be a teacher of this school")
+    have = {r.teacher_id: r for r in (await session.execute(select(CoordinatorTeacher).where(
+        CoordinatorTeacher.school_id == actor.school.id, CoordinatorTeacher.coordinator_id == coordinator.id))).scalars()}
+    for tid, row in have.items():
+        if tid not in wanted:
+            await session.delete(row)
+    for tid in wanted - set(have):
+        session.add(CoordinatorTeacher(school_id=actor.school.id, coordinator_id=coordinator.id, teacher_id=tid,
+                                       created_by=actor.user.id))
+    await session.commit()
 
 
 async def add_role(session: AsyncSession, actor: Actor, person: User, role: str) -> None:
@@ -138,6 +171,16 @@ async def remove_role(session: AsyncSession, actor: Actor, person: User, members
         raise HTTPException(status.HTTP_404_NOT_FOUND, "role not found")
     if m.role == ADMIN and await _other_active_admins(session, m.school_id, person.id) == 0:
         raise HTTPException(status.HTTP_409_CONFLICT, LAST_ADMIN)
+    if m.role == "parent":  # the links of this school's students must go first (one clear step, no silent unlinking)
+        linked = (await session.execute(
+            select(func.count()).select_from(ParentLink).where(
+                ParentLink.parent_id == person.id,
+                ParentLink.child_id.in_(select(Membership.user_id).where(
+                    Membership.school_id == m.school_id, Membership.role == "student"))))).scalar_one()
+        if linked:
+            raise HTTPException(status.HTTP_409_CONFLICT, UNLINK_FIRST)
+    # Removing coordinator or teacher also removes that person's teacher assignments in this school: the database does
+    # it (coordinator_teachers cascades from the membership).
     _record(session, actor_id=actor.user.id, user_id=person.id, school_id=m.school_id, role=m.role, action="removed")
     await session.delete(m)
     await session.commit()

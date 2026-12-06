@@ -45,13 +45,10 @@ async def list_users(role: str | None = None, q: str | None = None,
                      session: AsyncSession = Depends(get_session)) -> list[UserOut]:
     """Everybody on the platform, with every membership (the owner's All people screen)."""
     stmt = select(User).order_by(User.display_name, User.id).limit(500)
-    if role == "parent":
-        stmt = stmt.where(User.id.in_(select(ParentLink.parent_id)))
-    elif role == "owner":
+    if role == "owner":
         stmt = stmt.where(User.role == "owner")
     elif role == "none":  # people with no role anywhere
-        stmt = stmt.where(User.role != "owner", User.id.notin_(select(Membership.user_id)),
-                          User.id.notin_(select(ParentLink.parent_id)))
+        stmt = stmt.where(User.role != "owner", User.id.notin_(select(Membership.user_id)))
     elif role:
         stmt = stmt.where(User.id.in_(select(Membership.user_id).where(Membership.role == role)))
     if q:

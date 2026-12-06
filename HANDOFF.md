@@ -6,9 +6,9 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 - GitHub: private repo aouadany/school-platform-Private (origin). main contains the decisions and group 1 (design system + translations), merged by the owner.
 - Group 2 (accounts, sign-in, passwords, roles) is merged into main (PR 3). Owner tested it; four small fixes were done.
 - Group 3 (schools, roles per school, coordinator scope, Arabic per school, branding) is built on branch work/reuse-3-schools, NOT pushed. PR text: docs/pr/reuse-3-schools.md. Plan (approved with the owner's answers): docs/GROUP-3-PLAN.md. Dev test list: docs/test-lists/2026-12-06-schools.md.
-  - Backend: 71 tests pass in Docker. Migration 0002 (docs/migrations-sql/0002_schools.sql) approved by the owner with 3 extra CHECKs and memberships.school_id FK ON DELETE RESTRICT, and APPLIED to the dev database (version 0002); it deleted the group 2 school-less memberships (accounts stay, no schools yet). The api was rebuilt and restarted. NEXT: owner runs the test list.
-  - Frontend: Schools (owner), School settings, People (follows the header school switcher; owner also has All people), Edit roles, branding preview and uploads. tsc, eslint, build clean; 84 vitest tests pass.
-  - Rules built: coordinator resets/turns off students only; a school keeps at least one active school admin; a school may reset/turn off only people who belong to no other school (owner does the rest); parent links stay inside one school; logos PNG/WebP only.
+  - Backend: 76 tests pass in Docker. Migration 0002 (docs/migrations-sql/0002_schools.sql) was edited again on the owner's decisions (Parent role in both CHECK lists, new table coordinator_teachers, users.parent_account removed) and the dev DB was downgraded to 0001 and re-applied cleanly from the file (one note: a one-off `UPDATE memberships SET school_id = NULL` was needed first, because the OLD downgrade left orphan school ids; the downgrade is fixed so this will not recur). Demo data: `python -m app.seed_dev --reset`, logins in .local/dev-logins.txt (git-ignored). NEXT: owner runs the test list.
+  - Frontend: Schools (owner), School settings, Users (school admin and owner only; follows the header school switcher; owner also has All people), Edit roles, Assign teachers, My teachers (coordinator's only page), branding preview and uploads. tsc, eslint clean; 87 vitest tests pass.
+  - Rules built: Parent is an explicit role (Link a child only on parents; removing Parent needs children unlinked first); a coordinator has no people powers, only My teachers (assigned by a school admin; student resets move to group 4); a school keeps at least one active school admin; a school may reset/turn off only people who belong to no other school (owner does the rest); parent links stay inside one school; logos PNG/WebP only.
   - Group 3 design choices are logged in docs/DECISIONS.md (entries "GROUP 3 design choices").
 - Use http://127.0.0.1:5173 (an older Vite on localhost/IPv6 has no API proxy).
 - Owner must fill SECRET_KEY, OWNER_EMAIL, OWNER_PASSWORD in the git-ignored .env; seed with `python -m app.seed_owner` (never prints the password). Owner is seeded in the dev DB.
@@ -26,7 +26,7 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 - Backlog: two-step sign-in for owner and school admins before the first real school; Google/Microsoft sign-in with the Classroom/Teams phase.
 
 ## Next steps
-1. Owner: review docs/migrations-sql/0002_schools.sql and approve it; then Claude applies it to the dev DB, restarts the api and the owner runs docs/test-lists/2026-12-06-schools.md.
+1. Owner: review the changed lines of docs/migrations-sql/0002_schools.sql (already applied to dev) and run docs/test-lists/2026-12-06-schools.md.
 2. Owner: push work/reuse-3-schools and merge on GitHub after the test list.
 3. Group 4 (classes, rosters, join codes) next, one group at a time; then 5 (content grants) and 6 (assignments).
 4. Before prompt 4: verify the Yet Analytics LRS supports xAPI 1.0.3, State API and a cmi5 token flow. FIRST-PROMPTS prompt 4 still mentions a SCORM zip: adjust it to cmi5 first.

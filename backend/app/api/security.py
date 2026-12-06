@@ -196,8 +196,7 @@ async def enforce_password_change_required(
 
 
 def require_roles(*roles: str):
-    """Guard factory: the caller must hold at least one of ``roles`` (school roles from memberships, "parent" from
-    parent_links). The owner is not automatically included: use require_owner, or name the role."""
+    """Guard factory: the caller must hold at least one of ``roles`` (school roles from memberships, parent included). The owner is not automatically included: use require_owner, or name the role."""
     allowed = frozenset(roles)
 
     async def _guard(user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)) -> User:

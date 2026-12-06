@@ -57,7 +57,7 @@ class MembershipEvent(Base):
     __tablename__ = "membership_events"
     __table_args__ = (
         CheckConstraint("action IN ('added', 'removed')", name="action"),
-        CheckConstraint("role IN ('school_admin', 'coordinator', 'teacher', 'student')", name="role"),
+        CheckConstraint("role IN ('school_admin', 'coordinator', 'teacher', 'student', 'parent')", name="role"),
         Index("ix_membership_events_school_id", "school_id"),
         Index("ix_membership_events_user_id", "user_id"),
     )
