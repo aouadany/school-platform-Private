@@ -80,6 +80,8 @@ async def create_user(body: UserCreateIn, actor: Actor = Depends(staff),
 @router.patch("/users/{user_id}", response_model=UserOut)
 async def patch_user(user_id: uuid.UUID, body: UserPatchIn, actor: Actor = Depends(staff),
                      session: AsyncSession = Depends(get_session)) -> UserOut:
+    if body.active is False:  # the real reason first: the only admin may not be turned off, whoever asks
+        await people.refuse_last_admin(session, await get_person(session, actor, user_id))
     person = await _manageable(session, actor, user_id)
     if body.first_name is not None:
         person.first_name = body.first_name.strip()

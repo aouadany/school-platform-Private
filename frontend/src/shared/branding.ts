@@ -62,14 +62,17 @@ export interface Accent {
 export function deriveAccent(brand: string, theme: Theme): Accent {
   const surface = SURFACE[theme];
   const edge = theme === "paper" ? "#000000" : "#ffffff"; // move toward the colour that separates from the surface
-  const primary = until(brand.toLowerCase(), edge, surface, 4.5);
+  let primary = until(brand.toLowerCase(), edge, surface, 4.5);
+  // The button text must also reach 4.5:1 (a mid-tone can fail both white and dark text): keep moving toward the edge.
+  const best = (c: string) => Math.max(contrast(c, WHITE), contrast(c, DARK_INK));
+  for (let i = 1; i <= 20 && best(primary) < 4.5; i++) primary = mix(primary, edge, 0.05);
   const fg = contrast(primary, WHITE) >= contrast(primary, DARK_INK) ? WHITE : DARK_INK;
   const hover = mix(primary, theme === "paper" ? "#000000" : "#ffffff", 0.18);
   const hoverFg = contrast(hover, fg) >= 4.5 ? hover : primary; // keep the hover readable too
   return { primary, hover: hoverFg, fg, focus: primary, adjusted: primary !== brand.toLowerCase() };
 }
 
-const VARS = ["--sp-primary", "--sp-primary-hover", "--sp-primary-fg", "--sp-focus"] as const;
+const VARS = ["--sp-primary", "--sp-primary-hover", "--sp-primary-fg", "--sp-focus", "--sp-btn-primary-bg", "--sp-btn-primary-fg"] as const;
 
 /** Apply (or, with null, clear) a school's accent on the page for the current theme. */
 export function applyAccent(brand: string | null, theme: Theme, root: HTMLElement = document.documentElement): void {
@@ -82,6 +85,8 @@ export function applyAccent(brand: string | null, theme: Theme, root: HTMLElemen
   root.style.setProperty("--sp-primary-hover", a.hover);
   root.style.setProperty("--sp-primary-fg", a.fg);
   root.style.setProperty("--sp-focus", a.focus);
+  root.style.setProperty("--sp-btn-primary-bg", a.primary); // primary buttons (design-system.css) use these two
+  root.style.setProperty("--sp-btn-primary-fg", a.fg);
 }
 
 /** The browser tab: the school's name and its icon (or the platform's own when none). */

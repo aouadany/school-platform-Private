@@ -132,6 +132,7 @@ export const en = {
       colourInvalid: "The colour must look like #1a2b3c.",
       preview: "Preview",
       previewLink: "A link",
+      previewButton: "A button",
       contrast: "Text contrast {{ratio}}:1",
       adjusted: "Adjusted to {{colour}} so it stays readable in this theme.",
       images: "Logo and images",

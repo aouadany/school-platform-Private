@@ -19,6 +19,8 @@ interface Value {
   allPeople: boolean;
   /** My roles in the current school ("school_admin" for the owner). */
   myRoles: string[];
+  /** False until the schools of the signed-in person have been read (guards wait instead of saying "not allowed"). */
+  ready: boolean;
   select: (id: string) => void;
   reload: () => Promise<void>;
   /** Show a switcher? More than one school, or the owner (who also has All people). */
@@ -36,22 +38,32 @@ function stored(): string | null {
 }
 
 export function SchoolProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, reload: reloadUser } = useAuth();
   const isOwner = user?.role === "owner";
   const [schools, setSchools] = useState<SchoolRow[]>([]);
+  const [ready, setReady] = useState(false);
   const [choice, setChoice] = useState<string | null>(stored);
   const [theme] = useTheme();
 
-  const reload = useCallback(async () => {
+  const refresh = useCallback(async () => {
     if (!user) {
       setSchools([]);
+      setReady(false);
       return;
     }
     setSchools(isOwner ? await api.schools.listAll().catch(() => []) : user.schools);
+    setReady(true);
   }, [user, isOwner]);
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    void refresh();
+  }, [refresh]);
+
+  /** Fetch the schools again after a change (settings saved, image uploaded). The owner re-reads the school list; everyone
+   *  else re-reads their own account, whose `schools` carries the roles, Arabic switch, colour and image list. */
+  const reload = useCallback(async () => {
+    if (isOwner) await refresh();
+    else await reloadUser();
+  }, [isOwner, refresh, reloadUser]);
 
   const allPeople = isOwner && choice === ALL;
   const current = allPeople ? null : (schools.find((s) => s.id === choice) ?? schools[0] ?? null);
@@ -89,8 +101,9 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only when the school or its favicon changes
-  }, [currentId, hasFavicon, current?.name]);
+    // `schools` changes after every reload, so a replaced icon is fetched again at once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only when the school, its icon or its list changes
+  }, [currentId, hasFavicon, current?.name, schools]);
 
   // The logo for the header (fetched with the token, shown from a local blob URL).
   const hasLogo = current?.assets.includes("logo") ?? false;
@@ -120,13 +133,19 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
       current,
       allPeople,
       myRoles: current?.my_roles ?? [],
+      ready,
       select,
       reload,
       showSwitcher: schools.length > 1 || (isOwner && schools.length > 0),
     }),
-    [logoUrl, schools, current, allPeople, select, reload, isOwner],
+    [logoUrl, schools, current, allPeople, select, reload, isOwner, ready],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/** Like useSchool, but null outside a SchoolProvider (the route guard also serves pages that have no school). */
+export function useSchoolMaybe(): Value | null {
+  return useContext(Ctx);
 }
 
 export function useSchool(): Value {

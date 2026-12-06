@@ -133,6 +133,24 @@ describe("Edit roles", () => {
   });
 });
 
+describe("Turn off the only admin", () => {
+  it("shows the last-admin reason, not the other-school message", async () => {
+    const base = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/schools/s1/users/a1" && init?.method === "PATCH") {
+        return json(409, { detail: "a school must keep at least one active school admin" });
+      }
+      return base(url, init);
+    }));
+    render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
+    await screen.findByText("Ada Admin");
+    fireEvent.click(within(screen.getByText("Ada Admin").closest("tr")!).getByRole("button", { name: "Turn off" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("A school must keep at least one active school admin. Appoint another one first.");
+    expect(alert.textContent).not.toContain("another school");
+  });
+});
+
 describe("Create form", () => {
   it("is emptied after a successful Create: names, email, and the role back to Choose a role", async () => {
     const base = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<Response>;

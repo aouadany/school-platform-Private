@@ -132,6 +132,7 @@ export const fr = {
       colourInvalid: "La couleur doit ressembler à #1a2b3c.",
       preview: "Aperçu",
       previewLink: "Un lien",
+      previewButton: "Un bouton",
       contrast: "Contraste du texte {{ratio}} : 1",
       adjusted: "Ajustée en {{colour}} pour rester lisible dans ce thème.",
       images: "Logo et images",

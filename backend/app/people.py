@@ -186,15 +186,21 @@ async def remove_role(session: AsyncSession, actor: Actor, person: User, members
     await session.commit()
 
 
+async def refuse_last_admin(session: AsyncSession, person: User) -> None:
+    """Never turn off the last active admin of a school (checked BEFORE the may-I-manage-this-account rule, so the
+    only admin turning themself off hears the real reason)."""
+    admin_schools = (await session.execute(select(Membership.school_id).where(
+        Membership.user_id == person.id, Membership.role == ADMIN))).scalars().all()
+    for sid in admin_schools:
+        if await _other_active_admins(session, sid, person.id) == 0:
+            raise HTTPException(status.HTTP_409_CONFLICT, LAST_ADMIN)
+
+
 async def set_active(session: AsyncSession, person: User, active: bool) -> None:
     if active == person.active:
         return
-    if not active:  # never turn off the last active admin of a school
-        admin_schools = (await session.execute(select(Membership.school_id).where(
-            Membership.user_id == person.id, Membership.role == ADMIN))).scalars().all()
-        for sid in admin_schools:
-            if await _other_active_admins(session, sid, person.id) == 0:
-                raise HTTPException(status.HTTP_409_CONFLICT, LAST_ADMIN)
+    if not active:
+        await refuse_last_admin(session, person)
     person.active = active
     if not active:  # a deactivated account is signed out everywhere at once
         await sessions.revoke_all_for_user(session, user_id=person.id, now=datetime.now(timezone.utc))

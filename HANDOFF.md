@@ -7,7 +7,7 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 - Group 2 (accounts, sign-in, passwords, roles) is merged into main (PR 3). Owner tested it; four small fixes were done.
 - Group 3 (schools, roles per school, coordinator scope, Arabic per school, branding) is built on branch work/reuse-3-schools, NOT pushed. PR text: docs/pr/reuse-3-schools.md. Plan (approved with the owner's answers): docs/GROUP-3-PLAN.md. Dev test list: docs/test-lists/2026-12-06-schools.md.
   - Backend: 76 tests pass in Docker. Migration 0002 (docs/migrations-sql/0002_schools.sql) was edited again on the owner's decisions (Parent role in both CHECK lists, new table coordinator_teachers, users.parent_account removed) and the dev DB was downgraded to 0001 and re-applied cleanly from the file (one note: a one-off `UPDATE memberships SET school_id = NULL` was needed first, because the OLD downgrade left orphan school ids; the downgrade is fixed so this will not recur). Demo data: `python -m app.seed_dev --reset`, logins in .local/dev-logins.txt (git-ignored). NEXT: owner runs the test list.
-  - Frontend: Schools (owner), School settings, Users (school admin and owner only; follows the header school switcher; owner also has All people), Edit roles, Assign teachers, My teachers (coordinator's only page), branding preview and uploads. tsc, eslint clean; 87 vitest tests pass.
+  - Frontend: Schools (owner), School settings, Users (school admin and owner only; follows the header school switcher; owner also has All people), Edit roles, Assign teachers, My teachers (coordinator's only page), branding preview and uploads. tsc, eslint clean; 102 vitest tests pass.
   - Rules built: Parent is an explicit role (Link a child only on parents; removing Parent needs children unlinked first); a coordinator has no people powers, only My teachers (assigned by a school admin; student resets move to group 4); a school keeps at least one active school admin; a school may reset/turn off only people who belong to no other school (owner does the rest); parent links stay inside one school; logos PNG/WebP only.
   - Group 3 design choices are logged in docs/DECISIONS.md (entries "GROUP 3 design choices").
 - Use http://127.0.0.1:5173 (an older Vite on localhost/IPv6 has no API proxy).
@@ -39,3 +39,10 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 
 ## Backlog (not started)
 - Content protection layer, LRS choice, H5P integration, live quiz, card quiz, exports.
+
+## Group 3, tester round 1 fixes (2026-12-06, work/reuse-3-schools)
+- Turning off the only admin (even yourself) now says "keep at least one active school admin" (the check runs before the manage-account rule).
+- Route guards judge the SELECTED school's roles (`RequireRole inSchool`); a page that is not allowed never mounts, so no API call.
+- School settings is keyed by school and loads the saved values; saving or uploading re-reads the account (`SchoolContext.reload`), so Arabic switch, logo and tab icon update at once.
+- Brand colour now also sets the primary button tokens (`--sp-btn-primary-bg/fg`); text on it is checked at 4.5:1 in Paper and Slate; the preview shows a button.
+- All form controls have explicit labels; `labels.test.tsx` fails if one loses its label. Tests: 77 backend, 102 frontend. Dev data re-seeded; api log scan clean (logs cover only the time since the api restart for this build).

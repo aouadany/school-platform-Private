@@ -413,8 +413,8 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
           <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
             <legend>{t("admin.users.assign.legend")}</legend>
             {teachers.map((x) => (
-              <label key={x.id} style={{ display: "block", marginBlock: 6 }}>
-                <input type="checkbox" checked={chosen.has(x.id)}
+              <label key={x.id} htmlFor={`assign-${x.id}`} style={{ display: "block", marginBlock: 6 }}>
+                <input id={`assign-${x.id}`} type="checkbox" checked={chosen.has(x.id)}
                   onChange={(e) => setChosen((prev) => {
                     const next = new Set(prev);
                     if (e.target.checked) next.add(x.id); else next.delete(x.id);
@@ -504,12 +504,12 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
           <p>{t("admin.users.resetDialog.body")}</p>
           <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
             <legend style={{ position: "absolute", inlineSize: 1, blockSize: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{t("admin.users.resetDialog.choice")}</legend>
-            <label style={{ display: "block", marginBlock: 8 }}>
-              <input type="radio" name="reset-mode" checked={mode === "generate"} onChange={() => setMode("generate")} />{" "}
+            <label htmlFor="reset-mode-generate" style={{ display: "block", marginBlock: 8 }}>
+              <input id="reset-mode-generate" type="radio" name="reset-mode" checked={mode === "generate"} onChange={() => setMode("generate")} />{" "}
               {t("admin.users.resetDialog.generate")}
             </label>
-            <label style={{ display: "block", marginBlock: 8 }}>
-              <input type="radio" name="reset-mode" checked={mode === "type"} onChange={() => setMode("type")} />{" "}
+            <label htmlFor="reset-mode-type" style={{ display: "block", marginBlock: 8 }}>
+              <input id="reset-mode-type" type="radio" name="reset-mode" checked={mode === "type"} onChange={() => setMode("type")} />{" "}
               {t("admin.users.resetDialog.type")}
             </label>
           </fieldset>

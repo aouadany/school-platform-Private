@@ -191,6 +191,15 @@ async def test_edit_roles_add_remove_audit_and_admin_only(client):
     assert (await client.post(u(w.a, f"/{t.id}/roles"), headers=hc, json={"role": "school_admin"})).status_code == 403
 
 
+async def test_the_only_admin_turning_themself_off_hears_the_last_admin_reason(client):
+    w = await world(client)
+    h = await hdr(client, "school_admin.a@example.test")
+    r = await client.patch(u(w.a, f"/{w.school_admin_a.id}"), headers=h, json={"active": False})
+    assert r.status_code == 409 and "at least one active school admin" in r.json()["detail"]  # not the 403 "not yours"
+    # Resetting their own password stays a plain 403.
+    assert (await client.post(u(w.a, f"/{w.school_admin_a.id}/reset-password"), headers=h, json={})).status_code == 403
+
+
 async def test_the_last_school_admin_cannot_be_removed_or_turned_off(client):
     w = await world(client)
     ho = await hdr(client, "owner@example.test")  # even the owner: the school must keep an admin

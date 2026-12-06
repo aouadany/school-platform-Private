@@ -42,19 +42,24 @@ function Image({ school, kind, version }: { school: SchoolRow; kind: AssetKind; 
 /** School settings (school admin; the owner in any school): name, Arabic on/off, brand colour with a live readable
  *  preview, and the logo, icon and sign-in image (PNG or WebP). */
 export function SchoolSettingsPage() {
+  const { current } = useSchool();
+  if (!current) return null;
+  // keyed by school: opening the page, or switching school, starts the form from THAT school's saved values
+  return <SettingsForm key={current.id} school={current} />;
+}
+
+function SettingsForm({ school }: { school: SchoolRow }) {
   const { t } = useTranslation();
-  const { current, myRoles, reload } = useSchool();
+  const { myRoles, reload } = useSchool();
   const [theme] = useTheme();
-  const [name, setName] = useState(current?.name ?? "");
-  const [arabic, setArabic] = useState(current?.arabic_enabled ?? false);
-  const [colour, setColour] = useState(current?.brand_color ?? "");
+  const [name, setName] = useState(school.name);
+  const [arabic, setArabic] = useState(school.arabic_enabled);
+  const [colour, setColour] = useState(school.brand_color ?? "");
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const [version, setVersion] = useState("0");
 
-  if (!current) return null;
-  const school = current;
   const canEdit = myRoles.includes("school_admin");
   const validColour = /^#[0-9a-fA-F]{6}$/.test(colour);
   const accent = validColour ? deriveAccent(colour, theme) : null;
@@ -109,11 +114,11 @@ export function SchoolSettingsPage() {
             <SpInput id="ss-name" required disabled={!canEdit} value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div className="field">
-            <label>
-              <input type="checkbox" checked={arabic} disabled={!canEdit} onChange={(e) => setArabic(e.target.checked)} />{" "}
-              {t("admin.school.arabic")}
-            </label>
-            <small>{t("admin.school.arabicHint")}</small>
+            <input id="ss-arabic" type="checkbox" checked={arabic} disabled={!canEdit} aria-describedby="ss-arabic-hint"
+              onChange={(e) => setArabic(e.target.checked)} />{" "}
+            <label htmlFor="ss-arabic">{t("admin.school.arabic")}</label>
+            <br />
+            <small id="ss-arabic-hint">{t("admin.school.arabicHint")}</small>
           </div>
           <div className="field">
             <label htmlFor="ss-colour">{t("admin.school.colour")}</label>
@@ -131,6 +136,9 @@ export function SchoolSettingsPage() {
               <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginBlockStart: 8 }}>
                 <span style={{ background: accent.primary, color: accent.fg, padding: "8px 16px", borderRadius: 8, fontWeight: 600 }}>
                   {name || school.name}
+                </span>
+                <span data-testid="preview-button" style={{ background: accent.primary, color: accent.fg, padding: "9px 18px", borderRadius: 8, fontWeight: 600, border: `1px solid ${accent.primary}` }}>
+                  {t("admin.school.previewButton")}
                 </span>
                 <span style={{ color: accent.focus, fontWeight: 600, textDecoration: "underline" }}>{t("admin.school.previewLink")}</span>
                 <small data-testid="contrast">{t("admin.school.contrast", { ratio: contrast(accent.primary, accent.fg).toFixed(1) })}</small>

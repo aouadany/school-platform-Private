@@ -111,7 +111,7 @@ export default function App() {
           <Route
             path="/people"
             element={
-              <RequireRole roles={["owner", "school_admin"]}>
+              <RequireRole roles={["owner", "school_admin"]} inSchool={["school_admin"]}>
                 <PeoplePage />
               </RequireRole>
             }
@@ -119,7 +119,7 @@ export default function App() {
           <Route
             path="/my-teachers"
             element={
-              <RequireRole roles={["coordinator"]}>
+              <RequireRole roles={["coordinator"]} inSchool={["coordinator"]}>
                 <MyTeachersPage />
               </RequireRole>
             }
@@ -127,7 +127,7 @@ export default function App() {
           <Route
             path="/school/settings"
             element={
-              <RequireRole roles={["owner", "school_admin"]}>
+              <RequireRole roles={["owner", "school_admin"]} inSchool={["school_admin"]}>
                 <SchoolSettingsPage />
               </RequireRole>
             }
