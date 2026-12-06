@@ -17,3 +17,4 @@
 - 2026-12-06 · Group 1: Arabic switched ON in the interface (ARABIC_ENABLED = true), Arabic bundle prepared and pending native review; missing keys fall back to English · brief lists AR/RTL as a target · owner (approved with the group 1 plan)
 - 2026-12-06 · Group 1: shared prefix renamed to `sp-` / `Sp*` / `--sp-*` (neutral working name) · remove LearnStick naming · Claude Code
 - 2026-12-06 · Node 26.14.0 works with Vite 5.4.21 and vitest 2.1.9 (build, tests, lint all pass). Node 26 hides jsdom's localStorage, so test-setup.ts adds an in-memory one for tests; no Node downgrade needed · Claude Code
+- 2026-12-06 · Arabic is shown as a preview: the Arabic button in the language switcher carries "(preview)" (translated). In group 3 (schools) Arabic becomes a PER-SCHOOL setting, OFF by default in production until the Arabic is reviewed; ARABIC_ENABLED stays the code-level master switch · unreviewed Arabic must not reach schools by default · owner

@@ -10,7 +10,7 @@ export const fr = {
     toDark: "Passer au thème sombre (Ardoise)",
     toLight: "Passer au thème clair (Papier)",
   },
-  language: { label: "Langue" },
+  language: { label: "Langue", preview: "aperçu" },
   dialog: { close: "Fermer" },
   common: { loading: "Chargement…", saving: "Enregistrement…" },
   styleGuide: {

@@ -12,7 +12,7 @@ export const ar: Record<string, unknown> = {
     dark: "داكن",
     light: "فاتح",
   },
-  language: { label: "اللغة" },
+  language: { label: "اللغة", preview: "تجريبي" },
   dialog: { close: "إغلاق" },
   common: { loading: "جارٍ التحميل…", saving: "جارٍ الحفظ…" },
 };

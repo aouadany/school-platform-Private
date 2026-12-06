@@ -26,7 +26,7 @@ export function LanguageSwitcher({
   /** For tests; the app uses ARABIC_ENABLED. */
   arabicEnabled?: boolean;
 }) {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const langs = arabic && arabicEnabled ? LANGS : LANGS.filter((l) => l.code !== "ar");
   return (
     <div className="lang-switch">
@@ -41,6 +41,7 @@ export function LanguageSwitcher({
           onClick={() => i18n.changeLanguage(l.code)}
         >
           {l.label}
+          {l.code === "ar" ? <small className="lang-preview"> ({t("language.preview")})</small> : null}
         </button>
       ))}
     </div>

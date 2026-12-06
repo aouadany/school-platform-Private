@@ -17,12 +17,12 @@ describe("LanguageSwitcher", () => {
   it("offers all three by default, because Arabic is switched on in features.ts", () => {
     expect(ARABIC_ENABLED).toBe(true);
     const view = render(<LanguageSwitcher arabic />);
-    expect(view.getAllByRole("button").map((b) => b.textContent)).toEqual(["English", "Français", "العربية"]);
+    expect(view.getAllByRole("button").map((b) => b.textContent)).toEqual(["English", "Français", "العربية (preview)"]);
   });
 
   it("offers all three when the switch is on", () => {
     const view = render(<LanguageSwitcher arabic arabicEnabled />);
-    expect(view.getAllByRole("button").map((b) => b.textContent)).toEqual(["English", "Français", "العربية"]);
+    expect(view.getAllByRole("button").map((b) => b.textContent)).toEqual(["English", "Français", "العربية (preview)"]);
   });
 
   it("shows each language's full name in its own script", () => {
@@ -60,5 +60,14 @@ describe("LanguageSwitcher", () => {
     expect(en.className).toContain("active");
     expect(en.getAttribute("aria-pressed")).toBe("true");
     expect(getByText("Français").getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
+describe("LanguageSwitcher preview label", () => {
+  it("marks Arabic as a preview, in the interface language", async () => {
+    const view = render(<LanguageSwitcher arabic />);
+    expect(view.getByText("(preview)")).toBeTruthy();
+    await i18n.changeLanguage("fr");
+    expect(view.getByText("(aperçu)")).toBeTruthy();
   });
 });

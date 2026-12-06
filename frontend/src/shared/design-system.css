@@ -334,3 +334,5 @@ html[data-theme="slate"] .sp-btn--primary:disabled {
   color: var(--sp-muted-ink);
   box-shadow: none;
 }
+
+.lang-switch .lang-preview { font-size: 0.85em; font-weight: 400; }

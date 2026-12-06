@@ -10,7 +10,7 @@ export const en = {
     toDark: "Switch to the dark theme (Slate)",
     toLight: "Switch to the light theme (Paper)",
   },
-  language: { label: "Language" },
+  language: { label: "Language", preview: "preview" },
   dialog: { close: "Close" },
   common: { loading: "Loading…", saving: "Saving…" },
   styleGuide: {
