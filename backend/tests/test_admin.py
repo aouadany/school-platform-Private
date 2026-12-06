@@ -207,3 +207,17 @@ async def test_the_same_school_role_cannot_be_given_twice_before_schools_exist()
             assert "uq_memberships_user_school_role" in str(e)
         else:
             raise AssertionError("duplicate pending membership was accepted")
+
+
+async def test_owner_lists_a_parents_children_and_others_cannot(client):
+    h = await owner_headers(client)
+    p = await make_user("parent", email="lp@example.test")
+    c1 = await make_user("student", email="lc1@example.test", display_name="Zed Child")
+    c2 = await make_user("student", email="lc2@example.test", display_name="Amy Child")
+    for c in (c1, c2):
+        await client.post("/api/admin/parent-links", headers=h, json={"parent_id": str(p.id), "child_id": str(c.id)})
+    r = await client.get(f"/api/admin/parent-links?parent_id={p.id}", headers=h)
+    assert r.status_code == 200 and [c["display_name"] for c in r.json()] == ["Amy Child", "Zed Child"]
+    assert (await client.get(f"/api/admin/parent-links?parent_id={p.id}",
+                             headers=bearer(await token_for(client, "lp@example.test")))).status_code == 403
+    assert (await client.get(f"/api/admin/parent-links?parent_id={p.id}")).status_code == 401

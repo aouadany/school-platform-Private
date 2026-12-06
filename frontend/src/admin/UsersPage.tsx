@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { authErrorKey } from "../auth/errors";
 import { roleKeys } from "../auth/roles";
-import { api, type UserRow } from "../shared/api";
+import { api, ApiError, type ChildRow, type UserRow } from "../shared/api";
 import { Modal } from "../shared/Modal";
 import { SpBadge, SpButton, SpCard, SpInput, SpSelect } from "../shared/primitives";
 
@@ -56,6 +56,57 @@ export function UsersPage() {
       setReveal({ who: u.display_name, password: r.temporary_password });
     } catch (err) {
       setError(authErrorKey(err));
+    }
+  }
+
+  // "Link a child": the parent whose dialog is open, their linked children, the students to pick from.
+  const [linking, setLinking] = useState<UserRow | null>(null);
+  const [children, setChildren] = useState<ChildRow[]>([]);
+  const [students, setStudents] = useState<UserRow[]>([]);
+  const [pick, setPick] = useState("");
+  const [linkError, setLinkError] = useState<string | null>(null);
+
+  async function openLink(parent: UserRow) {
+    setLinkError(null);
+    setPick("");
+    setLinking(parent);
+    try {
+      const [kids, all] = await Promise.all([api.admin.listChildren(parent.id), api.admin.listUsers("", "student")]);
+      setChildren(kids);
+      setStudents(all.filter((s) => s.id !== parent.id));
+    } catch (err) {
+      setLinkError(authErrorKey(err));
+    }
+  }
+
+  function linkErrorKey(err: unknown): string {
+    if (err instanceof ApiError && err.status === 409) return "admin.users.link.duplicate";
+    if (err instanceof ApiError && err.status === 422) return "admin.users.link.refused";
+    return authErrorKey(err);
+  }
+
+  async function link() {
+    if (!linking || !pick) return;
+    setLinkError(null);
+    try {
+      await api.admin.linkChild(linking.id, pick);
+      setChildren(await api.admin.listChildren(linking.id));
+      setPick("");
+      await load();
+    } catch (err) {
+      setLinkError(linkErrorKey(err));
+    }
+  }
+
+  async function unlink(child: ChildRow) {
+    if (!linking) return;
+    setLinkError(null);
+    try {
+      await api.admin.unlinkChild(linking.id, child.id);
+      setChildren(await api.admin.listChildren(linking.id));
+      await load();
+    } catch (err) {
+      setLinkError(linkErrorKey(err));
     }
   }
 
@@ -132,6 +183,10 @@ export function UsersPage() {
                   {u.role !== "owner" && (
                     <>
                       <SpButton variant="tertiary" onClick={() => reset(u)}>{t("admin.users.reset")}</SpButton>
+                      <SpButton variant="tertiary" onClick={() => openLink(u)}
+                        aria-label={t("admin.users.link.openNamed", { name: u.display_name })}>
+                        {t("admin.users.link.open")}
+                      </SpButton>
                       <SpButton variant="tertiary" onClick={() => toggle(u)}>
                         {u.active ? t("admin.users.deactivate") : t("admin.users.activate")}
                       </SpButton>
@@ -143,6 +198,40 @@ export function UsersPage() {
           </tbody>
         </table>
       </div>
+      <Modal
+        open={linking !== null}
+        onClose={() => setLinking(null)}
+        title={t("admin.users.link.title", { name: linking?.display_name })}
+        footer={<SpButton onClick={() => setLinking(null)}>{t("dialog.close")}</SpButton>}
+      >
+        <h3>{t("admin.users.link.current")}</h3>
+        {children.length === 0 ? (
+          <p>{t("admin.users.link.none")}</p>
+        ) : (
+          <ul>
+            {children.map((c) => (
+              <li key={c.id}>
+                {c.display_name}{" "}
+                <SpButton variant="tertiary" onClick={() => unlink(c)}
+                  aria-label={t("admin.users.link.unlinkNamed", { name: c.display_name })}>
+                  {t("admin.users.link.unlink")}
+                </SpButton>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="field">
+          <label htmlFor="link-student">{t("admin.users.link.pick")}</label>
+          <SpSelect id="link-student" value={pick} onChange={(e) => setPick(e.target.value)}>
+            <option value="">{t("admin.users.link.choose")}</option>
+            {students.filter((s) => !children.some((c) => c.id === s.id)).map((s) => (
+              <option key={s.id} value={s.id}>{s.display_name}{s.username ? ` (${s.username})` : ""}</option>
+            ))}
+          </SpSelect>
+        </div>
+        {linkError && <p role="alert" style={{ color: "var(--sp-danger)" }}>{t(linkError)}</p>}
+        <SpButton onClick={link} disabled={!pick}>{t("admin.users.link.submit")}</SpButton>
+      </Modal>
       <Modal
         open={reveal !== null}
         onClose={() => setReveal(null)}

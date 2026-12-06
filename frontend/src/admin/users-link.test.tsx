@@ -1,0 +1,94 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import "../shared/i18n";
+import { setAccessToken, type UserRow } from "../shared/api";
+import { UsersPage } from "./UsersPage";
+
+function row(id: string, name: string, over: Partial<UserRow> = {}): UserRow {
+  return {
+    id, email: `${id}@example.test`, username: null, role: "user", school_roles: [], is_parent: false,
+    display_name: name, first_name: name, last_name: null, active: true, must_change_password: false, ...over,
+  };
+}
+
+const PARENT = row("p1", "Pat Parent");
+const KID = row("s1", "Sam Student", { school_roles: ["student"] });
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+let linked: { id: string; display_name: string }[];
+let linkStatus: number;
+let calls: string[];
+
+beforeEach(() => {
+  setAccessToken("t");
+  linked = [];
+  linkStatus = 201;
+  calls = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      calls.push(`${method} ${url}`);
+      if (url.startsWith("/api/admin/users")) return json(200, url.includes("role=student") ? [KID] : [PARENT, KID]);
+      if (url.startsWith("/api/admin/parent-links") && method === "GET") return json(200, linked);
+      if (url === "/api/admin/parent-links" && method === "POST") {
+        if (linkStatus === 201) linked = [{ id: KID.id, display_name: KID.display_name }];
+        return json(linkStatus, { detail: "x" });
+      }
+      if (url === "/api/admin/parent-links" && method === "DELETE") {
+        linked = [];
+        return json(200, { ok: true });
+      }
+      return json(404, { detail: "unknown" });
+    }),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+async function openDialog() {
+  render(<UsersPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Link a child to Pat Parent" }));
+  await screen.findByText("No child linked yet.");
+}
+
+describe("Link a child (owner, Users page)", () => {
+  it("links a student, shows them, and unlinks them", async () => {
+    await openDialog();
+    fireEvent.change(screen.getByLabelText("Student to link"), { target: { value: KID.id } });
+    fireEvent.click(screen.getByRole("button", { name: "Link" }));
+    expect(await screen.findByRole("button", { name: "Unlink Sam Student" })).toBeTruthy();
+    expect(calls).toContain("POST /api/admin/parent-links");
+    fireEvent.click(screen.getByRole("button", { name: "Unlink Sam Student" }));
+    expect(await screen.findByText("No child linked yet.")).toBeTruthy();
+    expect(calls).toContain("DELETE /api/admin/parent-links");
+  });
+
+  it("offers only students, never the person themselves", async () => {
+    await openDialog();
+    const options = Array.from((screen.getByLabelText("Student to link") as HTMLSelectElement).options).map((o) => o.text);
+    expect(options).toEqual(["Choose a student", "Sam Student"]);
+  });
+
+  it("keeps Link disabled until a student is chosen", async () => {
+    await openDialog();
+    expect((screen.getByRole("button", { name: "Link" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("shows a clear message when the server says it is a duplicate or not allowed", async () => {
+    await openDialog();
+    fireEvent.change(screen.getByLabelText("Student to link"), { target: { value: KID.id } });
+    linkStatus = 409;
+    fireEvent.click(screen.getByRole("button", { name: "Link" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("already linked"));
+    linkStatus = 422;
+    fireEvent.click(screen.getByRole("button", { name: "Link" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("must be a student"));
+  });
+});

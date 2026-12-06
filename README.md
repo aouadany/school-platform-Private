@@ -47,4 +47,4 @@ or live sessions with real phones, create an online dev server with a domain and
 3. Start the database and API: `docker compose -f docker-compose.dev.yml up -d db redis api`
 4. Create the owner once: `docker compose -f docker-compose.dev.yml run --rm api python -m app.seed_owner`
 5. Backend tests: `docker compose -f docker-compose.dev.yml run --rm api pytest -q`
-6. Web app: in the frontend folder, `npm run dev`, then open http://localhost:5173/login
+6. Web app: in the frontend folder, `npm run dev`, then open http://127.0.0.1:5173/login

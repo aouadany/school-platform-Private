@@ -3,7 +3,7 @@
 Before you start: fill SECRET_KEY, OWNER_EMAIL and OWNER_PASSWORD in your local .env (never share them), then see README "Run group 2".
 Do NOT start the api until you have approved docs/migrations-sql/0001_initial_accounts_schema.sql (it runs the migration).
 
-1. Open http://localhost:5173/login. Expect: sign-in page with language and theme buttons.
+1. Open http://127.0.0.1:5173/login. Expect: sign-in page with language and theme buttons.
 2. Press Sign in with both fields empty. Expect: a red message asking for email/username and password.
 3. Type a wrong password. Expect: "not correct" message (no technical text).
 4. Sign in as the owner. Expect: "Welcome, ..." page and a "Users" link in the header.
@@ -15,9 +15,9 @@ Do NOT start the api until you have approved docs/migrations-sql/0001_initial_ac
 10. My account (click your name): teacher can edit the name; sign in as the student: name fields are locked with a note.
 11. As owner: Reset password for the teacher, then Turn off the teacher. Expect: teacher cannot sign in (clear message).
 12. Wrong password about 10-11 times for one account (the limit is 10 failed tries). Expect: "Too many attempts" message.
-13. Parent link (API only for now): see docs/pr/reuse-2-accounts.md for the request; the parent sees only own children.
+13. Parent link: on the Users page, press "Link a child" on a parent row, pick a student, Link. The child appears under the parent with an Unlink button. Linking the same child again, or a non-student, gives a clear message. Sign in as that parent: the welcome page says Parent; /api parent surface lists only that child.
 14. Phone width (375 px): sign-in, welcome, Users table (scrolls sideways) all usable.
 15. Switch Paper/Slate and English/French/Arabic on the sign-in page. Expect: no broken layout; Arabic right-to-left, marked (preview); untranslated Arabic strings show English.
 16. Check that no password appears in the page address, in docker logs, or in the browser console.
 17. Several sessions: sign in as the teacher in two browsers. Expect: both keep working. Sign in as the student in two browsers. Expect: the first one is signed out with a "signed in somewhere else" style message (401).
-18. Create a parent (Users, role Parent): the table shows "No role yet" until a child is linked (API, see PR text); after linking, My account shows "Parent". A teacher who is linked as a parent shows "Teacher, Parent".
+18. Create a parent (Users, role Parent): the table shows "No role yet" until a child is linked (use "Link a child" on the Users page); after linking, My account shows "Parent". A teacher who is linked as a parent shows "Teacher, Parent".

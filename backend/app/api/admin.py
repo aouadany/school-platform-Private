@@ -160,6 +160,15 @@ async def create_parent_link(body: ParentLinkIn, owner: User = Depends(require_o
     return {"ok": True}
 
 
+@router.get("/parent-links", response_model=list[ChildOut])
+async def list_parent_links(parent_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> list[ChildOut]:
+    """The children linked to one parent (for the owner's Users page)."""
+    await _get_user(session, parent_id)
+    rows = (await session.execute(select(User.id, User.display_name).join(ParentLink, ParentLink.child_id == User.id)
+                                  .where(ParentLink.parent_id == parent_id).order_by(User.display_name, User.id))).all()
+    return [ChildOut(id=i, display_name=n) for i, n in rows]
+
+
 @router.delete("/parent-links", status_code=status.HTTP_200_OK)
 async def delete_parent_link(body: ParentLinkIn, session: AsyncSession = Depends(get_session)) -> dict[str, bool]:
     link = (await session.execute(select(ParentLink).where(

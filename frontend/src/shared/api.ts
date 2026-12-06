@@ -32,6 +32,11 @@ export interface UserRow {
   must_change_password: boolean;
 }
 
+export interface ChildRow {
+  id: string;
+  display_name: string;
+}
+
 export interface NewUser {
   email?: string;
   first_name: string;
@@ -146,6 +151,12 @@ export const api = {
     },
     createUser: (u: NewUser) => request<UserRow & { temporary_password: string }>("POST", "/api/admin/users", u),
     setActive: (id: string, active: boolean) => request<UserRow>("PATCH", `/api/admin/users/${id}`, { active }),
+    listChildren: (parentId: string) =>
+      request<ChildRow[]>("GET", `/api/admin/parent-links?parent_id=${encodeURIComponent(parentId)}`),
+    linkChild: (parent_id: string, child_id: string) =>
+      request<{ ok: boolean }>("POST", "/api/admin/parent-links", { parent_id, child_id }),
+    unlinkChild: (parent_id: string, child_id: string) =>
+      request<{ ok: boolean }>("DELETE", "/api/admin/parent-links", { parent_id, child_id }),
     resetPassword: (id: string) =>
       request<{ temporary_password: string }>("POST", `/api/admin/users/${id}/reset-password`, {}),
   },

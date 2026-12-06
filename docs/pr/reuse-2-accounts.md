@@ -10,8 +10,8 @@
 - Decisions recorded: per-school branding and address (plan only), SCORM postponed, two-step sign-in backlog.
 
 ## Tests
-- Backend: 49 passed (docker compose -f docker-compose.dev.yml run --rm api pytest -q), against a throw-away database.
-- Frontend: tsc, eslint, build clean; vitest 58 tests.
+- Backend: 50 passed (docker compose -f docker-compose.dev.yml run --rm api pytest -q), against a throw-away database.
+- Frontend: tsc, eslint, build clean; vitest 62 tests.
 
 ## For the owner
 - Review docs/migrations-sql/0001_initial_accounts_schema.sql BEFORE the api service is started on the dev database.
@@ -23,3 +23,4 @@
 ## Changes after the owner's SQL review (2026-12-06)
 - users.email is nullable with CHECK (email or username); no placeholder addresses; constraint renamed uq_parent_links_parent_child; index ix_sessions_expires_at.
 - Roles: users.role = owner | user; new `memberships` table (school_id empty until group 3); parent from parent_links; guards and sessions read them (app/roles.py).
+- Users page: owner-only "Link a child" / Unlink on each person's row (same rules as the API); new owner-only GET /api/admin/parent-links?parent_id=.
