@@ -31,7 +31,7 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 ## Next steps
 1. Owner: review docs/migrations-sql/0001_initial_accounts_schema.sql and approve it; then Claude applies it to the dev DB and runs the end-to-end check in the browser.
 2. Owner: run the group 2 dev test list, push work/reuse-2-accounts, merge on GitHub, pull main.
-3. Group 3 plan (schools, memberships, coordinator): add school-scoped admin API with tests proving the limit, the per-school Arabic setting, and per-school branding (settings, logo/favicon/sign-in image upload with sanitized SVG, brand colour to accent tokens with AA checks, preview, emails).
+3. Group 3 plan written: docs/GROUP-3-PLAN.md (owner to review, answer its 4 questions). Scope: add school-scoped admin API with tests proving the limit, the per-school Arabic setting, and per-school branding (settings, logo/favicon/sign-in image upload with sanitized SVG, brand colour to accent tokens with AA checks, preview, emails).
 4. Groups 4-6 follow one at a time (classes/rosters/join codes, content grants, assignments).
 5. Before prompt 4: verify the Yet Analytics LRS supports xAPI 1.0.3, State API and a cmi5 token flow. FIRST-PROMPTS prompt 4 still mentions a SCORM zip: adjust it to cmi5 first.
 6. At going live: subdomains, optional own domains, Host-based tenant resolution (see ARCHITECTURE.md).
