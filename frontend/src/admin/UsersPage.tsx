@@ -1,0 +1,159 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+
+import { authErrorKey } from "../auth/errors";
+import { api, type UserRow } from "../shared/api";
+import { Modal } from "../shared/Modal";
+import { SpBadge, SpButton, SpCard, SpInput, SpSelect } from "../shared/primitives";
+
+const CREATABLE = ["school_admin", "coordinator", "teacher", "student", "parent"] as const;
+
+/** Owner -> Users: list, create (the temporary password is shown ONCE), reset password, deactivate. Source idea:
+ *  learnstick e820849e frontend/src/admin/UsersPage.tsx + ResetPasswordModal.tsx (rewritten, much smaller). Owner only
+ *  for now; school admins get a school-scoped version in group 3. */
+export function UsersPage() {
+  const { t } = useTranslation();
+  const [rows, setRows] = useState<UserRow[]>([]);
+  const [q, setQ] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [reveal, setReveal] = useState<{ who: string; password: string } | null>(null);
+  const [form, setForm] = useState({ first: "", last: "", email: "", role: "teacher" as string });
+
+  const load = useCallback(async () => {
+    try {
+      setRows(await api.admin.listUsers(q));
+    } catch (e) {
+      setError(authErrorKey(e));
+    }
+  }, [q]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function create(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      const made = await api.admin.createUser({
+        first_name: form.first.trim(),
+        last_name: form.last.trim(),
+        role: form.role,
+        ...(form.email.trim() ? { email: form.email.trim() } : {}),
+      });
+      setReveal({ who: made.display_name, password: made.temporary_password });
+      setForm({ first: "", last: "", email: "", role: form.role });
+      await load();
+    } catch (err) {
+      setError(authErrorKey(err));
+    }
+  }
+
+  async function reset(u: UserRow) {
+    if (!window.confirm(t("admin.users.confirmReset", { name: u.display_name }))) return;
+    try {
+      const r = await api.admin.resetPassword(u.id);
+      setReveal({ who: u.display_name, password: r.temporary_password });
+    } catch (err) {
+      setError(authErrorKey(err));
+    }
+  }
+
+  async function toggle(u: UserRow) {
+    try {
+      await api.admin.setActive(u.id, !u.active);
+      await load();
+    } catch (err) {
+      setError(authErrorKey(err));
+    }
+  }
+
+  return (
+    <main style={{ maxInlineSize: 960, marginInline: "auto", padding: 24 }}>
+      <h1>{t("admin.users.title")}</h1>
+      <SpCard>
+        <h2>{t("admin.users.create")}</h2>
+        <form onSubmit={create} style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
+          <div className="field">
+            <label htmlFor="nu-first">{t("account.firstName")}</label>
+            <SpInput id="nu-first" required value={form.first} onChange={(e) => setForm({ ...form, first: e.target.value })} />
+          </div>
+          <div className="field">
+            <label htmlFor="nu-last">{t("account.lastName")}</label>
+            <SpInput id="nu-last" value={form.last} onChange={(e) => setForm({ ...form, last: e.target.value })} />
+          </div>
+          <div className="field">
+            <label htmlFor="nu-email">{t("account.email")}</label>
+            <SpInput id="nu-email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            <small>{t("admin.users.emailHint")}</small>
+          </div>
+          <div className="field">
+            <label htmlFor="nu-role">{t("account.role")}</label>
+            <SpSelect id="nu-role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+              {CREATABLE.map((r) => (
+                <option key={r} value={r}>{t(`roles.${r}`)}</option>
+              ))}
+            </SpSelect>
+          </div>
+          <div style={{ alignSelf: "end" }}>
+            <SpButton type="submit">{t("admin.users.createSubmit")}</SpButton>
+          </div>
+        </form>
+      </SpCard>
+      {error && <p role="alert" style={{ color: "var(--sp-danger)" }}>{t(error)}</p>}
+      <div className="field" style={{ marginBlock: 16 }}>
+        <label htmlFor="user-search">{t("admin.users.search")}</label>
+        <SpInput id="user-search" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      <div style={{ overflowX: "auto" }}>
+        <table style={{ inlineSize: "100%", borderCollapse: "collapse" }}>
+          <thead>
+            <tr>
+              <th scope="col" style={{ textAlign: "start" }}>{t("admin.users.name")}</th>
+              <th scope="col" style={{ textAlign: "start" }}>{t("account.role")}</th>
+              <th scope="col" style={{ textAlign: "start" }}>{t("admin.users.signIn")}</th>
+              <th scope="col" style={{ textAlign: "start" }}>{t("admin.users.status")}</th>
+              <th scope="col" style={{ textAlign: "start" }}>{t("admin.users.actions")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((u) => (
+              <tr key={u.id}>
+                <td>{u.display_name}</td>
+                <td>{t(`roles.${u.role}`)}</td>
+                <td>{u.username ?? u.email}</td>
+                <td>
+                  <SpBadge tone={u.active ? "success" : "neutral"}>
+                    {u.active ? t("admin.users.active") : t("admin.users.inactive")}
+                  </SpBadge>{" "}
+                  {u.must_change_password && <SpBadge tone="warning">{t("admin.users.tempPassword")}</SpBadge>}
+                </td>
+                <td>
+                  {u.role !== "owner" && (
+                    <>
+                      <SpButton variant="tertiary" onClick={() => reset(u)}>{t("admin.users.reset")}</SpButton>
+                      <SpButton variant="tertiary" onClick={() => toggle(u)}>
+                        {u.active ? t("admin.users.deactivate") : t("admin.users.activate")}
+                      </SpButton>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Modal
+        open={reveal !== null}
+        onClose={() => setReveal(null)}
+        title={t("admin.users.revealTitle")}
+        footer={<SpButton onClick={() => setReveal(null)}>{t("dialog.close")}</SpButton>}
+      >
+        <p>{t("admin.users.revealBody", { name: reveal?.who })}</p>
+        <p>
+          <code dir="ltr" data-testid="temp-password" style={{ fontSize: "1.2em" }}>{reveal?.password}</code>
+        </p>
+        <p>{t("admin.users.revealNote")}</p>
+      </Modal>
+    </main>
+  );
+}

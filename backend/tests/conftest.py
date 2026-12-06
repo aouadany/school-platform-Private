@@ -1,0 +1,94 @@
+"""Test isolation: a dedicated test database, built by the REAL migrations (so every run proves the migration), emptied
+between tests. Source idea: learnstick e820849e backend/tests/conftest.py (rewritten: no vector search, no book fixtures).
+
+The test database is never the development database: its name is fixed here and the URL is rewritten before the app
+imports. Test secrets are generated per run; nothing secret is written in this file."""
+import os
+import secrets
+import subprocess
+import sys
+from urllib.parse import urlsplit, urlunsplit
+
+import asyncpg
+import pytest
+import pytest_asyncio
+
+TEST_DB = "school_platform_test"
+
+_base = os.environ.get("DATABASE_URL", "postgresql://app:app@db:5432/school_platform")
+_parts = urlsplit(_base.replace("postgresql+asyncpg://", "postgresql://"))
+os.environ["DATABASE_URL"] = urlunsplit(_parts._replace(path="/" + TEST_DB))
+_ADMIN_DSN = urlunsplit(_parts._replace(path="/postgres"))
+if not os.environ.get("SECRET_KEY"):
+    os.environ["SECRET_KEY"] = secrets.token_hex(32)
+os.environ.setdefault("SESSION_COOKIE_SECURE", "false")
+os.environ["APP_ENV"] = "test"
+
+# Imported after the environment is set (the engine reads DATABASE_URL at import).
+from httpx import ASGITransport, AsyncClient  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+
+from app import accounts  # noqa: E402
+from app.api import security  # noqa: E402
+from app.db import AsyncSessionLocal, engine  # noqa: E402
+from app.main import app  # noqa: E402
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _database():
+    """Create the test database and bring it to head with the real migrations."""
+    async def make():
+        conn = await asyncpg.connect(_ADMIN_DSN)
+        try:
+            await conn.execute(f'DROP DATABASE IF EXISTS "{TEST_DB}" WITH (FORCE)')
+            await conn.execute(f'CREATE DATABASE "{TEST_DB}"')
+        finally:
+            await conn.close()
+
+    import asyncio
+    asyncio.run(make())
+    here = os.path.dirname(os.path.dirname(__file__))
+    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=here, check=True)
+    yield
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _clean():
+    yield
+    async with engine.begin() as conn:
+        await conn.execute(text("TRUNCATE auth_rate_limits, password_events, parent_links, sessions, users CASCADE"))
+
+
+@pytest_asyncio.fixture
+async def client():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        yield c
+
+
+PASSWORD = "correct-horse-battery"  # a test-only value, used only against the throw-away test database
+
+
+async def make_user(role="teacher", email=None, password=PASSWORD, **fields):
+    """Insert an account directly (bypassing the API) with a password of the person's own choosing."""
+    from app.models import User
+    email = email or f"{role}-{secrets.token_hex(3)}@example.test"
+    fields.setdefault("display_name", f"Test {role}")
+    async with AsyncSessionLocal() as s:
+        u = User(email=accounts.normalize_email(email), role=role, password_hash=security.hash_password(password), **fields)
+        s.add(u)
+        await s.commit()
+        return u
+
+
+async def login(client, ident, password=PASSWORD, remember_me=False):
+    return await client.post("/api/auth/login", json={"email": ident, "password": password, "remember_me": remember_me})
+
+
+def bearer(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def token_for(client, ident, password=PASSWORD) -> str:
+    r = await login(client, ident, password)
+    assert r.status_code == 200, r.text
+    return r.json()["access_token"]

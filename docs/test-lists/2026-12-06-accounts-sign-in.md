@@ -1,0 +1,21 @@
+# Dev test list — group 2: accounts and sign-in (2026-12-06)
+
+Before you start: fill SECRET_KEY, OWNER_EMAIL and OWNER_PASSWORD in your local .env (never share them), then see README "Run group 2".
+Do NOT start the api until you have approved docs/migrations-sql/0001_initial_accounts_schema.sql (it runs the migration).
+
+1. Open http://localhost:5173/login. Expect: sign-in page with language and theme buttons.
+2. Press Sign in with both fields empty. Expect: a red message asking for email/username and password.
+3. Type a wrong password. Expect: "not correct" message (no technical text).
+4. Sign in as the owner. Expect: "Welcome, ..." page and a "Users" link in the header.
+5. Users -> create a teacher (first name, last name, email). Expect: a dialog with a temporary password, shown once. Close it; it is not shown again.
+6. Create a student without email. Expect: sign-in shown as first.last username.
+7. Sign out, sign in as the teacher with the temporary password. Expect: forced "Choose your own password" page; other pages send you back to it.
+8. Try a 5-character new password. Expect: message about at least 10 characters. Try two different passwords. Expect: "not the same".
+9. Choose a good password. Expect: welcome page; the Users link is NOT shown; typing /admin/users shows "Not allowed".
+10. My account (click your name): teacher can edit the name; sign in as the student: name fields are locked with a note.
+11. As owner: Reset password for the teacher, then Turn off the teacher. Expect: teacher cannot sign in (clear message).
+12. Wrong password about 10-11 times for one account (the limit is 10 failed tries). Expect: "Too many attempts" message.
+13. Parent link (API only for now): see docs/pr/reuse-2-accounts.md for the request; the parent sees only own children.
+14. Phone width (375 px): sign-in, welcome, Users table (scrolls sideways) all usable.
+15. Switch Paper/Slate and English/French/Arabic on the sign-in page. Expect: no broken layout; Arabic right-to-left, marked (preview); untranslated Arabic strings show English.
+16. Check that no password appears in the page address, in docker logs, or in the browser console.

@@ -62,3 +62,25 @@ brand text removed. Scan for "Habib", "Scientifica", "CRDP", "LearnStick", "Lear
 Not taken in group 1: `LsFilterChips`, `LsNotEnoughHistory` (and tests), `bullets.css`, `LEARN_STICK_DESIGN_SYSTEM.md`
 (replaced by a short new docs/DESIGN-SYSTEM.md), the 11,153-line i18n.ts strings (this project starts a clean key set),
 `PasswordField`, `AppShell` and everything else in the manifest's group 1 that belongs to accounts (group 2 of our order).
+
+### Group 2 — accounts, sign-in, passwords, roles (branch work/reuse-2-accounts)
+Source = learnstick e820849e. Roles are owner, school_admin, coordinator, teacher, student, parent (no publisher). One fresh migration (0001), not LearnStick's 79.
+
+| Brought into | Source (learnstick e820849e) | What changed |
+| --- | --- | --- |
+| backend/app/sessions.py | backend/app/sessions.py | single-session roles now include parent; brand words removed |
+| backend/app/auth_throttle.py | backend/app/auth_throttle.py | brand words removed |
+| backend/app/password_history.py | backend/app/password_history.py | brand words removed |
+| backend/app/usernames.py | backend/app/usernames.py | placeholder email domain `no-email.invalid` |
+| backend/app/accounts.py | backend/app/accounts.py | rewritten smaller: no publisher, no book/licence parts |
+| backend/app/models/sessions.py | backend/app/models/sessions.py | adapted to the new base; other models (users, password_events, auth_rate_limits, parent_links) written new |
+| backend/app/api/security.py | backend/app/api/security.py | new role set; owner-only guard; parent guard |
+| backend/app/api/auth.py | backend/app/api/auth.py | trimmed to login, refresh, logout, me, name, change-password |
+| backend/app/api/admin.py | backend/app/api/admin.py | owner-only user admin plus parent links (new); school scoping comes in group 3 |
+| backend/app/seed_owner.py, main.py, db.py, api/schemas.py, errors.py, request_meta.py, session_cookie.py | none | written new |
+| backend/migrations/versions/0001_initial_accounts_schema.py | none | written new; offline SQL in docs/migrations-sql/ |
+| backend/tests/* (36 tests) | none | written new |
+| frontend/src/shared/api.ts, auth/*, account/*, admin/UsersPage.tsx, shared/PasswordField.tsx | same-named LearnStick files (idea only) | rewritten much smaller; no demo credentials; all text through i18n |
+| frontend/src/auth/auth-flow.test.tsx | none | written new (10 tests) |
+
+Not taken: publisher role, book-keyed licences/seats, institution joins, demo accounts.

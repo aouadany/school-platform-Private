@@ -1,4 +1,8 @@
-# Local development only. Claude Code adds the api, worker, web, lrs and storage services (prompt 2).
+# Local development only. Claude Code adds the worker, lrs and storage services later; the web app runs with
+# `npm run dev` in frontend/ (no web service here for now).
+#
+# Secrets are NOT written here: SECRET_KEY, OWNER_EMAIL and OWNER_PASSWORD come from your git-ignored .env file
+# (docker compose reads it automatically). The database password below is for this laptop's own database only.
 services:
   db:
     image: postgres:17
@@ -8,8 +12,30 @@ services:
       POSTGRES_DB: school_platform
     ports: ["5432:5432"]
     volumes: ["dbdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d school_platform"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
   redis:
     image: redis:7
     ports: ["6379:6379"]
+  api:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql://app:app@db:5432/school_platform
+      SECRET_KEY: ${SECRET_KEY:-}
+      OWNER_EMAIL: ${OWNER_EMAIL:-}
+      OWNER_PASSWORD: ${OWNER_PASSWORD:-}
+      # Plain http on this laptop: the refresh cookie cannot be "Secure" here (it is, in production).
+      SESSION_COOKIE_SECURE: "false"
+      CORS_ORIGINS: http://localhost:5173
+    ports: ["8000:8000"]
+    volumes: ["./backend/app:/app/app"]
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
 volumes:
   dbdata:
