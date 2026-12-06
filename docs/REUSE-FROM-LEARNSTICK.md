@@ -86,3 +86,6 @@ Source = learnstick e820849e. Roles are owner, school_admin, coordinator, teache
 Not taken: publisher role, book-keyed licences/seats, institution joins, demo accounts.
 
 Group 2, change of 2026-12-06: LearnStick keeps one role per user (users.role); this project does not. backend/app/models/users.py now holds only owner | user; backend/app/models/memberships.py and backend/app/roles.py are new (no LearnStick source); backend/app/api/security.py guards and backend/app/sessions.py single-session rule were adapted to read memberships.
+
+### Group 3 - schools, roles per school, branding (branch work/reuse-3-schools)
+No LearnStick source was copied for group 3. LearnStick scopes people by institution inside one shared router; this project uses one dependency (backend/app/school_access.py, school_actor) in front of every /api/schools/{school_id} route instead, plus a test that fails if a route forgets it. Image header parsing (backend/app/branding.py), brand colour to accent tokens (frontend/src/shared/branding.ts) and the audit trail of roles are new.

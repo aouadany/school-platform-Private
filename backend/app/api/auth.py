@@ -28,7 +28,8 @@ from app.api.security import (
 )
 from app.api.session_cookie import clear_refresh_cookie, read_refresh_cookie, set_refresh_cookie
 from app.db import get_session
-from app.models import User
+from app.api.schools import school_out
+from app.models import Membership, School, User
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -161,7 +162,15 @@ async def logout(
 
 async def _me_out(session: AsyncSession, user: User) -> MeOut:
     school_roles, parent = (await roles.summaries(session, [user.id]))[user.id]
-    return MeOut(id=user.id, email=user.email, role=user.role, school_roles=school_roles, is_parent=parent,
+    mine: dict = {}
+    for sid, role in await session.execute(select(Membership.school_id, Membership.role).where(Membership.user_id == user.id)):
+        mine.setdefault(sid, set()).add(role)
+    schools = []
+    for school in (await session.execute(select(School).where(School.id.in_(mine), School.active.is_(True))
+                                         .order_by(School.name, School.id))).scalars():
+        schools.append(await school_out(session, school, mine[school.id]))
+    return MeOut(id=user.id, email=user.email, role=user.role, school_roles=school_roles, schools=schools,
+                 is_parent=parent,
                  display_name=user.display_name,
                  first_name=user.first_name, last_name=user.last_name, username=user.username,
                  email_unverified=user.email_unverified, must_change_password=user.must_change_password)

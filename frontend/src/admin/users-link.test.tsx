@@ -7,7 +7,7 @@ import { UsersPage } from "./UsersPage";
 
 function row(id: string, name: string, over: Partial<UserRow> = {}): UserRow {
   return {
-    id, email: `${id}@example.test`, username: null, role: "user", school_roles: [], is_parent: false,
+    id, email: `${id}@example.test`, username: null, role: "user", school_roles: [], memberships: [], is_parent: false,
     display_name: name, first_name: name, last_name: null, active: true, must_change_password: false, ...over,
   };
 }
@@ -33,13 +33,13 @@ beforeEach(() => {
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
       calls.push(`${method} ${url}`);
-      if (url.startsWith("/api/admin/users")) return json(200, url.includes("role=student") ? [KID] : [PARENT, KID]);
-      if (url.startsWith("/api/admin/parent-links") && method === "GET") return json(200, linked);
-      if (url === "/api/admin/parent-links" && method === "POST") {
+      if (url.startsWith("/api/schools/s1/users")) return json(200, url.includes("role=student") ? [KID] : [PARENT, KID]);
+      if (url.startsWith("/api/schools/s1/parent-links") && method === "GET") return json(200, linked);
+      if (url === "/api/schools/s1/parent-links" && method === "POST") {
         if (linkStatus === 201) linked = [{ id: KID.id, display_name: KID.display_name }];
         return json(linkStatus, { detail: "x" });
       }
-      if (url === "/api/admin/parent-links" && method === "DELETE") {
+      if (url === "/api/schools/s1/parent-links" && method === "DELETE") {
         linked = [];
         return json(200, { ok: true });
       }
@@ -53,7 +53,7 @@ afterEach(() => {
 });
 
 async function openDialog() {
-  render(<UsersPage />);
+  render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
   fireEvent.click(await screen.findByRole("button", { name: "Link a child to Pat Parent" }));
   await screen.findByText("No child linked yet.");
 }
@@ -64,10 +64,10 @@ describe("Link a child (owner, Users page)", () => {
     fireEvent.change(screen.getByLabelText("Student to link"), { target: { value: KID.id } });
     fireEvent.click(screen.getByRole("button", { name: "Link" }));
     expect(await screen.findByRole("button", { name: "Unlink Sam Student" })).toBeTruthy();
-    expect(calls).toContain("POST /api/admin/parent-links");
+    expect(calls).toContain("POST /api/schools/s1/parent-links");
     fireEvent.click(screen.getByRole("button", { name: "Unlink Sam Student" }));
     expect(await screen.findByText("No child linked yet.")).toBeTruthy();
-    expect(calls).toContain("DELETE /api/admin/parent-links");
+    expect(calls).toContain("DELETE /api/schools/s1/parent-links");
   });
 
   it("offers only students, never the person themselves", async () => {
@@ -77,13 +77,13 @@ describe("Link a child (owner, Users page)", () => {
   });
 
   it("has no Link a child button on a row whose only role is Student", async () => {
-    render(<UsersPage />);
+    render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
     await screen.findByRole("button", { name: "Link a child to Pat Parent" });
     expect(screen.queryByRole("button", { name: "Link a child to Sam Student" })).toBeNull();
   });
 
   it("starts the role on Choose a role, keeps Create disabled, and shows the email hint only for Student", async () => {
-    render(<UsersPage />);
+    render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
     const role = (await screen.findByLabelText("Role")) as HTMLSelectElement;
     const create = screen.getByRole("button", { name: "Create" }) as HTMLButtonElement;
     expect(role.value).toBe("");

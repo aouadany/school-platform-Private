@@ -16,6 +16,7 @@ function person(over: Partial<Me> = {}): Me {
     email: "ada@example.test",
     role: "user",
     school_roles: ["teacher"],
+    schools: [],
     is_parent: false,
     display_name: "Ada Test",
     first_name: "Ada",

@@ -28,11 +28,111 @@ class TokenOut(BaseModel):
     idle_timeout_seconds: int | None = None
 
 
+_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$")
+_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+RESERVED_SLUGS = frozenset({"www", "api", "admin", "app", "mail", "static", "assets", "login", "auth", "support", "help",
+                            "status", "owner", "platform", "school", "schools", "content", "lrs", "lti"})
+
+
+def _clean_slug(v: str | None) -> str | None:
+    if v is None or not v.strip():
+        return None
+    v = v.strip().lower()
+    if not _SLUG.match(v) or "--" in v:
+        raise ValueError("slug: 3-30 characters, a-z, 0-9 and single hyphens, not starting or ending with a hyphen")
+    if v in RESERVED_SLUGS:
+        raise ValueError("this slug is reserved")
+    return v
+
+
+def _clean_color(v: str | None) -> str | None:
+    if v is None or not v.strip():
+        return None
+    if not _COLOR.match(v.strip()):
+        raise ValueError("colour must look like #1a2b3c")
+    return v.strip().lower()
+
+
+class MembershipOut(BaseModel):
+    id: uuid.UUID
+    school_id: uuid.UUID
+    school_name: str
+    role: str
+
+
+class SchoolOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    slug: str | None = None
+    active: bool
+    arabic_enabled: bool
+    brand_color: str | None = None
+    assets: list[str] = []  # which branding images exist: logo, favicon, sign_in_image
+    my_roles: list[str] = []  # the signed-in person's roles in this school ("school_admin" for the owner)
+
+
+class SchoolCreateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    slug: str | None = None
+
+    @field_validator("slug")
+    @classmethod
+    def _slug(cls, v: str | None) -> str | None:
+        return _clean_slug(v)
+
+
+class SchoolOwnerPatchIn(BaseModel):
+    """The owner's edit: everything a school admin may change, plus the slug and the on/off switch."""
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    slug: str | None = None
+    active: bool | None = None
+    arabic_enabled: bool | None = None
+    brand_color: str | None = None  # present and empty/null = clear
+
+    @field_validator("slug")
+    @classmethod
+    def _slug(cls, v: str | None) -> str | None:
+        return _clean_slug(v)
+
+    @field_validator("brand_color")
+    @classmethod
+    def _color(cls, v: str | None) -> str | None:
+        return _clean_color(v)
+
+
+class SchoolSettingsIn(BaseModel):
+    """A school admin's edit of their own school."""
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    arabic_enabled: bool | None = None
+    brand_color: str | None = None  # present and empty/null = clear
+
+    @field_validator("brand_color")
+    @classmethod
+    def _color(cls, v: str | None) -> str | None:
+        return _clean_color(v)
+
+
+class MembershipAddIn(BaseModel):
+    role: str
+
+    @field_validator("role")
+    @classmethod
+    def _role(cls, v: str) -> str:
+        if v not in SCHOOL_ROLES:
+            raise ValueError("role must be one of: " + ", ".join(SCHOOL_ROLES))
+        return v
+
+
+class OwnerRoleIn(MembershipAddIn):
+    school_id: uuid.UUID
+
+
 class MeOut(BaseModel):
     id: uuid.UUID
     email: str | None = None
     role: str  # platform level: "owner" or "user"
-    school_roles: list[str] = []  # from memberships; empty until group 3 gives the person a school
+    school_roles: list[str] = []  # from memberships (all schools)
+    schools: list[SchoolOut] = []  # the person's schools with their roles there (empty for the owner: see /api/admin/schools)
     is_parent: bool = False  # has linked children
     display_name: str
     first_name: str | None = None
@@ -96,7 +196,8 @@ class UserOut(BaseModel):
     email: str | None = None
     username: str | None = None
     role: str  # platform level: "owner" or "user"
-    school_roles: list[str] = []
+    school_roles: list[str] = []  # roles shown in this view (in one school's view: only that school's roles)
+    memberships: list[MembershipOut] = []
     is_parent: bool = False
     display_name: str
     first_name: str | None = None

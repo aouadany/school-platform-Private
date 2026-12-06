@@ -4,11 +4,38 @@
  *  The API is called SAME-ORIGIN (/api/...): in development Vite proxies /api to the backend, in production the web
  *  server does. That is what lets the host-only refresh cookie work identically in both. */
 
+export interface SchoolRow {
+  id: string;
+  name: string;
+  slug: string | null;
+  active: boolean;
+  arabic_enabled: boolean;
+  brand_color: string | null;
+  assets: string[]; // logo, favicon, sign_in_image
+  my_roles: string[];
+}
+
+export interface MembershipRow {
+  id: string;
+  school_id: string;
+  school_name: string;
+  role: string;
+}
+
+export interface SchoolSettings {
+  name?: string;
+  arabic_enabled?: boolean;
+  brand_color?: string | null;
+}
+
+export type AssetKind = "logo" | "favicon" | "sign_in_image";
+
 export interface Me {
   id: string;
   email: string | null;
   role: string;
   school_roles: string[];
+  schools: SchoolRow[];
   is_parent: boolean;
   display_name: string;
   first_name: string | null;
@@ -24,6 +51,7 @@ export interface UserRow {
   username: string | null;
   role: string;
   school_roles: string[];
+  memberships: MembershipRow[];
   is_parent: boolean;
   display_name: string;
   first_name: string | null;
@@ -107,7 +135,8 @@ export async function refreshSession(): Promise<boolean> {
 
 const NO_REFRESH = ["/api/auth/login", "/api/auth/refresh", "/api/auth/logout"];
 
-async function request<T>(method: string, path: string, body?: unknown, retry = true): Promise<T> {
+/** `raw` sends the bytes as they are (an image upload) instead of JSON. */
+async function send(method: string, path: string, body?: unknown, raw?: Blob, retry = true): Promise<Response> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
@@ -115,14 +144,63 @@ async function request<T>(method: string, path: string, body?: unknown, retry = 
     method,
     headers,
     credentials: "include",
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
   });
   if (res.status === 401 && retry && !NO_REFRESH.includes(path)) {
     // The access token may just have expired: one silent refresh, then once more.
-    if (await refreshSession()) return request<T>(method, path, body, false);
+    if (await refreshSession()) return send(method, path, body, raw, false);
   }
   if (!res.ok) throw await parseError(res);
-  return (await res.json()) as T;
+  return res;
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  return (await (await send(method, path, body)).json()) as T;
+}
+
+function qs(params: Record<string, string>): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v) p.set(k, v);
+  const s = p.toString();
+  return s ? `?${s}` : "";
+}
+
+/** The people operations of ONE school, or of the whole platform (schoolId null = the owner's "All people" view, where
+ *  there is no create and no parent link, because both belong to a school). */
+export interface PeopleApi {
+  list: (q?: string, role?: string) => Promise<UserRow[]>;
+  create?: (u: NewUser) => Promise<UserRow & { temporary_password: string }>;
+  setActive: (id: string, active: boolean) => Promise<UserRow>;
+  resetPassword: (id: string) => Promise<{ temporary_password: string }>;
+  listChildren?: (parentId: string) => Promise<ChildRow[]>;
+  linkChild?: (parent_id: string, child_id: string) => Promise<{ ok: boolean }>;
+  unlinkChild?: (parent_id: string, child_id: string) => Promise<{ ok: boolean }>;
+  addRole: (userId: string, role: string, schoolId?: string) => Promise<MembershipRow[]>;
+  removeRole: (userId: string, membershipId: string) => Promise<MembershipRow[]>;
+}
+
+export function peopleApi(schoolId: string | null): PeopleApi {
+  if (schoolId === null) {
+    return {
+      list: (q = "", role = "") => request<UserRow[]>("GET", `/api/admin/users${qs({ q, role })}`),
+      setActive: (id, active) => request<UserRow>("PATCH", `/api/admin/users/${id}`, { active }),
+      resetPassword: (id) => request("POST", `/api/admin/users/${id}/reset-password`, {}),
+      addRole: (id, role, school_id) => request("POST", `/api/admin/users/${id}/memberships`, { role, school_id }),
+      removeRole: (id, mid) => request("DELETE", `/api/admin/users/${id}/memberships/${mid}`),
+    };
+  }
+  const base = `/api/schools/${schoolId}`;
+  return {
+    list: (q = "", role = "") => request<UserRow[]>("GET", `${base}/users${qs({ q, role })}`),
+    create: (u) => request("POST", `${base}/users`, u),
+    setActive: (id, active) => request<UserRow>("PATCH", `${base}/users/${id}`, { active }),
+    resetPassword: (id) => request("POST", `${base}/users/${id}/reset-password`, {}),
+    listChildren: (pid) => request<ChildRow[]>("GET", `${base}/parent-links${qs({ parent_id: pid })}`),
+    linkChild: (parent_id, child_id) => request("POST", `${base}/parent-links`, { parent_id, child_id }),
+    unlinkChild: (parent_id, child_id) => request("DELETE", `${base}/parent-links`, { parent_id, child_id }),
+    addRole: (id, role) => request("POST", `${base}/users/${id}/roles`, { role }),
+    removeRole: (id, mid) => request("DELETE", `${base}/users/${id}/roles/${mid}`),
+  };
 }
 
 export const api = {
@@ -141,23 +219,20 @@ export const api = {
     request<{ ok: boolean }>("POST", "/api/auth/change-password", { current_password, new_password }),
   updateName: (first_name: string, last_name: string) =>
     request<Me>("PATCH", "/api/auth/me/name", { first_name, last_name }),
-  admin: {
-    listUsers: (q = "", role = "") => {
-      const p = new URLSearchParams();
-      if (q) p.set("q", q);
-      if (role) p.set("role", role);
-      const s = p.toString();
-      return request<UserRow[]>("GET", `/api/admin/users${s ? `?${s}` : ""}`);
-    },
-    createUser: (u: NewUser) => request<UserRow & { temporary_password: string }>("POST", "/api/admin/users", u),
-    setActive: (id: string, active: boolean) => request<UserRow>("PATCH", `/api/admin/users/${id}`, { active }),
-    listChildren: (parentId: string) =>
-      request<ChildRow[]>("GET", `/api/admin/parent-links?parent_id=${encodeURIComponent(parentId)}`),
-    linkChild: (parent_id: string, child_id: string) =>
-      request<{ ok: boolean }>("POST", "/api/admin/parent-links", { parent_id, child_id }),
-    unlinkChild: (parent_id: string, child_id: string) =>
-      request<{ ok: boolean }>("DELETE", "/api/admin/parent-links", { parent_id, child_id }),
-    resetPassword: (id: string) =>
-      request<{ temporary_password: string }>("POST", `/api/admin/users/${id}/reset-password`, {}),
+  schools: {
+    /** Owner: every school. */
+    listAll: () => request<SchoolRow[]>("GET", "/api/admin/schools"),
+    create: (name: string, slug: string) =>
+      request<SchoolRow>("POST", "/api/admin/schools", { name, ...(slug.trim() ? { slug: slug.trim() } : {}) }),
+    ownerEdit: (id: string, patch: { name?: string; slug?: string | null; active?: boolean }) =>
+      request<SchoolRow>("PATCH", `/api/admin/schools/${id}`, patch),
+    get: (id: string) => request<SchoolRow>("GET", `/api/schools/${id}`),
+    saveSettings: (id: string, s: SchoolSettings) => request<SchoolRow>("PATCH", `/api/schools/${id}/settings`, s),
+    uploadAsset: async (id: string, kind: AssetKind, file: Blob) =>
+      (await (await send("PUT", `/api/schools/${id}/assets/${kind}`, undefined, file)).json()) as SchoolRow,
+    deleteAsset: (id: string, kind: AssetKind) => request<SchoolRow>("DELETE", `/api/schools/${id}/assets/${kind}`),
+    /** The image needs the bearer token, so it is fetched and shown from a local blob URL (revoke it when done). */
+    assetUrl: async (id: string, kind: AssetKind): Promise<string> =>
+      URL.createObjectURL(await (await send("GET", `/api/schools/${id}/assets/${kind}`)).blob()),
   },
 };
