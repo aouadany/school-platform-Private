@@ -82,6 +82,7 @@ export const fr = {
       title: "Utilisateurs",
       create: "Créer un utilisateur",
       createSubmit: "Créer",
+      chooseRole: "Choisir un rôle",
       emailHint: "Laissez vide pour un élève : un nom d'utilisateur est créé.",
       search: "Rechercher",
       name: "Nom",

@@ -2,10 +2,18 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { authErrorKey } from "../auth/errors";
-import { roleKeys } from "../auth/roles";
+import { heldRoles, roleKeys } from "../auth/roles";
 import { api, ApiError, type ChildRow, type UserRow } from "../shared/api";
 import { Modal } from "../shared/Modal";
 import { SpBadge, SpButton, SpCard, SpInput, SpSelect } from "../shared/primitives";
+
+const CELL = { textAlign: "start", verticalAlign: "middle", padding: "8px 12px" } as const;
+
+/** Only role is Student: a child cannot be a parent, so no "Link a child" on this row. */
+function studentOnly(u: UserRow): boolean {
+  const held = heldRoles(u);
+  return held.length === 1 && held[0] === "student";
+}
 
 const CREATABLE = ["school_admin", "coordinator", "teacher", "student", "parent"] as const;
 
@@ -18,7 +26,7 @@ export function UsersPage() {
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [reveal, setReveal] = useState<{ who: string; password: string } | null>(null);
-  const [form, setForm] = useState({ first: "", last: "", email: "", role: "teacher" as string });
+  const [form, setForm] = useState({ first: "", last: "", email: "", role: "" as string });
 
   const load = useCallback(async () => {
     try {
@@ -33,6 +41,7 @@ export function UsersPage() {
 
   async function create(e: FormEvent) {
     e.preventDefault();
+    if (!form.role) return;
     setError(null);
     try {
       const made = await api.admin.createUser({
@@ -136,18 +145,19 @@ export function UsersPage() {
           <div className="field">
             <label htmlFor="nu-email">{t("account.email")}</label>
             <SpInput id="nu-email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-            <small>{t("admin.users.emailHint")}</small>
+            {form.role === "student" && <small>{t("admin.users.emailHint")}</small>}
           </div>
           <div className="field">
             <label htmlFor="nu-role">{t("account.role")}</label>
-            <SpSelect id="nu-role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+            <SpSelect id="nu-role" required value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+              <option value="">{t("admin.users.chooseRole")}</option>
               {CREATABLE.map((r) => (
                 <option key={r} value={r}>{t(`roles.${r}`)}</option>
               ))}
             </SpSelect>
           </div>
           <div style={{ alignSelf: "end" }}>
-            <SpButton type="submit">{t("admin.users.createSubmit")}</SpButton>
+            <SpButton type="submit" disabled={!form.role}>{t("admin.users.createSubmit")}</SpButton>
           </div>
         </form>
       </SpCard>
@@ -160,37 +170,39 @@ export function UsersPage() {
         <table style={{ inlineSize: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr>
-              <th scope="col" style={{ textAlign: "start" }}>{t("admin.users.name")}</th>
-              <th scope="col" style={{ textAlign: "start" }}>{t("account.role")}</th>
-              <th scope="col" style={{ textAlign: "start" }}>{t("admin.users.signIn")}</th>
-              <th scope="col" style={{ textAlign: "start" }}>{t("admin.users.status")}</th>
-              <th scope="col" style={{ textAlign: "start" }}>{t("admin.users.actions")}</th>
+              <th scope="col" style={CELL}>{t("admin.users.name")}</th>
+              <th scope="col" style={CELL}>{t("account.role")}</th>
+              <th scope="col" style={CELL}>{t("admin.users.signIn")}</th>
+              <th scope="col" style={CELL}>{t("admin.users.status")}</th>
+              <th scope="col" style={CELL}>{t("admin.users.actions")}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((u) => (
               <tr key={u.id}>
-                <td>{u.display_name}</td>
-                <td>{roleKeys(u).map((k) => t(k)).join(", ")}</td>
-                <td>{u.username ?? u.email}</td>
-                <td>
+                <td style={CELL}>{u.display_name}</td>
+                <td style={CELL}>{roleKeys(u).map((k) => t(k)).join(", ")}</td>
+                <td style={CELL}>{u.username ?? u.email}</td>
+                <td style={CELL}>
                   <SpBadge tone={u.active ? "success" : "neutral"}>
                     {u.active ? t("admin.users.active") : t("admin.users.inactive")}
                   </SpBadge>{" "}
                   {u.must_change_password && <SpBadge tone="warning">{t("admin.users.tempPassword")}</SpBadge>}
                 </td>
-                <td>
+                <td style={CELL}>
                   {u.role !== "owner" && (
-                    <>
+                    <div style={{ display: "flex", flexWrap: "wrap", marginInlineStart: -8 }}>
                       <SpButton variant="tertiary" onClick={() => reset(u)}>{t("admin.users.reset")}</SpButton>
-                      <SpButton variant="tertiary" onClick={() => openLink(u)}
-                        aria-label={t("admin.users.link.openNamed", { name: u.display_name })}>
-                        {t("admin.users.link.open")}
-                      </SpButton>
+                      {!studentOnly(u) && (
+                        <SpButton variant="tertiary" onClick={() => openLink(u)}
+                          aria-label={t("admin.users.link.openNamed", { name: u.display_name })}>
+                          {t("admin.users.link.open")}
+                        </SpButton>
+                      )}
                       <SpButton variant="tertiary" onClick={() => toggle(u)}>
                         {u.active ? t("admin.users.deactivate") : t("admin.users.activate")}
                       </SpButton>
-                    </>
+                    </div>
                   )}
                 </td>
               </tr>

@@ -46,17 +46,17 @@ export function MyAccountPage() {
             <SpInput id="acc-last" value={last} disabled={!canEditName} onChange={(e) => setLast(e.target.value)} />
           </div>
           {!canEditName && <p>{t("account.studentNameNote")}</p>}
-          <dl>
-            <dt>{t("account.email")}</dt>
-            <dd>{user.email ?? t("account.noEmail")}</dd>
+          <dl style={{ margin: 0 }}>
+            <dt style={{ fontWeight: 600 }}>{t("account.email")}</dt>
+            <dd style={{ margin: "0 0 12px" }}>{user.email ?? t("account.noEmail")}</dd>
             {user.username && (
               <>
-                <dt>{t("account.username")}</dt>
-                <dd>{user.username}</dd>
+                <dt style={{ fontWeight: 600 }}>{t("account.username")}</dt>
+                <dd style={{ margin: "0 0 12px" }}>{user.username}</dd>
               </>
             )}
-            <dt>{t("account.role")}</dt>
-            <dd>{roleKeys(user).map((k) => t(k)).join(", ")}</dd>
+            <dt style={{ fontWeight: 600 }}>{t("account.role")}</dt>
+            <dd style={{ margin: "0 0 12px" }}>{roleKeys(user).map((k) => t(k)).join(", ")}</dd>
           </dl>
           {error && <p role="alert" style={{ color: "var(--sp-danger)" }}>{t(error)}</p>}
           {saved && <p role="status">{t("account.saved")}</p>}

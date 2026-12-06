@@ -6,10 +6,12 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 - GitHub: private repo aouadany/school-platform-Private (origin). main contains the decisions and group 1 (design system + translations), merged by the owner.
 - Group 2 (accounts, sign-in, passwords, roles) is built on branch work/reuse-2-accounts (several commits), NOT pushed to GitHub yet; waiting for the owner's review.
   - Backend (backend/): FastAPI 0.115, SQLAlchemy async, Alembic, ONE migration 0001. 50 tests pass in Docker.
-  - Frontend: sign-in, welcome, My account, Change password, Users (owner only). tsc, eslint, build clean; 62 vitest tests pass.
+  - Frontend: sign-in, welcome, My account, Change password, Users (owner only). tsc and eslint clean; 64 vitest tests pass.
   - Migration 0001 was approved by the owner (2026-12-06) with edits (email nullable + check, renames, index) and is regenerated in docs/migrations-sql/. APPLIED to the dev database `school_platform` (version 0001, 7 tables); owner seeded. Browser check done up to the sign-in page and a wrong-password message; the signed-in steps need the owner's own password (owner runs docs/test-lists/2026-12-06-accounts-sign-in.md). Use http://127.0.0.1:5173 (an older Vite on localhost/IPv6 has no API proxy).
   - Roles model (decided and built): users.role = owner | user; memberships table (school_id empty until group 3); parent from parent_links; student-only people have one live session, everyone else several.
 
+  - Owner tested group 2 (all fine) and asked 4 small fixes, done: role select starts on "Choose a role" (Create disabled), email hint only for Student, aligned Users table and My account values, no "Link a child" on student-only rows. 64 vitest tests pass. Log scan (item 16) clean.
+  - Group 3 note from owner: add "Edit roles" per user (add/remove memberships per school) so a wrong role can be fixed.
   - Dev test list: docs/test-lists/2026-12-06-accounts-sign-in.md. PR text: docs/pr/reuse-2-accounts.md. Reuse log: docs/REUSE-FROM-LEARNSTICK.md (Group 2).
   - Admin API is owner-only until group 3 (no schools yet, so a school admin cannot be scoped).
   - Owner must fill SECRET_KEY, OWNER_EMAIL, OWNER_PASSWORD in the git-ignored .env; seed with `python -m app.seed_owner` (never prints the password).

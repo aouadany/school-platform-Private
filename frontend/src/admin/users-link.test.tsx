@@ -76,6 +76,27 @@ describe("Link a child (owner, Users page)", () => {
     expect(options).toEqual(["Choose a student", "Sam Student"]);
   });
 
+  it("has no Link a child button on a row whose only role is Student", async () => {
+    render(<UsersPage />);
+    await screen.findByRole("button", { name: "Link a child to Pat Parent" });
+    expect(screen.queryByRole("button", { name: "Link a child to Sam Student" })).toBeNull();
+  });
+
+  it("starts the role on Choose a role, keeps Create disabled, and shows the email hint only for Student", async () => {
+    render(<UsersPage />);
+    const role = (await screen.findByLabelText("Role")) as HTMLSelectElement;
+    const create = screen.getByRole("button", { name: "Create" }) as HTMLButtonElement;
+    expect(role.value).toBe("");
+    expect(role.options[0].text).toBe("Choose a role");
+    expect(create.disabled).toBe(true);
+    expect(screen.queryByText(/Leave empty for a student/)).toBeNull();
+    fireEvent.change(role, { target: { value: "teacher" } });
+    expect(create.disabled).toBe(false);
+    expect(screen.queryByText(/Leave empty for a student/)).toBeNull();
+    fireEvent.change(role, { target: { value: "student" } });
+    expect(screen.getByText(/Leave empty for a student/)).toBeTruthy();
+  });
+
   it("keeps Link disabled until a student is chosen", async () => {
     await openDialog();
     expect((screen.getByRole("button", { name: "Link" }) as HTMLButtonElement).disabled).toBe(true);

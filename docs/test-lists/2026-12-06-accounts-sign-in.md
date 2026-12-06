@@ -18,6 +18,8 @@ Do NOT start the api until you have approved docs/migrations-sql/0001_initial_ac
 13. Parent link: on the Users page, press "Link a child" on a parent row, pick a student, Link. The child appears under the parent with an Unlink button. Linking the same child again, or a non-student, gives a clear message. Sign in as that parent: the welcome page says Parent; /api parent surface lists only that child.
 14. Phone width (375 px): sign-in, welcome, Users table (scrolls sideways) all usable.
 15. Switch Paper/Slate and English/French/Arabic on the sign-in page. Expect: no broken layout; Arabic right-to-left, marked (preview); untranslated Arabic strings show English.
-16. Check that no password appears in the page address, in docker logs, or in the browser console.
+16. Check that no password appears in the page address, in docker logs, or in the browser console. (Claude scanned the api docker logs and the Vite output on 2026-12-06 after the owner's test: no password, token, cookie or temporary-password pattern; only request lines such as "POST /api/auth/change-password 200". Browser console: owner to glance.)
+19. Create form: the role starts on "Choose a role" and Create is disabled until one is chosen. The "Leave empty for a student" hint shows only when Student is chosen.
+20. Users table: the headers line up with their columns (Actions included); there is no "Link a child" button on a row whose only role is Student. My account: Email, Username and Role values line up with the fields above.
 17. Several sessions: sign in as the teacher in two browsers. Expect: both keep working. Sign in as the student in two browsers. Expect: the first one is signed out with a "signed in somewhere else" style message (401).
 18. Create a parent (Users, role Parent): the table shows "No role yet" until a child is linked (use "Link a child" on the Users page); after linking, My account shows "Parent". A teacher who is linked as a parent shows "Teacher, Parent".

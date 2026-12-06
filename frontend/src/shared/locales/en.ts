@@ -82,6 +82,7 @@ export const en = {
       title: "Users",
       create: "Create a user",
       createSubmit: "Create",
+      chooseRole: "Choose a role",
       emailHint: "Leave empty for a student: a username is created.",
       search: "Search",
       name: "Name",
