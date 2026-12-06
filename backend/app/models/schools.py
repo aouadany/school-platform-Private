@@ -20,6 +20,7 @@ class School(Base):
     __tablename__ = "schools"
     __table_args__ = (
         CheckConstraint("brand_color IS NULL OR brand_color ~ '^#[0-9a-f]{6}$'", name="brand_color"),
+        CheckConstraint("slug IS NULL OR slug ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'", name="slug"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -40,6 +41,7 @@ class SchoolAsset(Base):
     __table_args__ = (
         CheckConstraint("kind IN ('logo', 'favicon', 'sign_in_image')", name="kind"),
         CheckConstraint("content_type IN ('image/png', 'image/webp')", name="content_type"),
+        CheckConstraint("octet_length(data) <= 2097152", name="data_size"),
     )
 
     school_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("schools.id", ondelete="CASCADE"), primary_key=True)
@@ -55,6 +57,7 @@ class MembershipEvent(Base):
     __tablename__ = "membership_events"
     __table_args__ = (
         CheckConstraint("action IN ('added', 'removed')", name="action"),
+        CheckConstraint("role IN ('school_admin', 'coordinator', 'teacher', 'student')", name="role"),
         Index("ix_membership_events_school_id", "school_id"),
         Index("ix_membership_events_user_id", "user_id"),
     )

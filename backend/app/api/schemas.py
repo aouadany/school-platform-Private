@@ -28,20 +28,20 @@ class TokenOut(BaseModel):
     idle_timeout_seconds: int | None = None
 
 
-_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$")
+_SLUG = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")  # the same rule as the database CHECK
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 RESERVED_SLUGS = frozenset({"www", "api", "admin", "app", "mail", "static", "assets", "login", "auth", "support", "help",
-                            "status", "owner", "platform", "school", "schools", "content", "lrs", "lti"})
+                            "status", "owner", "platform", "school", "schools", "content", "lrs", "lti", "cdn"})
 
 
 def _clean_slug(v: str | None) -> str | None:
     if v is None or not v.strip():
         return None
     v = v.strip().lower()
-    if not _SLUG.match(v) or "--" in v:
-        raise ValueError("slug: 3-30 characters, a-z, 0-9 and single hyphens, not starting or ending with a hyphen")
     if v in RESERVED_SLUGS:
         raise ValueError("this slug is reserved")
+    if not _SLUG.match(v):
+        raise ValueError("slug: 1-63 characters, a-z, 0-9 and hyphens, not starting or ending with a hyphen")
     return v
 
 

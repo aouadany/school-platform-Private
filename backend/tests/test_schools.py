@@ -37,7 +37,7 @@ async def test_owner_creates_edits_and_lists_schools(client):
     s = r.json()
     assert s["name"] == "Riverside School" and s["slug"] == "riverside" and s["active"] is True and s["arabic_enabled"] is False
     assert (await client.post("/api/admin/schools", headers=h, json={"name": "Other", "slug": "RIVERSIDE"})).status_code == 409
-    for bad in ("ab", "-bad", "bad-", "has space", "x" * 31, "www", "api", "a--b"):
+    for bad in ("-bad", "bad-", "has space", "Bad_Name", "x" * 64, "www", "api", "content", "cdn", "admin", "app", "mail", "static"):
         assert (await client.post("/api/admin/schools", headers=h, json={"name": "X", "slug": bad})).status_code == 422, bad
     assert (await client.post("/api/admin/schools", headers=h, json={"name": "No slug"})).json()["slug"] is None
     assert (await client.post("/api/admin/schools", headers=h, json={"name": "Also no slug", "slug": ""})).status_code == 201  # empty = none; many may have none
@@ -128,3 +128,30 @@ async def test_only_a_school_admin_uploads(client):
     await make_user("coordinator", email="c@example.test", school=school)
     hc = bearer(await token_for(client, "c@example.test"))
     assert (await client.put(f"/api/schools/{school.id}/assets/logo", headers=hc, content=png(64, 64))).status_code == 403
+
+
+async def test_reserved_names_get_a_clear_message_and_slugs_are_saved_lowercase(client):
+    h = await as_owner(client)
+    r = await client.post("/api/admin/schools", headers=h, json={"name": "X", "slug": "WWW"})
+    assert r.status_code == 422 and "reserved" in r.text
+    assert "reserved" not in (await client.post("/api/admin/schools", headers=h, json={"name": "X", "slug": "a" * 64})).text
+    ok = await client.post("/api/admin/schools", headers=h, json={"name": "Y", "slug": "My-School9"})
+    assert ok.json()["slug"] == "my-school9"
+    assert (await client.post("/api/admin/schools", headers=h, json={"name": "Z", "slug": "a"})).status_code == 201  # 1 character is allowed
+
+
+async def test_the_database_itself_refuses_bad_slugs_roles_and_oversized_images():
+    """The CHECKs of migration 0002, bypassing the app."""
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    from app.models import MembershipEvent, SchoolAsset
+    school = await make_school("Checks")
+    cases = [School(name="Bad", slug="Has_Caps"), School(name="Bad2", slug="-lead"), School(name="Bad3", slug="a" * 64),
+             MembershipEvent(school_id=school.id, role="owner", action="added"),
+             SchoolAsset(school_id=school.id, kind="logo", content_type="image/png", data=b"\x00" * (2 * 1024 * 1024 + 1), width=64, height=64)]
+    for bad in cases:
+        async with AsyncSessionLocal() as s:
+            s.add(bad)
+            with pytest.raises(IntegrityError):
+                await s.commit()

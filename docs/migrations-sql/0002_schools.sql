@@ -11,7 +11,8 @@ CREATE TABLE schools (
     brand_color TEXT, 
     created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
     CONSTRAINT pk_schools PRIMARY KEY (id), 
-    CONSTRAINT ck_schools_brand_color CHECK (brand_color IS NULL OR brand_color ~ '^#[0-9a-f]{6}$')
+    CONSTRAINT ck_schools_brand_color CHECK (brand_color IS NULL OR brand_color ~ '^#[0-9a-f]{6}$'), 
+    CONSTRAINT ck_schools_slug CHECK (slug IS NULL OR slug ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
 );
 
 CREATE UNIQUE INDEX uq_schools_slug_lower ON schools (lower(slug)) WHERE slug IS NOT NULL;
@@ -27,6 +28,7 @@ CREATE TABLE school_assets (
     CONSTRAINT pk_school_assets PRIMARY KEY (school_id, kind), 
     CONSTRAINT ck_school_assets_kind CHECK (kind IN ('logo', 'favicon', 'sign_in_image')), 
     CONSTRAINT ck_school_assets_content_type CHECK (content_type IN ('image/png', 'image/webp')), 
+    CONSTRAINT ck_school_assets_data_size CHECK (octet_length(data) <= 2097152), 
     CONSTRAINT fk_school_assets_school_id_schools FOREIGN KEY(school_id) REFERENCES schools (id) ON DELETE CASCADE
 );
 
@@ -40,6 +42,7 @@ CREATE TABLE membership_events (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
     CONSTRAINT pk_membership_events PRIMARY KEY (id), 
     CONSTRAINT ck_membership_events_action CHECK (action IN ('added', 'removed')), 
+    CONSTRAINT ck_membership_events_role CHECK (role IN ('school_admin', 'coordinator', 'teacher', 'student')), 
     CONSTRAINT fk_membership_events_actor_id_users FOREIGN KEY(actor_id) REFERENCES users (id) ON DELETE SET NULL, 
     CONSTRAINT fk_membership_events_school_id_schools FOREIGN KEY(school_id) REFERENCES schools (id) ON DELETE SET NULL, 
     CONSTRAINT fk_membership_events_user_id_users FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE SET NULL

@@ -28,6 +28,7 @@ def upgrade() -> None:
     sa.Column('brand_color', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("brand_color IS NULL OR brand_color ~ '^#[0-9a-f]{6}$'", name=op.f('ck_schools_brand_color')),
+    sa.CheckConstraint("slug IS NULL OR slug ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'", name=op.f('ck_schools_slug')),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_schools'))
     )
     op.create_index('uq_schools_slug_lower', 'schools', [sa.text('lower(slug)')], unique=True, postgresql_where=sa.text('slug IS NOT NULL'))
@@ -41,6 +42,7 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("kind IN ('logo', 'favicon', 'sign_in_image')", name=op.f('ck_school_assets_kind')),
     sa.CheckConstraint("content_type IN ('image/png', 'image/webp')", name=op.f('ck_school_assets_content_type')),
+    sa.CheckConstraint("octet_length(data) <= 2097152", name=op.f('ck_school_assets_data_size')),
     sa.ForeignKeyConstraint(['school_id'], ['schools.id'], name=op.f('fk_school_assets_school_id_schools'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('school_id', 'kind', name=op.f('pk_school_assets'))
     )
@@ -53,6 +55,7 @@ def upgrade() -> None:
     sa.Column('action', sa.Text(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("action IN ('added', 'removed')", name=op.f('ck_membership_events_action')),
+    sa.CheckConstraint("role IN ('school_admin', 'coordinator', 'teacher', 'student')", name=op.f('ck_membership_events_role')),
     sa.ForeignKeyConstraint(['actor_id'], ['users.id'], name=op.f('fk_membership_events_actor_id_users'), ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['school_id'], ['schools.id'], name=op.f('fk_membership_events_school_id_schools'), ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('fk_membership_events_user_id_users'), ondelete='SET NULL'),

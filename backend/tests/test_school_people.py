@@ -259,3 +259,36 @@ async def test_me_lists_the_persons_schools_with_their_roles(client):
     me = (await client.get("/api/auth/me", headers=await hdr(client, "teacher.a@example.test"))).json()
     assert [(s["name"], s["my_roles"]) for s in me["schools"]] == [("School A", ["teacher"]), ("School B", ["coordinator"])]
     assert (await client.get("/api/auth/me", headers=await hdr(client, "owner@example.test"))).json()["schools"] == []
+
+
+async def test_removing_a_two_school_person_from_one_school_cuts_access_at_once_and_keeps_the_rest(client):
+    """School A's admin removes the person's A role through Edit roles: the account stays active, the B role is intact,
+    and an access token issued BEFORE the removal gets 404 on school A's routes on its very next request (roles are read
+    from the database on every request, never from the token)."""
+    w = await world(client)
+    await add_role(w.teacher_a, w.b, "coordinator")
+    person = await hdr(client, "teacher.a@example.test")  # signed in before the removal
+    assert (await client.get(u(w.a), headers=person)).status_code == 403  # a teacher: wrong role, but the school exists for them
+    await add_role(w.teacher_a, w.a, "coordinator")
+    assert (await client.get(u(w.a), headers=person)).status_code == 200  # now staff of A, with the same token
+    ha = await hdr(client, "school_admin.a@example.test")
+    roles = (await client.get(u(w.a, f"/{w.teacher_a.id}/roles"), headers=ha)).json()
+    assert sorted(m["role"] for m in roles) == ["coordinator", "teacher"]
+    for m in roles:
+        assert (await client.delete(u(w.a, f"/{w.teacher_a.id}/roles/{m['id']}"), headers=ha)).status_code == 200
+    # Same token, next request: school A no longer exists for them (404 on every A route), and the account is fine.
+    for method, url in (("GET", u(w.a)), ("GET", f"/api/schools/{w.a.id}"), ("POST", u(w.a))):
+        assert (await client.request(method, url, headers=person, json={})).status_code == 404, url
+    me = await client.get("/api/auth/me", headers=person)
+    assert me.status_code == 200 and me.json()["role"] == "user"
+    assert [(s["name"], s["my_roles"]) for s in me.json()["schools"]] == [("School B", ["coordinator"])]
+    assert (await client.get(u(w.b), headers=person)).status_code == 200  # B intact
+    async with AsyncSessionLocal() as s:
+        from app.models import User
+        assert (await s.get(User, w.teacher_a.id)).active is True
+    # Not created by school A and now in none of its rows, the person is invisible to A: A cannot find them or give the
+    # role back (404). Re-adding an account that exists elsewhere is owner-only for now (invitation comes later).
+    assert (await client.post(u(w.a, f"/{w.teacher_a.id}/roles"), headers=ha, json={"role": "teacher"})).status_code == 404
+    ho = await hdr(client, "owner@example.test")
+    r = await client.post(f"/api/admin/users/{w.teacher_a.id}/memberships", headers=ho, json={"school_id": str(w.a.id), "role": "teacher"})
+    assert r.status_code == 201

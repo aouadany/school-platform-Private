@@ -16,10 +16,10 @@ Branch: `work/reuse-3-schools` (from main after group 2). Plan: docs/GROUP-3-PLA
 - Frontend: Schools page (owner), School settings, People page that follows the school switcher (owner also has "All people"), Edit roles dialog, school switcher in the header when there is more than one school.
 
 ## Database change (0002)
-New tables `schools`, `school_assets`, `membership_events`; new column `users.home_school_id`; `memberships.school_id` becomes NOT NULL with a foreign key. IT DELETES the group 2 school-less memberships (accounts stay). Down-migration provided.
+New tables `schools` (slug CHECK, colour CHECK), `school_assets` (CHECK image at most 2 MiB), `membership_events` (role CHECK); new column `users.home_school_id`; `memberships.school_id` becomes NOT NULL with a foreign key. IT DELETES the group 2 school-less memberships (accounts stay). Down-migration provided.
 
 ## Tests
-- Backend (pytest, Docker): 64 pass, including: every school route from the wrong school (404), every person route with another school's person (404 and nothing changes), coordinator limits, last-admin rule, parent links across schools, two-school person, school turned off, image limits and safe serving, a structural test that every school route goes through the school door.
+- Backend (pytest, Docker): 67 pass, including: every school route from the wrong school (404), every person route with another school's person (404 and nothing changes), coordinator limits, last-admin rule, parent links across schools, two-school person, school turned off, image limits and safe serving, a structural test that every school route goes through the school door.
 - Frontend (vitest): 76 pass; tsc, eslint, build clean. New: brand colour AA for awkward colours in both themes, school switcher, People per staff kind, Edit roles.
 
 ## Not in this PR

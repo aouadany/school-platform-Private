@@ -12,7 +12,7 @@ const CELL = { textAlign: "start", verticalAlign: "middle", padding: "8px 12px" 
 
 function errorKey(err: unknown): string {
   if (err instanceof ApiError && err.status === 409) return "admin.schools.slugTaken";
-  if (err instanceof ApiError && err.status === 422) return "admin.schools.slugInvalid";
+  if (err instanceof ApiError && err.status === 422) return err.detail.includes("reserved") ? "admin.schools.slugReserved" : "admin.schools.slugInvalid";
   return authErrorKey(err);
 }
 
