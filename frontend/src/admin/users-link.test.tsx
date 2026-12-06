@@ -3,11 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../shared/i18n";
 import { setAccessToken, type UserRow } from "../shared/api";
+import { chooseFromMore } from "./more-menu";
 import { UsersPage } from "./UsersPage";
 
 function row(id: string, name: string, over: Partial<UserRow> = {}): UserRow {
   return {
-    id, email: `${id}@example.test`, username: null, role: "user", school_roles: [], memberships: [], children: [], parents: [], is_parent: false,
+    id, email: `${id}@example.test`, username: null, role: "user", school_roles: [], memberships: [], children: [], parents: [], is_parent: false, parent_account: false,
     display_name: name, first_name: name, last_name: null, active: true, must_change_password: false, ...over,
   };
 }
@@ -54,7 +55,7 @@ afterEach(() => {
 
 async function openDialog() {
   render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Link a child to Pat Parent" }));
+  await chooseFromMore("Pat Parent", "Link a child to Pat Parent");
   await screen.findByText("No child linked yet.");
 }
 
@@ -76,10 +77,14 @@ describe("Link a child (owner, Users page)", () => {
     expect(options).toEqual(["Choose a student", "Sam Student"]);
   });
 
-  it("has no Link a child button on a row whose only role is Student", async () => {
+  it("has no Link a child item on a row whose only role is Student", async () => {
     render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
-    await screen.findByRole("button", { name: "Link a child to Pat Parent" });
-    expect(screen.queryByRole("button", { name: "Link a child to Sam Student" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "More actions for Pat Parent" }));
+    expect(screen.getByRole("menuitem", { name: "Link a child to Pat Parent" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "More actions for Pat Parent" }));
+    fireEvent.click(screen.getByRole("button", { name: "More actions for Sam Student" }));
+    expect(screen.queryByRole("menuitem", { name: /Link a child/ })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Edit roles of Sam Student" })).toBeTruthy();
   });
 
   it("starts the role on Choose a role, keeps Create disabled, and shows the email hint only for Student", async () => {
@@ -117,7 +122,7 @@ describe("Link a child (owner, Users page)", () => {
 describe("parent links in the table", () => {
   it("shows Parent of / Parent under the role and updates right after Link and Unlink", async () => {
     render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Link a child to Pat Parent" }));
+    await chooseFromMore("Pat Parent", "Link a child to Pat Parent");
     await screen.findByText("No child linked yet.");
     expect(screen.queryByText(/Parent of:/)).toBeNull();
     fireEvent.change(screen.getByLabelText("Student to link"), { target: { value: KID.id } });

@@ -315,3 +315,51 @@ async def test_lists_show_who_is_whose_parent_in_the_school_view_and_in_all_peop
     assert (await client.request("DELETE", base, headers=ha, json={"parent_id": mom["id"], "child_id": str(sibling.id)})).status_code == 200
     rows = by_name((await client.get(u(w.a), headers=ha)).json())
     assert [c["display_name"] for c in rows["Mom"]["children"]] == ["Student A"] and rows["Sib A"]["parents"] == []
+
+
+async def test_a_parent_account_stays_a_parent_with_no_child_linked(client):
+    """Created with role Parent: remembered (parent_account), also after the last child is unlinked. A teacher who was
+    merely linked is not marked."""
+    w = await world(client)
+    ha = await hdr(client, "school_admin.a@example.test")
+    mom = (await client.post(u(w.a), headers=ha, json={"email": "mom2@example.test", "first_name": "Mom", "role": "parent"})).json()
+    assert mom["parent_account"] is True and mom["is_parent"] is False and mom["children"] == []
+    base = f"/api/schools/{w.a.id}/parent-links"
+    link = {"parent_id": mom["id"], "child_id": str(w.student_a.id)}
+    assert (await client.post(base, headers=ha, json=link)).status_code == 201
+    assert (await client.request("DELETE", base, headers=ha, json=link)).status_code == 200
+    row = next(p for p in (await client.get(u(w.a) + "?q=mom", headers=ha)).json() if p["id"] == mom["id"])
+    assert row["parent_account"] is True and row["is_parent"] is False and row["children"] == []
+    teacher_link = {"parent_id": str(w.teacher_a.id), "child_id": str(w.student_a.id)}
+    assert (await client.post(base, headers=ha, json=teacher_link)).status_code == 201
+    assert (await client.request("DELETE", base, headers=ha, json=teacher_link)).status_code == 200
+    t_row = next(p for p in (await client.get(u(w.a) + "?q=teacher", headers=ha)).json() if p["id"] == str(w.teacher_a.id))
+    assert t_row["parent_account"] is False
+
+
+async def test_a_typed_temporary_password_follows_the_same_rules_as_a_generated_one(client):
+    """Admin and coordinator may type the temporary password: min 10 characters, forced change, 7-day expiry, history
+    admin_reset, sessions end. A coordinator still only for students."""
+    from datetime import datetime, timedelta, timezone
+
+    from app.models import User
+    w = await world(client)
+    typed = "typed-temp-pw-123"
+    for who, target, expected in (("school_admin.a", w.teacher_a, 200), ("coordinator.a", w.student_a, 200),
+                                  ("coordinator.a", w.teacher_a, 403)):
+        h = await hdr(client, f"{who}@example.test")
+        assert (await client.post(u(w.a, f"/{target.id}/reset-password"), headers=h, json={"new_password": "short"})).status_code in (422, 403)
+        r = await client.post(u(w.a, f"/{target.id}/reset-password"), headers=h, json={"new_password": typed})
+        assert r.status_code == expected, (who, r.status_code)
+        if expected == 200:
+            assert r.json()["temporary_password"] == typed
+            login_r = await login(client, target.email, typed)
+            assert login_r.status_code == 200
+            me = await client.get("/api/auth/me", headers=bearer(login_r.json()["access_token"]))
+            assert me.json()["must_change_password"] is True
+            async with AsyncSessionLocal() as s:
+                user = await s.get(User, target.id)
+                left = user.temp_password_expires_at - datetime.now(timezone.utc)
+                assert timedelta(days=6, hours=23) < left <= timedelta(days=7)
+                events = (await s.execute(select(PasswordEvent).where(PasswordEvent.user_id == target.id))).scalars().all()
+                assert [e.kind for e in events][-1] == "admin_reset"

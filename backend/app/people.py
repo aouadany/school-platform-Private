@@ -62,7 +62,7 @@ async def user_outs(session: AsyncSession, users: list[User], school_id: uuid.UU
                 dads[child_id].append(ChildOut(id=parent_id, display_name=parent_name))
     return [UserOut(id=u.id, email=u.email, username=u.username, role=u.role,
                     school_roles=sorted({m.role for m in by_user[u.id]}), memberships=by_user[u.id],
-                    is_parent=u.id in parents, children=kids[u.id], parents=dads[u.id],
+                    is_parent=u.id in parents, parent_account=u.parent_account, children=kids[u.id], parents=dads[u.id],
                     display_name=u.display_name, first_name=u.first_name,
                     last_name=u.last_name, active=u.active, must_change_password=u.must_change_password)
             for u in users]
@@ -90,7 +90,8 @@ async def create_person(session: AsyncSession, actor: Actor, body: UserCreateIn)
         username = await usernames.new_username(session, first, last)
     user, temp = accounts.new_account(
         email=email, role="user", display_name=" ".join(x for x in (first, last) if x), first_name=first,
-        last_name=last or None, username=username, created_by=actor.user.id, home_school_id=actor.school.id)
+        last_name=last or None, username=username, created_by=actor.user.id, home_school_id=actor.school.id,
+        parent_account=body.role == "parent")
     session.add(user)
     try:
         await session.flush()

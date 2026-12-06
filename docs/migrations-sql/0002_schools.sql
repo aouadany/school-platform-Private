@@ -52,6 +52,10 @@ CREATE INDEX ix_membership_events_school_id ON membership_events (school_id);
 
 CREATE INDEX ix_membership_events_user_id ON membership_events (user_id);
 
+ALTER TABLE users ADD COLUMN parent_account BOOLEAN DEFAULT false NOT NULL;
+
+UPDATE users SET parent_account = true WHERE id IN (SELECT parent_id FROM parent_links);
+
 ALTER TABLE users ADD COLUMN home_school_id UUID;
 
 ALTER TABLE users ADD CONSTRAINT fk_users_home_school_id_schools FOREIGN KEY(home_school_id) REFERENCES schools (id) ON DELETE SET NULL;

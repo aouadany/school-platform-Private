@@ -6,11 +6,14 @@ import { heldRoles, roleKeys } from "../auth/roles";
 import { useSchool } from "../schools/SchoolContext";
 import { ApiError, peopleApi, type ChildRow, type MembershipRow, type SchoolRow, type UserRow } from "../shared/api";
 import { Modal } from "../shared/Modal";
+import { RowMenu, type RowMenuItem } from "../shared/RowMenu";
 import { SpBadge, SpButton, SpCard, SpInput, SpSelect } from "../shared/primitives";
 
 const ALL_ROLES = ["school_admin", "coordinator", "teacher", "student", "parent"] as const;
 const COORDINATOR_MAY_CREATE = ["teacher", "student", "parent"];
 const SCHOOL_ROLES = ["school_admin", "coordinator", "teacher", "student"] as const;
+
+const MIN_TEMP_PASSWORD = 10; // the server enforces the same floor
 
 const CELL = { textAlign: "start", verticalAlign: "middle", padding: "8px 12px" } as const;
 
@@ -50,7 +53,7 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
   const [rows, setRows] = useState<UserRow[]>([]);
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [reveal, setReveal] = useState<{ who: string; password: string } | null>(null);
+  const [reveal, setReveal] = useState<{ who: string; password: string | null } | null>(null);
   const [form, setForm] = useState({ first: "", last: "", email: "", role: "" as string });
 
   const load = useCallback(async () => {
@@ -84,13 +87,35 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
     }
   }
 
-  async function reset(u: UserRow) {
-    if (!window.confirm(t("admin.users.confirmReset", { name: u.display_name }))) return;
+  // --- Reset password: a dialog (never a browser confirm) with two choices, generate or type a temporary password.
+  const [resetting, setResetting] = useState<UserRow | null>(null);
+  const [mode, setMode] = useState<"generate" | "type">("generate");
+  const [typed, setTyped] = useState("");
+  const [resetError, setResetError] = useState<string | null>(null);
+
+  function openReset(u: UserRow) {
+    setResetting(u);
+    setMode("generate");
+    setTyped("");
+    setResetError(null);
+  }
+
+  async function doReset(e: FormEvent) {
+    e.preventDefault();
+    if (!resetting) return;
+    if (mode === "type" && typed.length < MIN_TEMP_PASSWORD) {
+      setResetError("admin.users.resetDialog.tooShort");
+      return;
+    }
+    setResetError(null);
     try {
-      const r = await api.resetPassword(u.id);
-      setReveal({ who: u.display_name, password: r.temporary_password });
+      const r = await api.resetPassword(resetting.id, mode === "type" ? typed : undefined);
+      // A generated password is shown ONCE; a typed one is already known to the person who typed it.
+      setReveal({ who: resetting.display_name, password: mode === "type" ? null : r.temporary_password });
+      setResetting(null);
+      await load();
     } catch (err) {
-      setError(errorKey(err));
+      setResetError(errorKey(err));
     }
   }
 
@@ -194,6 +219,17 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
     }
   }
 
+  /** The rarer actions live under "More" on each row. */
+  const moreItems = (u: UserRow): RowMenuItem[] => [
+    ...(api.listChildren && !studentOnly(u)
+      ? [{ key: "link", label: t("admin.users.link.open"), ariaLabel: t("admin.users.link.openNamed", { name: u.display_name }),
+           onSelect: () => void openLink(u) }]
+      : []),
+    ...(isAdmin
+      ? [{ key: "roles", label: t("admin.roles.open"), ariaLabel: t("admin.roles.openNamed", { name: u.display_name }),
+           onSelect: () => openRoles(u) }]
+      : []),
+  ];
   const canManage = (u: UserRow) => u.role !== "owner" && (isAdmin || studentOnly(u));
   const roleText = (u: UserRow) =>
     schoolId === null && u.memberships.length > 0
@@ -275,24 +311,19 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
                   {u.role !== "owner" && (
                     <div style={{ display: "flex", flexWrap: "wrap", marginInlineStart: -8 }}>
                       {canManage(u) && (
-                        <SpButton variant="tertiary" onClick={() => reset(u)}>{t("admin.users.reset")}</SpButton>
-                      )}
-                      {api.listChildren && !studentOnly(u) && (
-                        <SpButton variant="tertiary" onClick={() => openLink(u)}
-                          aria-label={t("admin.users.link.openNamed", { name: u.display_name })}>
-                          {t("admin.users.link.open")}
-                        </SpButton>
-                      )}
-                      {isAdmin && (
-                        <SpButton variant="tertiary" onClick={() => openRoles(u)}
-                          aria-label={t("admin.roles.openNamed", { name: u.display_name })}>
-                          {t("admin.roles.open")}
+                        <SpButton variant="tertiary" onClick={() => openReset(u)}
+                          aria-label={t("admin.users.resetNamed", { name: u.display_name })}>
+                          {t("admin.users.reset")}
                         </SpButton>
                       )}
                       {canManage(u) && (
                         <SpButton variant="tertiary" onClick={() => toggle(u)}>
                           {u.active ? t("admin.users.deactivate") : t("admin.users.activate")}
                         </SpButton>
+                      )}
+                      {moreItems(u).length > 0 && (
+                        <RowMenu label={t("admin.users.more")} ariaLabel={t("admin.users.moreNamed", { name: u.display_name })}
+                          items={moreItems(u)} />
                       )}
                     </div>
                   )}
@@ -390,11 +421,47 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
         title={t("admin.users.revealTitle")}
         footer={<SpButton onClick={() => setReveal(null)}>{t("dialog.close")}</SpButton>}
       >
-        <p>{t("admin.users.revealBody", { name: reveal?.who })}</p>
-        <p>
-          <code dir="ltr" data-testid="temp-password" style={{ fontSize: "1.2em" }}>{reveal?.password}</code>
-        </p>
+        {reveal?.password === null ? (
+          <p>{t("admin.users.resetDialog.typedDone", { name: reveal?.who })}</p>
+        ) : (
+          <>
+            <p>{t("admin.users.revealBody", { name: reveal?.who })}</p>
+            <p>
+              <code dir="ltr" data-testid="temp-password" style={{ fontSize: "1.2em" }}>{reveal?.password}</code>
+            </p>
+          </>
+        )}
         <p>{t("admin.users.revealNote")}</p>
+      </Modal>
+      <Modal
+        open={resetting !== null}
+        onClose={() => setResetting(null)}
+        title={t("admin.users.resetDialog.title", { name: resetting?.display_name })}
+        footer={<SpButton variant="secondary" onClick={() => setResetting(null)}>{t("dialog.cancel")}</SpButton>}
+      >
+        <form onSubmit={doReset}>
+          <p>{t("admin.users.resetDialog.body")}</p>
+          <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend style={{ position: "absolute", inlineSize: 1, blockSize: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{t("admin.users.resetDialog.choice")}</legend>
+            <label style={{ display: "block", marginBlock: 8 }}>
+              <input type="radio" name="reset-mode" checked={mode === "generate"} onChange={() => setMode("generate")} />{" "}
+              {t("admin.users.resetDialog.generate")}
+            </label>
+            <label style={{ display: "block", marginBlock: 8 }}>
+              <input type="radio" name="reset-mode" checked={mode === "type"} onChange={() => setMode("type")} />{" "}
+              {t("admin.users.resetDialog.type")}
+            </label>
+          </fieldset>
+          {mode === "type" && (
+            <div className="field">
+              <label htmlFor="reset-typed">{t("admin.users.resetDialog.typedLabel")}</label>
+              <SpInput id="reset-typed" dir="ltr" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+              <small>{t("admin.users.resetDialog.typedHint", { count: MIN_TEMP_PASSWORD })}</small>
+            </div>
+          )}
+          {resetError && <p role="alert" style={{ color: "var(--sp-danger)" }}>{t(resetError, { count: MIN_TEMP_PASSWORD })}</p>}
+          <SpButton type="submit">{t("admin.users.resetDialog.submit")}</SpButton>
+        </form>
       </Modal>
     </main>
   );

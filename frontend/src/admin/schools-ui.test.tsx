@@ -3,12 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../shared/i18n";
 import { setAccessToken, type MembershipRow, type SchoolRow, type UserRow } from "../shared/api";
+import { chooseFromMore } from "./more-menu";
 import { UsersPage } from "./UsersPage";
 
 function row(id: string, name: string, roles: string[], over: Partial<UserRow> = {}): UserRow {
   const memberships: MembershipRow[] = roles.map((role) => ({ id: `${id}-${role}`, school_id: "s1", school_name: "School One", role }));
   return {
-    id, email: `${id}@example.test`, username: null, role: "user", school_roles: roles, memberships, children: [], parents: [], is_parent: false,
+    id, email: `${id}@example.test`, username: null, role: "user", school_roles: roles, memberships, children: [], parents: [], is_parent: false, parent_account: false,
     display_name: name, first_name: name, last_name: null, active: true, must_change_password: false, ...over,
   };
 }
@@ -47,15 +48,17 @@ describe("People page: what each kind of staff sees", () => {
   it("a coordinator cannot edit roles, creates only teacher/student/parent, and manages students only", async () => {
     render(<UsersPage schoolId="s1" myRoles={["coordinator"]} />);
     await screen.findByText("Tina Teacher");
-    expect(screen.queryByRole("button", { name: /Edit roles/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More actions for Tina Teacher" }));
+    expect(screen.getByRole("menuitem", { name: /Link a child/ })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: /Edit roles/ })).toBeNull();
     const options = Array.from((screen.getByLabelText("Role") as HTMLSelectElement).options).map((o) => o.text);
     expect(options).toEqual(["Choose a role", "Teacher", "Student", "Parent"]);
     const kidRow = screen.getByText("Kai Kid").closest("tr")!;
-    expect(within(kidRow).getByRole("button", { name: "Reset password" })).toBeTruthy();
+    expect(within(kidRow).getByRole("button", { name: /Reset password/ })).toBeTruthy();
     expect(within(kidRow).getByRole("button", { name: "Turn off" })).toBeTruthy();
     for (const name of ["Tina Teacher", "Ada Admin"]) {
       const r = screen.getByText(name).closest("tr")!;
-      expect(within(r).queryByRole("button", { name: "Reset password" })).toBeNull();
+      expect(within(r).queryByRole("button", { name: /Reset password/ })).toBeNull();
       expect(within(r).queryByRole("button", { name: "Turn off" })).toBeNull();
     }
   });
@@ -65,7 +68,9 @@ describe("People page: what each kind of staff sees", () => {
     await screen.findByText("Tina Teacher");
     const options = Array.from((screen.getByLabelText("Role") as HTMLSelectElement).options).map((o) => o.text);
     expect(options).toEqual(["Choose a role", "School admin", "Coordinator", "Teacher", "Student", "Parent"]);
-    expect(screen.getAllByRole("button", { name: /Edit roles of/ })).toHaveLength(3);
+    expect(screen.getAllByRole("button", { name: /More actions for/ })).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "More actions for Kai Kid" }));
+    expect(screen.getByRole("menuitem", { name: "Edit roles of Kai Kid" })).toBeTruthy();
   });
 
   it("the owner's All people view shows each role with its school and has no create form", async () => {
@@ -73,7 +78,9 @@ describe("People page: what each kind of staff sees", () => {
     await screen.findByText("Tina Teacher");
     expect(screen.getByText("Teacher · School One")).toBeTruthy();
     expect(screen.queryByLabelText("First name")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Link a child/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More actions for Tina Teacher" }));
+    expect(screen.queryByRole("menuitem", { name: /Link a child/ })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Edit roles of Tina Teacher" })).toBeTruthy();
     expect(calls).toContain("GET /api/admin/users");
   });
 });
@@ -81,7 +88,7 @@ describe("People page: what each kind of staff sees", () => {
 describe("Edit roles", () => {
   async function open() {
     render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Edit roles of Tina Teacher" }));
+    await chooseFromMore("Tina Teacher", "Edit roles of Tina Teacher");
     await screen.findByText("Current roles");
   }
 
@@ -115,7 +122,7 @@ describe("Edit roles", () => {
     const schools: SchoolRow[] = [{ id: "s2", name: "School Two", slug: null, active: true, arabic_enabled: false, brand_color: null, assets: [], my_roles: ["school_admin"] }];
     roleReply = (m) => json(m === "POST" ? 201 : 200, []);
     render(<UsersPage schoolId={null} myRoles={["school_admin"]} schools={schools} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Edit roles of Tina Teacher" }));
+    await chooseFromMore("Tina Teacher", "Edit roles of Tina Teacher");
     await screen.findByText("Current roles");
     const add = screen.getByRole("button", { name: "Add" }) as HTMLButtonElement;
     fireEvent.change(screen.getByLabelText("Add a role"), { target: { value: "teacher" } });
@@ -148,5 +155,90 @@ describe("Create form", () => {
     expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("Role") as HTMLSelectElement).value).toBe("");
     expect((screen.getByRole("button", { name: "Create" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("Reset password dialog", () => {
+  let resetBodies: unknown[];
+  beforeEach(() => {
+    resetBodies = [];
+    const base = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/reset-password")) {
+        resetBodies.push(JSON.parse(String(init?.body ?? "{}")));
+        const typed = (resetBodies[resetBodies.length - 1] as { new_password?: string }).new_password;
+        return json(200, { temporary_password: typed ?? "generated-temp-1" });
+      }
+      return base(url, init);
+    }));
+    vi.spyOn(window, "confirm").mockImplementation(() => { throw new Error("native confirm must not be used"); });
+  });
+
+  it("uses our dialog, generates a temporary password and shows it once", async () => {
+    render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Reset password of Tina Teacher" }));
+    const dialog = await screen.findByRole("dialog", { name: "Reset password of Tina Teacher" });
+    expect((within(dialog).getByLabelText("Generate a temporary password") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reset password" }));
+    expect((await screen.findByTestId("temp-password")).textContent).toBe("generated-temp-1");
+    expect(resetBodies).toEqual([{}]);
+  });
+
+  it("lets you type a temporary password: at least 10 characters, then it is not shown again", async () => {
+    render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Reset password of Tina Teacher" }));
+    const dialog = await screen.findByRole("dialog", { name: "Reset password of Tina Teacher" });
+    fireEvent.click(within(dialog).getByLabelText("Type a temporary password"));
+    fireEvent.change(within(dialog).getByLabelText("Temporary password"), { target: { value: "short" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reset password" }));
+    expect(within(dialog).getByRole("alert").textContent).toContain("at least 10 characters");
+    expect(resetBodies).toEqual([]);
+    fireEvent.change(within(dialog).getByLabelText("Temporary password"), { target: { value: "typed-temp-pw-1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reset password" }));
+    expect(await screen.findByText(/Give them the temporary password you typed/)).toBeTruthy();
+    expect(screen.queryByTestId("temp-password")).toBeNull();
+    expect(resetBodies).toEqual([{ new_password: "typed-temp-pw-1" }]);
+  });
+
+  it("a coordinator gets the same dialog, for a student", async () => {
+    render(<UsersPage schoolId="s1" myRoles={["coordinator"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Reset password of Kai Kid" }));
+    expect(await screen.findByRole("dialog", { name: "Reset password of Kai Kid" })).toBeTruthy();
+  });
+});
+
+describe("More menu (keyboard)", () => {
+  it("opens with ArrowDown, moves with the arrows, closes with Escape and returns focus to the button", async () => {
+    render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
+    const button = await screen.findByRole("button", { name: "More actions for Tina Teacher" });
+    button.focus();
+    fireEvent.keyDown(button, { key: "ArrowDown" });
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual(["Link a child", "Edit roles"]);
+    await waitFor(() => expect(document.activeElement).toBe(items[0]));
+    fireEvent.keyDown(items[0], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(items[1], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(items[0]); // wraps
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(items[0], { key: "Escape" });
+    expect(screen.queryByRole("menuitem")).toBeNull();
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+describe("A parent with no child", () => {
+  it("is shown as Parent · no child linked yet, not No role yet, and a plain person is still No role yet", async () => {
+    const base = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<Response>;
+    const parent = row("p9", "Pam Parent", [], { parent_account: true });
+    const plain = row("n9", "Nobody Yet", []);
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) =>
+      url.startsWith("/api/schools/s1/users") ? json(200, [parent, plain]) : base(url, init)));
+    render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
+    const parentRow = (await screen.findByText("Pam Parent")).closest("tr")!;
+    expect(parentRow.textContent).toContain("Parent · no child linked yet");
+    expect(parentRow.textContent).not.toContain("No role yet");
+    expect(screen.getByText("Nobody Yet").closest("tr")!.textContent).toContain("No role yet");
   });
 });

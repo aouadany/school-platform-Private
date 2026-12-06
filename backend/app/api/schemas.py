@@ -134,6 +134,7 @@ class MeOut(BaseModel):
     school_roles: list[str] = []  # from memberships (all schools)
     schools: list[SchoolOut] = []  # the person's schools with their roles there (empty for the owner: see /api/admin/schools)
     is_parent: bool = False  # has linked children
+    parent_account: bool = False  # created as a parent (shown as a parent even with no child linked)
     display_name: str
     first_name: str | None = None
     last_name: str | None = None
@@ -204,6 +205,7 @@ class UserOut(BaseModel):
     school_roles: list[str] = []  # roles shown in this view (in one school's view: only that school's roles)
     memberships: list[MembershipOut] = []
     is_parent: bool = False
+    parent_account: bool = False
     children: list[ChildOut] = []  # a parent's children (in one school's view: that school's students)
     parents: list[ChildOut] = []  # a student's parents
     display_name: str

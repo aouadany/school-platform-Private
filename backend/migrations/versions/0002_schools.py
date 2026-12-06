@@ -64,6 +64,9 @@ def upgrade() -> None:
     op.create_index('ix_membership_events_school_id', 'membership_events', ['school_id'], unique=False)
     op.create_index('ix_membership_events_user_id', 'membership_events', ['user_id'], unique=False)
 
+    op.add_column('users', sa.Column('parent_account', sa.Boolean(), server_default=sa.text('false'), nullable=False))
+    # Anyone who already has a linked child counts as created-as-parent.
+    op.execute("UPDATE users SET parent_account = true WHERE id IN (SELECT parent_id FROM parent_links)")
     op.add_column('users', sa.Column('home_school_id', sa.UUID(), nullable=True))
     op.create_foreign_key(op.f('fk_users_home_school_id_schools'), 'users', 'schools', ['home_school_id'], ['id'], ondelete='SET NULL')
     op.create_index('ix_users_home_school_id', 'users', ['home_school_id'], unique=False)
@@ -88,6 +91,7 @@ def downgrade() -> None:
     op.drop_index('ix_users_home_school_id', table_name='users')
     op.drop_constraint(op.f('fk_users_home_school_id_schools'), 'users', type_='foreignkey')
     op.drop_column('users', 'home_school_id')
+    op.drop_column('users', 'parent_account')
     op.drop_index('ix_membership_events_user_id', table_name='membership_events')
     op.drop_index('ix_membership_events_school_id', table_name='membership_events')
     op.drop_table('membership_events')

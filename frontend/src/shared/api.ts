@@ -37,6 +37,7 @@ export interface Me {
   school_roles: string[];
   schools: SchoolRow[];
   is_parent: boolean;
+  parent_account: boolean;
   display_name: string;
   first_name: string | null;
   last_name: string | null;
@@ -55,6 +56,7 @@ export interface UserRow {
   children: ChildRow[]; // a parent's children
   parents: ChildRow[]; // a student's parents
   is_parent: boolean;
+  parent_account: boolean;
   display_name: string;
   first_name: string | null;
   last_name: string | null;
@@ -173,7 +175,7 @@ export interface PeopleApi {
   list: (q?: string, role?: string) => Promise<UserRow[]>;
   create?: (u: NewUser) => Promise<UserRow & { temporary_password: string }>;
   setActive: (id: string, active: boolean) => Promise<UserRow>;
-  resetPassword: (id: string) => Promise<{ temporary_password: string }>;
+  resetPassword: (id: string, newPassword?: string) => Promise<{ temporary_password: string }>;
   listChildren?: (parentId: string) => Promise<ChildRow[]>;
   linkChild?: (parent_id: string, child_id: string) => Promise<{ ok: boolean }>;
   unlinkChild?: (parent_id: string, child_id: string) => Promise<{ ok: boolean }>;
@@ -186,7 +188,7 @@ export function peopleApi(schoolId: string | null): PeopleApi {
     return {
       list: (q = "", role = "") => request<UserRow[]>("GET", `/api/admin/users${qs({ q, role })}`),
       setActive: (id, active) => request<UserRow>("PATCH", `/api/admin/users/${id}`, { active }),
-      resetPassword: (id) => request("POST", `/api/admin/users/${id}/reset-password`, {}),
+      resetPassword: (id, pw) => request("POST", `/api/admin/users/${id}/reset-password`, pw ? { new_password: pw } : {}),
       addRole: (id, role, school_id) => request("POST", `/api/admin/users/${id}/memberships`, { role, school_id }),
       removeRole: (id, mid) => request("DELETE", `/api/admin/users/${id}/memberships/${mid}`),
     };
@@ -196,7 +198,7 @@ export function peopleApi(schoolId: string | null): PeopleApi {
     list: (q = "", role = "") => request<UserRow[]>("GET", `${base}/users${qs({ q, role })}`),
     create: (u) => request("POST", `${base}/users`, u),
     setActive: (id, active) => request<UserRow>("PATCH", `${base}/users/${id}`, { active }),
-    resetPassword: (id) => request("POST", `${base}/users/${id}/reset-password`, {}),
+    resetPassword: (id, pw) => request("POST", `${base}/users/${id}/reset-password`, pw ? { new_password: pw } : {}),
     listChildren: (pid) => request<ChildRow[]>("GET", `${base}/parent-links${qs({ parent_id: pid })}`),
     linkChild: (parent_id, child_id) => request("POST", `${base}/parent-links`, { parent_id, child_id }),
     unlinkChild: (parent_id, child_id) => request("DELETE", `${base}/parent-links`, { parent_id, child_id }),

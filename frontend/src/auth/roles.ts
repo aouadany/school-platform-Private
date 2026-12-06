@@ -5,6 +5,7 @@ export interface Person {
   role: string;
   school_roles: string[];
   is_parent: boolean;
+  parent_account?: boolean;
 }
 
 export function heldRoles(p: Person): string[] {
@@ -20,6 +21,8 @@ export function hasAnyRole(p: Person, roles: string[]): boolean {
 /** Translation keys (roles.*) for the roles a person holds; "none" until a school gives them one. */
 export function roleKeys(p: Person): string[] {
   const held = heldRoles(p);
+  // Created as a parent and no child linked (yet, or any more): still a parent, said so.
+  if (held.length === 0 && p.parent_account) return ["roles.parentNoChild"];
   return (held.length ? held : ["none"]).map((r) => `roles.${r}`);
 }
 

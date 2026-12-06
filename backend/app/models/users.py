@@ -44,6 +44,8 @@ class User(Base):
     temp_password_issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # The school whose staff created this person. Lets a school see a parent it just created, before any child is linked.
     home_school_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("schools.id", ondelete="SET NULL"))
+    # Created as a parent (role Parent in Create). Remembered so a parent with no child (yet, or any more) is still shown as one.
+    parent_account: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     created_at: Mapped[datetime] = created_at_column()
 
 

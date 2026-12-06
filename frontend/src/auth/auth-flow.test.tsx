@@ -18,6 +18,7 @@ function person(over: Partial<Me> = {}): Me {
     school_roles: ["teacher"],
     schools: [],
     is_parent: false,
+    parent_account: false,
     display_name: "Ada Test",
     first_name: "Ada",
     last_name: "Test",
