@@ -20,12 +20,12 @@ async def test_health_is_public(client):
 async def test_login_success_and_me(client):
     u = await make_user("teacher", email="Ada@Example.test", display_name="Ada Lovelace")
     assert (await login(client, "ADA@EXAMPLE.TEST")).status_code == 200  # stored lower case; typed in any capitals
-    r = await login(client, "ada@example.test")  # (a teacher has one live session: this one replaces the first)
+    r = await login(client, "ada@example.test")  # (a teacher may have several sessions)
     assert r.status_code == 200
     me = await client.get("/api/auth/me", headers=bearer(r.json()["access_token"]))
     assert me.status_code == 200
     body = me.json()
-    assert body["id"] == str(u.id) and body["role"] == "teacher" and body["email"] == "ada@example.test"
+    assert body["id"] == str(u.id) and body["role"] == "user" and body["school_roles"] == ["teacher"] and body["email"] == "ada@example.test"
     assert "password_hash" not in body and PASSWORD not in str(body) and "argon2" not in str(body)
 
 
@@ -104,17 +104,40 @@ async def test_replayed_old_refresh_secret_kills_the_session(client):
         assert row.revoked_reason == "reuse_detected"
 
 
-async def test_teacher_has_one_live_session_the_owner_may_have_two(client):
-    await make_user("teacher", email="t@example.test")
-    await make_user("owner", email="ow@example.test")
-    t1 = await token_for(client, "t@example.test")
-    t2 = await token_for(client, "t@example.test")
+async def test_only_a_student_only_person_has_one_live_session(client):
+    await make_user("student", email="s1@example.test")
+    t1 = await token_for(client, "s1@example.test")
+    t2 = await token_for(client, "s1@example.test")
     r = await client.get("/api/auth/me", headers=bearer(t1))
     assert r.status_code == 401 and r.json()["detail"] == "session superseded"
     assert (await client.get("/api/auth/me", headers=bearer(t2))).status_code == 200
-    o1 = await token_for(client, "ow@example.test")
-    await token_for(client, "ow@example.test")
-    assert (await client.get("/api/auth/me", headers=bearer(o1))).status_code == 200
+
+
+async def test_everyone_else_may_have_several_live_sessions(client):
+    # owner, teacher, a person who is student AND teacher, a parent, a person with no role yet
+    await make_user("owner", email="ow@example.test")
+    await make_user("teacher", email="t@example.test")
+    await make_user("student", email="st@example.test", also=("teacher",))
+    await make_user("parent", email="pa@example.test")
+    await make_user("none", email="no@example.test")
+    for ident in ("ow", "t", "st", "pa", "no"):
+        first = await token_for(client, f"{ident}@example.test")
+        await token_for(client, f"{ident}@example.test")
+        assert (await client.get("/api/auth/me", headers=bearer(first))).status_code == 200, ident
+
+
+async def test_me_reports_platform_level_school_roles_and_parenthood(client):
+    await make_user("teacher", email="m@example.test", also=("coordinator",))
+    me = (await client.get("/api/auth/me", headers=bearer(await token_for(client, "m@example.test")))).json()
+    assert me["role"] == "user" and me["school_roles"] == ["coordinator", "teacher"] and me["is_parent"] is False
+
+
+async def test_access_token_carries_only_the_platform_level(client):
+    import jwt
+    await make_user("teacher", email="tk@example.test", also=("school_admin",))
+    token = await token_for(client, "tk@example.test")
+    claims = jwt.decode(token, options={"verify_signature": False})
+    assert claims["role"] == "user" and "school_roles" not in claims
 
 
 async def test_change_password_rules(client):

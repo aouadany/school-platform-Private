@@ -9,13 +9,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, created_at_column, uuid_pk
 
-ROLES = ("owner", "school_admin", "coordinator", "teacher", "student", "parent")
+# Platform level only. School roles are in memberships (app.models.memberships); parent comes from parent_links.
+PLATFORM_ROLES = ("owner", "user")
 
 
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (
-        CheckConstraint("role IN ('owner', 'school_admin', 'coordinator', 'teacher', 'student', 'parent')", name="role"),
+        CheckConstraint("role IN ('owner', 'user')", name="role"),
         CheckConstraint("email IS NOT NULL OR username IS NOT NULL", name="email_or_username"),
     )
 

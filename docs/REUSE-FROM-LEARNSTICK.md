@@ -84,3 +84,5 @@ Source = learnstick e820849e. Roles are owner, school_admin, coordinator, teache
 | frontend/src/auth/auth-flow.test.tsx | none | written new (10 tests) |
 
 Not taken: publisher role, book-keyed licences/seats, institution joins, demo accounts.
+
+Group 2, change of 2026-12-06: LearnStick keeps one role per user (users.role); this project does not. backend/app/models/users.py now holds only owner | user; backend/app/models/memberships.py and backend/app/roles.py are new (no LearnStick source); backend/app/api/security.py guards and backend/app/sessions.py single-session rule were adapted to read memberships.

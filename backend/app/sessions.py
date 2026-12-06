@@ -49,15 +49,11 @@ REASON_LOGOUT = "logout"
 REASON_REUSE = "reuse_detected"
 REASON_SUPERSEDED = "superseded"
 
-# Roles held to ONE live session at a time (the anti-credential-sharing rule). Signing in evicts the
-# account's other sessions rather than refusing the new login: a refused login strands the legitimate
-# user behind a school-admin support request, while eviction is self-service — and the eviction
-# NOTICE is the actual deterrent, since two people sharing an account keep visibly logging each
-# other out.
-#
-# Deliberately NOT the admin roles: an owner/school admin working from a desktop and a
-# laptop is ordinary, and they are not the sharing risk this rule exists for.
-SINGLE_SESSION_ROLES: frozenset[str] = frozenset({"teacher", "student", "parent"})
+# People held to ONE live session at a time (the anti-credential-sharing rule): those whose ONLY school role is
+# student (owner 2026-12-06; see app.roles.is_student_only). Signing in evicts the account's other sessions rather
+# than refusing the new login: a refused login strands the legitimate user behind a school-admin support request,
+# while eviction is self-service — and the eviction NOTICE is the actual deterrent, since two people sharing an
+# account keep visibly logging each other out. Everyone else (teachers, parents, staff, owner) may have several.
 
 
 class SessionError(Exception):
@@ -160,22 +156,21 @@ async def open_exclusive(
     session: AsyncSession,
     *,
     user_id: uuid.UUID,
-    role: str,
+    single_session: bool,
     now: datetime,
     user_agent: str | None,
     ip: str | None,
     persistent: bool = True,
 ) -> tuple[str, Session]:
-    """:func:`issue`, first evicting the account's other live sessions when ``role`` is held to one.
+    """:func:`issue`, first evicting the account's other live sessions when the person is held to one.
 
     The single place the single-session policy is applied, because it has two entry points (password
     login and code redemption) and a policy enforced at one of them is not a policy. Revoke-then-issue
     in that order, inside the caller's transaction, so there is never an instant where two sessions
     for the same account are live.
 
-    A user whose role is unmetered keeps the previous behaviour exactly: a new session alongside the
-    old ones."""
-    if role in SINGLE_SESSION_ROLES:
+    Anyone else keeps a new session alongside the old ones."""
+    if single_session:
         await revoke_all_for_user(session, user_id=user_id, now=now, reason=REASON_SUPERSEDED)
     return await issue(
         session, user_id=user_id, now=now, user_agent=user_agent, ip=ip, persistent=persistent

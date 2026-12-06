@@ -8,6 +8,8 @@ export interface Me {
   id: string;
   email: string | null;
   role: string;
+  school_roles: string[];
+  is_parent: boolean;
   display_name: string;
   first_name: string | null;
   last_name: string | null;
@@ -21,6 +23,8 @@ export interface UserRow {
   email: string | null;
   username: string | null;
   role: string;
+  school_roles: string[];
+  is_parent: boolean;
   display_name: string;
   first_name: string | null;
   last_name: string | null;

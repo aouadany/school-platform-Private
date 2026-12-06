@@ -7,7 +7,9 @@ import uuid
 from pydantic import BaseModel, Field, field_validator
 
 from app.api.security import MIN_PASSWORD_LENGTH
-from app.models import ROLES
+from app.models import SCHOOL_ROLES
+
+CREATABLE_ROLES = (*SCHOOL_ROLES, "parent")
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s.]+(\.[^@\s.]+)*\.[^@\s.]{2,}$")
 
@@ -29,7 +31,9 @@ class TokenOut(BaseModel):
 class MeOut(BaseModel):
     id: uuid.UUID
     email: str | None = None
-    role: str
+    role: str  # platform level: "owner" or "user"
+    school_roles: list[str] = []  # from memberships; empty until group 3 gives the person a school
+    is_parent: bool = False  # has linked children
     display_name: str
     first_name: str | None = None
     last_name: str | None = None
@@ -58,9 +62,11 @@ class UserCreateIn(BaseModel):
     @field_validator("role")
     @classmethod
     def _role(cls, v: str) -> str:
-        # The owner account is made only by the seed command, never through the API.
-        if v not in ROLES or v == "owner":
-            raise ValueError("role must be one of: " + ", ".join(r for r in ROLES if r != "owner"))
+        # What the person will be. The owner account is made only by the seed command, never through the API.
+        # A school role becomes a (school-less, "pending") membership until group 3; "parent" gets no membership:
+        # they become a parent when the owner links a child.
+        if v not in CREATABLE_ROLES:
+            raise ValueError("role must be one of: " + ", ".join(CREATABLE_ROLES))
         return v
 
     @field_validator("email")
@@ -89,7 +95,9 @@ class UserOut(BaseModel):
     id: uuid.UUID
     email: str | None = None
     username: str | None = None
-    role: str
+    role: str  # platform level: "owner" or "user"
+    school_roles: list[str] = []
+    is_parent: bool = False
     display_name: str
     first_name: str | None = None
     last_name: str | None = None

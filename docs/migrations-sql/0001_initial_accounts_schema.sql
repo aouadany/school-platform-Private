@@ -35,7 +35,7 @@ CREATE TABLE users (
     temp_password_issued_at TIMESTAMP WITH TIME ZONE, 
     created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
     CONSTRAINT pk_users PRIMARY KEY (id), 
-    CONSTRAINT ck_users_role CHECK (role IN ('owner', 'school_admin', 'coordinator', 'teacher', 'student', 'parent')), 
+    CONSTRAINT ck_users_role CHECK (role IN ('owner', 'user')), 
     CONSTRAINT ck_users_email_or_username CHECK (email IS NOT NULL OR username IS NOT NULL), 
     CONSTRAINT fk_users_created_by_users FOREIGN KEY(created_by) REFERENCES users (id) ON DELETE SET NULL
 );
@@ -43,6 +43,22 @@ CREATE TABLE users (
 CREATE UNIQUE INDEX uq_users_email_lower ON users (lower(email));
 
 CREATE UNIQUE INDEX uq_users_username_lower ON users (lower(username)) WHERE username IS NOT NULL;
+
+CREATE TABLE memberships (
+    id UUID DEFAULT gen_random_uuid() NOT NULL, 
+    user_id UUID NOT NULL, 
+    school_id UUID, 
+    role TEXT NOT NULL, 
+    created_by UUID, 
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
+    CONSTRAINT pk_memberships PRIMARY KEY (id), 
+    CONSTRAINT ck_memberships_role CHECK (role IN ('school_admin', 'coordinator', 'teacher', 'student')), 
+    CONSTRAINT fk_memberships_created_by_users FOREIGN KEY(created_by) REFERENCES users (id) ON DELETE SET NULL, 
+    CONSTRAINT fk_memberships_user_id_users FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE, 
+    CONSTRAINT uq_memberships_user_school_role UNIQUE NULLS NOT DISTINCT (user_id, school_id, role)
+);
+
+CREATE INDEX ix_memberships_user_id ON memberships (user_id);
 
 CREATE TABLE parent_links (
     id UUID DEFAULT gen_random_uuid() NOT NULL, 

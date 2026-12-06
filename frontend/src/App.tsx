@@ -7,6 +7,7 @@ import { UsersPage } from "./admin/UsersPage";
 import { useAuth } from "./auth/AuthContext";
 import { LoginPage } from "./auth/LoginPage";
 import { RequireRole } from "./auth/RequireRole";
+import { roleKeys } from "./auth/roles";
 import { LanguageSwitcher } from "./shared/LanguageSwitcher";
 import { StyleGuide } from "./shared/primitives/StyleGuide";
 import { SpButton } from "./shared/primitives";
@@ -45,7 +46,7 @@ function Home() {
   return (
     <main style={{ padding: 24, maxInlineSize: 800, marginInline: "auto" }}>
       <h1>{t("home.welcome", { name: user?.first_name ?? user?.display_name })}</h1>
-      <p>{t("home.role", { role: t(`roles.${user?.role}`) })}</p>
+      <p>{t("home.role", { role: user ? roleKeys(user).map((k) => t(k)).join(", ") : "" })}</p>
       <p>{t("home.soon")}</p>
     </main>
   );

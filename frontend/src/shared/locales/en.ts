@@ -19,6 +19,7 @@ export const en = {
     teacher: "Teacher",
     student: "Student",
     parent: "Parent",
+    none: "No role yet",
   },
   nav: { main: "Main navigation" },
   home: {

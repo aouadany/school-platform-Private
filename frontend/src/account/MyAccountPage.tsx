@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext";
 import { authErrorKey } from "../auth/errors";
+import { isStudentOnly, roleKeys } from "../auth/roles";
 import { api } from "../shared/api";
 import { SpButton, SpCard, SpInput } from "../shared/primitives";
 
@@ -17,7 +18,7 @@ export function MyAccountPage() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!user) return null;
-  const canEditName = user.role !== "student";
+  const canEditName = !isStudentOnly(user);
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -55,7 +56,7 @@ export function MyAccountPage() {
               </>
             )}
             <dt>{t("account.role")}</dt>
-            <dd>{t(`roles.${user.role}`)}</dd>
+            <dd>{roleKeys(user).map((k) => t(k)).join(", ")}</dd>
           </dl>
           {error && <p role="alert" style={{ color: "var(--sp-danger)" }}>{t(error)}</p>}
           {saved && <p role="status">{t("account.saved")}</p>}

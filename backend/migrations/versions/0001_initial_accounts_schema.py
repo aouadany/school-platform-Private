@@ -41,13 +41,27 @@ def upgrade() -> None:
     sa.Column('temp_password_used_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('temp_password_issued_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("role IN ('owner', 'school_admin', 'coordinator', 'teacher', 'student', 'parent')", name=op.f('ck_users_role')),
+    sa.CheckConstraint("role IN ('owner', 'user')", name=op.f('ck_users_role')),
     sa.CheckConstraint('email IS NOT NULL OR username IS NOT NULL', name=op.f('ck_users_email_or_username')),
     sa.ForeignKeyConstraint(['created_by'], ['users.id'], name=op.f('fk_users_created_by_users'), ondelete='SET NULL'),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_users'))
     )
     op.create_index('uq_users_email_lower', 'users', [sa.text('lower(email)')], unique=True)
     op.create_index('uq_users_username_lower', 'users', [sa.text('lower(username)')], unique=True, postgresql_where=sa.text('username IS NOT NULL'))
+    op.create_table('memberships',
+    sa.Column('id', sa.UUID(), server_default=sa.text('gen_random_uuid()'), nullable=False),
+    sa.Column('user_id', sa.UUID(), nullable=False),
+    sa.Column('school_id', sa.UUID(), nullable=True),
+    sa.Column('role', sa.Text(), nullable=False),
+    sa.Column('created_by', sa.UUID(), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.CheckConstraint("role IN ('school_admin', 'coordinator', 'teacher', 'student')", name=op.f('ck_memberships_role')),
+    sa.ForeignKeyConstraint(['created_by'], ['users.id'], name=op.f('fk_memberships_created_by_users'), ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('fk_memberships_user_id_users'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id', name=op.f('pk_memberships')),
+    sa.UniqueConstraint('user_id', 'school_id', 'role', name='uq_memberships_user_school_role', postgresql_nulls_not_distinct=True)
+    )
+    op.create_index('ix_memberships_user_id', 'memberships', ['user_id'], unique=False)
     op.create_table('parent_links',
     sa.Column('id', sa.UUID(), server_default=sa.text('gen_random_uuid()'), nullable=False),
     sa.Column('parent_id', sa.UUID(), nullable=False),
@@ -106,6 +120,8 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_parent_links_parent_id'), table_name='parent_links')
     op.drop_index(op.f('ix_parent_links_child_id'), table_name='parent_links')
     op.drop_table('parent_links')
+    op.drop_index('ix_memberships_user_id', table_name='memberships')
+    op.drop_table('memberships')
     op.drop_index('uq_users_username_lower', table_name='users', postgresql_where=sa.text('username IS NOT NULL'))
     op.drop_index('uq_users_email_lower', table_name='users')
     op.drop_table('users')

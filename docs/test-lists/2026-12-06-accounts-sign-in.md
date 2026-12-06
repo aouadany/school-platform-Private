@@ -7,7 +7,7 @@ Do NOT start the api until you have approved docs/migrations-sql/0001_initial_ac
 2. Press Sign in with both fields empty. Expect: a red message asking for email/username and password.
 3. Type a wrong password. Expect: "not correct" message (no technical text).
 4. Sign in as the owner. Expect: "Welcome, ..." page and a "Users" link in the header.
-5. Users -> create a teacher (first name, last name, email). Expect: a dialog with a temporary password, shown once. Close it; it is not shown again.
+5. Users -> create a teacher (first name, last name, email). Expect: a dialog with a temporary password, shown once; the table shows role "Teacher". Close the dialog; the password is not shown again.
 6. Create a student without email. Expect: sign-in shown as first.last username, and My account shows "No email".
 7. Sign out, sign in as the teacher with the temporary password. Expect: forced "Choose your own password" page; other pages send you back to it.
 8. Try a 5-character new password. Expect: message about at least 10 characters. Try two different passwords. Expect: "not the same".
@@ -19,3 +19,5 @@ Do NOT start the api until you have approved docs/migrations-sql/0001_initial_ac
 14. Phone width (375 px): sign-in, welcome, Users table (scrolls sideways) all usable.
 15. Switch Paper/Slate and English/French/Arabic on the sign-in page. Expect: no broken layout; Arabic right-to-left, marked (preview); untranslated Arabic strings show English.
 16. Check that no password appears in the page address, in docker logs, or in the browser console.
+17. Several sessions: sign in as the teacher in two browsers. Expect: both keep working. Sign in as the student in two browsers. Expect: the first one is signed out with a "signed in somewhere else" style message (401).
+18. Create a parent (Users, role Parent): the table shows "No role yet" until a child is linked (API, see PR text); after linking, My account shows "Parent". A teacher who is linked as a parent shows "Teacher, Parent".

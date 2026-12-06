@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import auth_throttle, password_history, sessions
+from app import auth_throttle, password_history, roles, sessions
 from app.api.errors import CodedError
 from app.api.request_meta import client_ip
 from app.api.schemas import ChangePasswordIn, LoginIn, MeOut, MyNameIn, TokenOut
@@ -89,7 +89,7 @@ async def login(
             user.temp_password_used_at = now
     now = datetime.now(timezone.utc)
     raw, row = await sessions.open_exclusive(
-        session, user_id=user.id, role=user.role, now=now,
+        session, user_id=user.id, single_session=await roles.is_student_only(session, user), now=now,
         user_agent=request.headers.get("user-agent"), ip=client_ip(request), persistent=body.remember_me,
     )
     await session.commit()
@@ -159,15 +159,17 @@ async def logout(
     return {"ok": True}
 
 
-def _me_out(user: User) -> MeOut:
-    return MeOut(id=user.id, email=user.email, role=user.role, display_name=user.display_name,
+async def _me_out(session: AsyncSession, user: User) -> MeOut:
+    school_roles, parent = (await roles.summaries(session, [user.id]))[user.id]
+    return MeOut(id=user.id, email=user.email, role=user.role, school_roles=school_roles, is_parent=parent,
+                 display_name=user.display_name,
                  first_name=user.first_name, last_name=user.last_name, username=user.username,
                  email_unverified=user.email_unverified, must_change_password=user.must_change_password)
 
 
 @router.get("/me", response_model=MeOut)
-async def me(user: User = Depends(get_current_user)) -> MeOut:
-    return _me_out(user)
+async def me(user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)) -> MeOut:
+    return await _me_out(session, user)
 
 
 @router.patch("/me/name", response_model=MeOut)
@@ -175,13 +177,13 @@ async def update_my_name(body: MyNameIn, user: User = Depends(get_current_user),
                          session: AsyncSession = Depends(get_session)) -> MeOut:
     """Staff edit their own first and family name on My account. A student cannot (their school admin does). Nobody
     edits their own email or username here."""
-    if user.role == "student":
+    if await roles.is_student_only(session, user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="ask your school admin to change your name")
     user.first_name, user.last_name = body.first_name.strip(), body.last_name.strip() or None
     user.display_name = " ".join(x for x in (user.first_name, user.last_name) if x)
     await session.commit()
     await session.refresh(user)
-    return _me_out(user)
+    return await _me_out(session, user)
 
 
 @router.post("/change-password")

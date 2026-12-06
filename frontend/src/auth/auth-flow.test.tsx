@@ -14,7 +14,9 @@ function person(over: Partial<Me> = {}): Me {
   return {
     id: "1",
     email: "ada@example.test",
-    role: "teacher",
+    role: "user",
+    school_roles: ["teacher"],
+    is_parent: false,
     display_name: "Ada Test",
     first_name: "Ada",
     last_name: "Test",
@@ -127,7 +129,7 @@ describe("role guard", () => {
 
   it("shows the Users link only to the owner", async () => {
     world.session = true;
-    world.me = person({ role: "owner", display_name: "Owner One", first_name: "Owner" });
+    world.me = person({ role: "owner", school_roles: [], display_name: "Owner One", first_name: "Owner" });
     open("/");
     expect(await screen.findByRole("link", { name: "Users" })).toBeTruthy();
   });
@@ -164,5 +166,32 @@ describe("change password form", () => {
     fireEvent.change(screen.getByLabelText("New password again"), { target: { value: "new-password-13" } });
     fireEvent.click(screen.getByRole("button", { name: "Change password" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("not the same"));
+  });
+});
+
+describe("several roles in one person", () => {
+  it("shows every role a person holds, parent included", async () => {
+    world.session = true;
+    world.me = person({ school_roles: ["coordinator", "teacher"], is_parent: true });
+    open("/");
+    expect(await screen.findByText(/Coordinator, Teacher, Parent/)).toBeTruthy();
+  });
+
+  it("says so when a person has no role yet", async () => {
+    world.session = true;
+    world.me = person({ school_roles: [] });
+    open("/");
+    expect(await screen.findByText(/No role yet/)).toBeTruthy();
+  });
+
+  it("locks the name only for someone whose only role is student", async () => {
+    world.session = true;
+    world.me = person({ school_roles: ["student"] });
+    const first = open("/account");
+    expect(((await screen.findByLabelText("First name")) as HTMLInputElement).disabled).toBe(true);
+    first.unmount();
+    world.me = person({ school_roles: ["student", "teacher"] });
+    open("/account");
+    expect(((await screen.findByLabelText("First name")) as HTMLInputElement).disabled).toBe(false);
   });
 });

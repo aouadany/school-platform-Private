@@ -42,6 +42,7 @@
 ## Main data (sketch)
 | Area | Records |
 | --- | --- |
+| Person | user (platform level owner / user), memberships (school role per school, several allowed; school empty until group 3), parent link (parent = has linked children) |
 | School | school, member (role), class, enrolment, parent link |
 | Catalogue | content node (subject/year/chapter/part), grant (school, node, dates, seats) |
 | Content | library item (kind, tags, rights), activity (JSON blocks), version, package (scorm/cmi5/h5p) |

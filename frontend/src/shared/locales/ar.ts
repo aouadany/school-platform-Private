@@ -22,6 +22,7 @@ export const ar: Record<string, unknown> = {
     teacher: "معلّم",
     student: "طالب",
     parent: "ولي أمر",
+    none: "لا دور بعد",
   },
   home: { welcome: "مرحبًا، {{name}}" },
   auth: {

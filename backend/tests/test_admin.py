@@ -19,7 +19,7 @@ async def test_owner_creates_a_user_with_a_temporary_password_shown_once(client)
                           json={"email": "New.Teacher@Example.test", "first_name": "Nora", "last_name": "Said", "role": "teacher"})
     assert r.status_code == 201
     body = r.json()
-    assert body["email"] == "new.teacher@example.test" and body["role"] == "teacher"
+    assert body["email"] == "new.teacher@example.test" and body["role"] == "user" and body["school_roles"] == ["teacher"]
     assert body["must_change_password"] is True and len(body["temporary_password"]) >= 10
     # The temporary password signs in, and sends the person to choose their own.
     assert (await login(client, "new.teacher@example.test", body["temporary_password"])).status_code == 200
@@ -72,8 +72,11 @@ async def test_every_non_owner_role_is_refused_on_every_admin_route(client):
              ("POST", f"/api/admin/users/{victim.id}/reset-password", {}),
              ("GET", f"/api/admin/users/{victim.id}/password-history", None),
              ("POST", "/api/admin/parent-links", {"parent_id": str(victim.id), "child_id": str(victim.id)})]
-    for role in ("school_admin", "coordinator", "teacher", "student", "parent"):
+    for role in ("school_admin", "coordinator", "teacher", "student", "parent", "none"):
         await make_user(role, email=f"{role}@example.test")
+    # Holding every school role at once still does not make anyone an owner.
+    await make_user("school_admin", email="all@example.test", also=("coordinator", "teacher", "student"))
+    for role in ("school_admin", "coordinator", "teacher", "student", "parent", "none", "all"):
         h = bearer(await token_for(client, f"{role}@example.test"))
         for method, url, body in calls:
             r = await client.request(method, url, headers=h, json=body)
@@ -148,12 +151,59 @@ async def test_parent_link_rules(client):
     h = await owner_headers(client)
     p, c, t = (await make_user("parent", email="pp@example.test"), await make_user("student", email="cc@example.test"),
                await make_user("teacher", email="tt@example.test"))
+    owner_id = (await client.get("/api/auth/me", headers=h)).json()["id"]
     link = {"parent_id": str(p.id), "child_id": str(c.id)}
     assert (await client.post("/api/admin/parent-links", headers=h, json=link)).status_code == 201
     assert (await client.post("/api/admin/parent-links", headers=h, json=link)).status_code == 409
-    # Wrong roles on either end, and linking someone to themselves, are refused.
-    assert (await client.post("/api/admin/parent-links", headers=h, json={"parent_id": str(t.id), "child_id": str(c.id)})).status_code == 422
+    # The child must be a student, the owner cannot be a parent, and nobody is their own parent.
     assert (await client.post("/api/admin/parent-links", headers=h, json={"parent_id": str(p.id), "child_id": str(t.id)})).status_code == 422
+    assert (await client.post("/api/admin/parent-links", headers=h, json={"parent_id": owner_id, "child_id": str(c.id)})).status_code == 422
     assert (await client.request("DELETE", "/api/admin/parent-links", headers=h, json=link)).status_code == 200
     async with AsyncSessionLocal() as s:
         assert (await s.execute(select(ParentLink))).first() is None
+
+
+async def test_a_teacher_who_is_also_a_parent_gets_both_surfaces(client):
+    """Several roles in one person: the teacher role does not stop parenthood, and parenthood adds no school role."""
+    h = await owner_headers(client)
+    t = await make_user("teacher", email="tp@example.test")
+    child = await make_user("student", email="kid@example.test", display_name="Kid One")
+    token = bearer(await token_for(client, "tp@example.test"))
+    assert (await client.get("/api/parent/children", headers=token)).status_code == 403  # not a parent yet
+    r = await client.post("/api/admin/parent-links", headers=h, json={"parent_id": str(t.id), "child_id": str(child.id)})
+    assert r.status_code == 201
+    assert [c["display_name"] for c in (await client.get("/api/parent/children", headers=token)).json()] == ["Kid One"]
+    me = (await client.get("/api/auth/me", headers=token)).json()
+    assert me["school_roles"] == ["teacher"] and me["is_parent"] is True
+    assert (await client.get("/api/admin/users", headers=token)).status_code == 403
+
+
+async def test_created_people_get_a_pending_membership_and_parents_get_none(client):
+    from app.models import Membership
+    h = await owner_headers(client)
+    made = {}
+    for role in ("teacher", "student", "parent"):
+        r = await client.post("/api/admin/users", headers=h, json={"email": f"{role}.new@example.test", "first_name": role, "role": role})
+        assert r.status_code == 201, r.text
+        made[role] = r.json()
+    assert made["teacher"]["role"] == "user" and made["teacher"]["school_roles"] == ["teacher"]
+    assert made["parent"]["role"] == "user" and made["parent"]["school_roles"] == [] and made["parent"]["is_parent"] is False
+    async with AsyncSessionLocal() as s:
+        rows = (await s.execute(select(Membership))).scalars().all()
+    assert sorted(m.role for m in rows) == ["student", "teacher"] and all(m.school_id is None for m in rows)
+    bad = await client.post("/api/admin/users", headers=h, json={"email": "o@example.test", "first_name": "X", "role": "user"})
+    assert bad.status_code == 422  # "user" and "owner" are platform levels, not something to create
+
+
+async def test_the_same_school_role_cannot_be_given_twice_before_schools_exist():
+    from sqlalchemy.exc import IntegrityError
+    from app.models import Membership
+    u = await make_user("teacher", email="dupm@example.test")
+    async with AsyncSessionLocal() as s:
+        s.add(Membership(user_id=u.id, school_id=None, role="teacher"))
+        try:
+            await s.commit()
+        except IntegrityError as e:
+            assert "uq_memberships_user_school_role" in str(e)
+        else:
+            raise AssertionError("duplicate pending membership was accepted")

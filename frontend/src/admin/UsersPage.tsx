@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { authErrorKey } from "../auth/errors";
+import { roleKeys } from "../auth/roles";
 import { api, type UserRow } from "../shared/api";
 import { Modal } from "../shared/Modal";
 import { SpBadge, SpButton, SpCard, SpInput, SpSelect } from "../shared/primitives";
@@ -119,7 +120,7 @@ export function UsersPage() {
             {rows.map((u) => (
               <tr key={u.id}>
                 <td>{u.display_name}</td>
-                <td>{t(`roles.${u.role}`)}</td>
+                <td>{roleKeys(u).map((k) => t(k)).join(", ")}</td>
                 <td>{u.username ?? u.email}</td>
                 <td>
                   <SpBadge tone={u.active ? "success" : "neutral"}>

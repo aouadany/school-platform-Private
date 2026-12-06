@@ -56,7 +56,7 @@ def _database():
 async def _clean():
     yield
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE auth_rate_limits, password_events, parent_links, sessions, users CASCADE"))
+        await conn.execute(text("TRUNCATE auth_rate_limits, password_events, parent_links, memberships, sessions, users CASCADE"))
 
 
 @pytest_asyncio.fixture
@@ -71,15 +71,24 @@ PASSWORD = "correct-horse-battery"  # a test-only value, used only against the t
 AUTO = object()  # make_user: "invent an email"; pass email=None for an account with no email
 
 
-async def make_user(role="teacher", email=AUTO, password=PASSWORD, **fields):
-    """Insert an account directly (bypassing the API) with a password of the person's own choosing."""
-    from app.models import User
+async def make_user(role="teacher", email=AUTO, password=PASSWORD, also=(), **fields):
+    """Insert an account directly (bypassing the API) with a password of the person's own choosing.
+
+    ``role``: "owner" is the platform owner; a school role (school_admin, coordinator, teacher, student) is a person
+    with that (school-less) membership; "parent" is a plain person (parenthood comes from parent links); "none" is a
+    person with no role at all. ``also`` adds more school roles to the same person."""
+    from app.models import Membership, User
     if email is AUTO:
         email = f"{role}-{secrets.token_hex(3)}@example.test"
     fields.setdefault("display_name", f"Test {role}")
+    school_roles = [r for r in (role, *also) if r in ("school_admin", "coordinator", "teacher", "student")]
     async with AsyncSessionLocal() as s:
-        u = User(email=accounts.normalize_email(email) if email else None, role=role, password_hash=security.hash_password(password), **fields)
+        u = User(email=accounts.normalize_email(email) if email else None, role="owner" if role == "owner" else "user",
+                 password_hash=security.hash_password(password), **fields)
         s.add(u)
+        await s.flush()
+        for r in school_roles:
+            s.add(Membership(user_id=u.id, school_id=None, role=r))
         await s.commit()
         return u
 

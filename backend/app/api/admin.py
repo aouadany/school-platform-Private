@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import accounts, password_history, sessions, usernames
+from app import accounts, password_history, roles, sessions, usernames
 from app.api.schemas import (
     ChildOut,
     ParentLinkIn,
@@ -25,17 +25,23 @@ from app.api.schemas import (
 )
 from app.api.security import generate_temp_password, hash_password, require_owner, require_parent, temp_password_fields
 from app.db import get_session
-from app.models import ParentLink, PasswordEvent, User
+from app.models import Membership, ParentLink, PasswordEvent, SCHOOL_ROLES, User
 from datetime import datetime, timezone
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_owner)])
 parent_router = APIRouter(prefix="/api/parent", tags=["parent"])
 
 
-def _out(u: User) -> UserOut:
-    return UserOut(id=u.id, email=u.email, username=u.username, role=u.role, display_name=u.display_name,
+def _out(u: User, school_roles: list[str] | None = None, parent: bool = False) -> UserOut:
+    return UserOut(id=u.id, email=u.email, username=u.username, role=u.role, school_roles=school_roles or [],
+                   is_parent=parent, display_name=u.display_name,
                    first_name=u.first_name, last_name=u.last_name, active=u.active,
                    must_change_password=u.must_change_password)
+
+
+async def _out_one(session: AsyncSession, u: User) -> UserOut:
+    school_roles, parent = (await roles.summaries(session, [u.id]))[u.id]
+    return _out(u, school_roles, parent)
 
 
 async def _get_user(session: AsyncSession, user_id: uuid.UUID) -> User:
@@ -58,7 +64,7 @@ async def create_user(body: UserCreateIn, owner: User = Depends(require_owner),
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "an email is required for this role")
         username = await usernames.new_username(session, first, last)
     user, temp = accounts.new_account(
-        email=email, role=body.role, display_name=" ".join(x for x in (first, last) if x),
+        email=email, role="user", display_name=" ".join(x for x in (first, last) if x),
         first_name=first, last_name=last or None, username=username, created_by=owner.id)
     session.add(user)
     try:
@@ -66,22 +72,30 @@ async def create_user(body: UserCreateIn, owner: User = Depends(require_owner),
     except IntegrityError:  # a concurrent request took the same email/username
         await session.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, accounts.EMAIL_TAKEN)
+    if body.role in SCHOOL_ROLES:  # "pending" membership: no school yet (group 3 adds schools)
+        session.add(Membership(user_id=user.id, school_id=None, role=body.role, created_by=owner.id))
     password_history.record(session, user_id=user.id, actor_id=owner.id, kind="account_created")
     await session.commit()
-    return UserCreatedOut(**_out(user).model_dump(), temporary_password=temp)
+    return UserCreatedOut(**(await _out_one(session, user)).model_dump(), temporary_password=temp)
 
 
 @router.get("/users", response_model=list[UserOut])
 async def list_users(role: str | None = None, q: str | None = None,
                      session: AsyncSession = Depends(get_session)) -> list[UserOut]:
     stmt = select(User).order_by(User.display_name, User.id).limit(500)
-    if role:
-        stmt = stmt.where(User.role == role)
+    if role == "parent":
+        stmt = stmt.where(User.id.in_(select(ParentLink.parent_id)))
+    elif role == "owner":
+        stmt = stmt.where(User.role == "owner")
+    elif role:  # a school role
+        stmt = stmt.where(User.id.in_(select(Membership.user_id).where(Membership.role == role)))
     if q:
         like = "%" + q.strip().lower().replace("%", "").replace("_", "\\_") + "%"
         stmt = stmt.where(func.lower(User.display_name).like(like) | func.lower(func.coalesce(User.email, "")).like(like)
                           | func.lower(func.coalesce(User.username, "")).like(like))
-    return [_out(u) for u in (await session.execute(stmt)).scalars()]
+    users = list((await session.execute(stmt)).scalars())
+    info = await roles.summaries(session, [u.id for u in users])
+    return [_out(u, *info[u.id]) for u in users]
 
 
 @router.patch("/users/{user_id}", response_model=UserOut)
@@ -101,7 +115,7 @@ async def patch_user(user_id: uuid.UUID, body: UserPatchIn, owner: User = Depend
         if not body.active:  # a deactivated account is signed out everywhere at once
             await sessions.revoke_all_for_user(session, user_id=user.id, now=datetime.now(timezone.utc))
     await session.commit()
-    return _out(user)
+    return await _out_one(session, user)
 
 
 @router.post("/users/{user_id}/reset-password", response_model=PasswordResetOut)
@@ -134,7 +148,8 @@ async def password_history_of(user_id: uuid.UUID, session: AsyncSession = Depend
 async def create_parent_link(body: ParentLinkIn, owner: User = Depends(require_owner),
                              session: AsyncSession = Depends(get_session)) -> dict[str, bool]:
     parent, child = await _get_user(session, body.parent_id), await _get_user(session, body.child_id)
-    if parent.role != "parent" or child.role != "student":
+    # Any account except the owner may be given a child (that is what makes them a parent); the child must be a student.
+    if parent.role == "owner" or "student" not in await roles.school_roles(session, child.id):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "a link joins a parent account to a student account")
     session.add(ParentLink(parent_id=parent.id, child_id=child.id, created_by=owner.id))
     try:

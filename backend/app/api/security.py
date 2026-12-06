@@ -20,6 +20,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import roles as app_roles
 from app import sessions
 from app.db import get_session
 from app.models import Session as SessionRow
@@ -85,6 +86,7 @@ def temp_password_fields(now: datetime | None = None) -> dict:
 def create_access_token(user: User, *, session_id: uuid.UUID | None = None) -> str:
     """Mint a short-lived access token. ``session_id`` binds it to a refresh session, which makes revocation immediate."""
     now = datetime.now(timezone.utc)
+    # Only the platform level ("owner" | "user"): school roles are looked up per request, never trusted from a token.
     payload = {"sub": str(user.id), "role": user.role, "iat": now, "exp": now + _TOKEN_TTL}
     if session_id is not None:
         payload["sid"] = str(session_id)
@@ -194,11 +196,12 @@ async def enforce_password_change_required(
 
 
 def require_roles(*roles: str):
-    """Guard factory: the caller's role must be exactly one of ``roles``."""
+    """Guard factory: the caller must hold at least one of ``roles`` (school roles from memberships, "parent" from
+    parent_links). The owner is not automatically included: use require_owner, or name the role."""
     allowed = frozenset(roles)
 
-    async def _guard(user: User = Depends(get_current_user)) -> User:
-        if user.role not in allowed:
+    async def _guard(user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)) -> User:
+        if not (await app_roles.held_roles(session, user)) & allowed:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"role required: {', '.join(sorted(allowed))}")
         return user
 
