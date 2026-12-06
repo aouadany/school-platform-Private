@@ -68,13 +68,17 @@ async def client():
 PASSWORD = "correct-horse-battery"  # a test-only value, used only against the throw-away test database
 
 
-async def make_user(role="teacher", email=None, password=PASSWORD, **fields):
+AUTO = object()  # make_user: "invent an email"; pass email=None for an account with no email
+
+
+async def make_user(role="teacher", email=AUTO, password=PASSWORD, **fields):
     """Insert an account directly (bypassing the API) with a password of the person's own choosing."""
     from app.models import User
-    email = email or f"{role}-{secrets.token_hex(3)}@example.test"
+    if email is AUTO:
+        email = f"{role}-{secrets.token_hex(3)}@example.test"
     fields.setdefault("display_name", f"Test {role}")
     async with AsyncSessionLocal() as s:
-        u = User(email=accounts.normalize_email(email), role=role, password_hash=security.hash_password(password), **fields)
+        u = User(email=accounts.normalize_email(email) if email else None, role=role, password_hash=security.hash_password(password), **fields)
         s.add(u)
         await s.commit()
         return u

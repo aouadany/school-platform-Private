@@ -49,7 +49,7 @@ async def _get_user(session: AsyncSession, user_id: uuid.UUID) -> User:
 async def create_user(body: UserCreateIn, owner: User = Depends(require_owner),
                       session: AsyncSession = Depends(get_session)) -> UserCreatedOut:
     first, last = body.first_name.strip(), body.last_name.strip()
-    username = None
+    username = email = None
     if body.email:
         email = await accounts.require_free_email(session, body.email)
     else:
@@ -57,7 +57,6 @@ async def create_user(body: UserCreateIn, owner: User = Depends(require_owner),
         if body.role != "student":
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "an email is required for this role")
         username = await usernames.new_username(session, first, last)
-        email = usernames.placeholder_email(username)
     user, temp = accounts.new_account(
         email=email, role=body.role, display_name=" ".join(x for x in (first, last) if x),
         first_name=first, last_name=last or None, username=username, created_by=owner.id)
@@ -80,7 +79,7 @@ async def list_users(role: str | None = None, q: str | None = None,
         stmt = stmt.where(User.role == role)
     if q:
         like = "%" + q.strip().lower().replace("%", "").replace("_", "\\_") + "%"
-        stmt = stmt.where(func.lower(User.display_name).like(like) | func.lower(User.email).like(like)
+        stmt = stmt.where(func.lower(User.display_name).like(like) | func.lower(func.coalesce(User.email, "")).like(like)
                           | func.lower(func.coalesce(User.username, "")).like(like))
     return [_out(u) for u in (await session.execute(stmt)).scalars()]
 

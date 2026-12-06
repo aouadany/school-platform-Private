@@ -2,8 +2,8 @@
 
 A username is first.last in plain lowercase letters (accents dropped, other characters removed), plus a number when it
 is taken: rami.haddad, rami.haddad2, ... It is unique across the platform (sign-in has no school field), compared
-case-insensitively. The account's email is then the placeholder "<username>@no-email.invalid": ".invalid" is reserved
-and never routable, and every reader of users.email keeps working.
+case-insensitively. The account's email is then NULL (owner 2026-12-06: no placeholder addresses); the database requires
+an email or a username on every account.
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import User
 
-PLACEHOLDER_DOMAIN = "no-email.invalid"
 MAX_LEN = 40
 
 
@@ -30,15 +29,13 @@ _REAL_EMAIL = re.compile(r"^[^@\s]+@[^@\s.]+(\.[^@\s.]+)*\.[^@\s.]{2,}$")
 
 def valid(username: str) -> bool:
     if "@" in username:
-        return len(username) <= 254 and bool(_EMAIL_SHAPED.match(username)) and not username.endswith(
-            "@" + PLACEHOLDER_DOMAIN)
+        return len(username) <= 254 and bool(_EMAIL_SHAPED.match(username))
     return bool(_VALID.match(username))
 
 
 def is_real_email(email: str | None) -> bool:
-    """Has "@" and a domain with a dot, and is not the placeholder of a student without an email."""
-    e = (email or "").strip().lower()
-    return bool(_REAL_EMAIL.match(e)) and has_real_email(e)
+    """Has "@" and a domain with a dot."""
+    return bool(_REAL_EMAIL.match((email or "").strip().lower()))
 
 
 async def sign_in_taken(session: AsyncSession, name: str, exclude_id=None) -> bool:
@@ -49,14 +46,6 @@ async def sign_in_taken(session: AsyncSession, name: str, exclude_id=None) -> bo
     if exclude_id is not None:
         stmt = stmt.where(User.id != exclude_id)
     return (await session.execute(stmt.limit(1))).first() is not None
-
-
-def placeholder_email(username: str) -> str:
-    return f"{username}@{PLACEHOLDER_DOMAIN}"
-
-
-def has_real_email(email: str | None) -> bool:
-    return bool(email) and not email.lower().endswith("@" + PLACEHOLDER_DOMAIN)
 
 
 def _slug(text: str) -> str:

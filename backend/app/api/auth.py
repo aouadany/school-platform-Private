@@ -196,7 +196,7 @@ async def change_password(
     400, not 401, on a wrong current password: the caller IS authenticated, and the client's 401 handling would misread a
     typo as the session having ended. Throttled like login, in the SAME account bucket."""
     try:
-        slot = await auth_throttle.reserve(email=user.email, ip=client_ip(request))
+        slot = await auth_throttle.reserve(email=user.email or user.username or "", ip=client_ip(request))
     except auth_throttle.Throttled as exc:
         raise too_many_attempts(exc)
     if not verify_password(user.password_hash, body.current_password):

@@ -7,7 +7,7 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 - Group 2 (accounts, sign-in, passwords, roles) is built on branch work/reuse-2-accounts, NOT committed to GitHub yet; waiting for the owner's review.
   - Backend (backend/): FastAPI 0.115, SQLAlchemy async, Alembic, ONE migration 0001. 36 tests pass in Docker.
   - Frontend: sign-in, welcome, My account, Change password, Users (owner only). tsc, eslint, build clean; 55 vitest tests pass.
-  - Offline SQL for the owner to review: docs/migrations-sql/0001_initial_accounts_schema.sql. It is NOT applied to the dev database `school_platform` (tests use the throw-away `school_platform_test`). The api service in docker-compose.dev.yml runs `alembic upgrade head` on start, so do not start it before the owner approves the SQL.
+
   - Dev test list: docs/test-lists/2026-12-06-accounts-sign-in.md. PR text: docs/pr/reuse-2-accounts.md. Reuse log: docs/REUSE-FROM-LEARNSTICK.md (Group 2).
   - Admin API is owner-only until group 3 (no schools yet, so a school admin cannot be scoped).
   - Owner must fill SECRET_KEY, OWNER_EMAIL, OWNER_PASSWORD in the git-ignored .env; seed with `python -m app.seed_owner` (never prints the password).

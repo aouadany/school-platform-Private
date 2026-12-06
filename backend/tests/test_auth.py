@@ -48,8 +48,16 @@ async def test_empty_password_never_signs_in(client):
 
 
 async def test_student_signs_in_with_username(client):
-    await make_user("student", email="rami.haddad@no-email.invalid", username="rami.haddad")
+    await make_user("student", email=None, username="rami.haddad")
     assert (await login(client, "Rami.Haddad")).status_code == 200
+
+
+async def test_change_password_works_for_an_account_without_email(client):
+    await make_user("student", email=None, username="no.mail")
+    tok = (await login(client, "no.mail")).json()["access_token"]
+    r = await client.post("/api/auth/change-password", headers=bearer(tok),
+                          json={"current_password": PASSWORD, "new_password": "a-brand-new-password"})
+    assert r.status_code == 200
 
 
 async def test_deactivated_account_cannot_sign_in_and_old_token_stops(client):

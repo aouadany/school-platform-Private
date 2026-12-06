@@ -8,7 +8,7 @@ Do NOT start the api until you have approved docs/migrations-sql/0001_initial_ac
 3. Type a wrong password. Expect: "not correct" message (no technical text).
 4. Sign in as the owner. Expect: "Welcome, ..." page and a "Users" link in the header.
 5. Users -> create a teacher (first name, last name, email). Expect: a dialog with a temporary password, shown once. Close it; it is not shown again.
-6. Create a student without email. Expect: sign-in shown as first.last username.
+6. Create a student without email. Expect: sign-in shown as first.last username, and My account shows "No email".
 7. Sign out, sign in as the teacher with the temporary password. Expect: forced "Choose your own password" page; other pages send you back to it.
 8. Try a 5-character new password. Expect: message about at least 10 characters. Try two different passwords. Expect: "not the same".
 9. Choose a good password. Expect: welcome page; the Users link is NOT shown; typing /admin/users shows "Not allowed".

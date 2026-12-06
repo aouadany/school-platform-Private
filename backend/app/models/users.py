@@ -16,11 +16,13 @@ class User(Base):
     __tablename__ = "users"
     __table_args__ = (
         CheckConstraint("role IN ('owner', 'school_admin', 'coordinator', 'teacher', 'student', 'parent')", name="role"),
+        CheckConstraint("email IS NOT NULL OR username IS NOT NULL", name="email_or_username"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
-    email: Mapped[str] = mapped_column(Text, nullable=False)
-    # A student without an email signs in with this; their email is then "<username>@no-email.invalid" (app.usernames).
+    # NULL for a student without an email (no placeholder addresses). Every account has an email or a username.
+    email: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # A student without an email signs in with this (generated first.last, see app.usernames).
     username: Mapped[str | None] = mapped_column(Text, nullable=True)
     # NULL = no password to check (e.g. a future SSO-only account). Never "any password accepted".
     password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)

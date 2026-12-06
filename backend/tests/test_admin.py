@@ -39,8 +39,11 @@ async def test_student_without_email_gets_a_username(client):
     a = (await client.post("/api/admin/users", headers=h, json={"first_name": "Rami", "last_name": "Haddad", "role": "student"})).json()
     b = (await client.post("/api/admin/users", headers=h, json={"first_name": "Rami", "last_name": "Haddad", "role": "student"})).json()
     assert a["username"] == "rami.haddad" and b["username"] == "rami.haddad2"
-    assert a["email"] == "rami.haddad@no-email.invalid"
+    assert a["email"] is None and b["email"] is None  # no placeholder address
     assert (await login(client, "rami.haddad", a["temporary_password"])).status_code == 200
+    me = await client.get("/api/auth/me", headers=bearer(
+        (await login(client, "rami.haddad2", b["temporary_password"])).json()["access_token"]))
+    assert me.status_code == 200 and me.json()["email"] is None and me.json()["username"] == "rami.haddad2"
 
 
 async def test_only_a_student_may_be_created_without_an_email(client):

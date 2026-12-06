@@ -6,7 +6,7 @@
 
 export interface Me {
   id: string;
-  email: string;
+  email: string | null;
   role: string;
   display_name: string;
   first_name: string | null;
@@ -18,7 +18,7 @@ export interface Me {
 
 export interface UserRow {
   id: string;
-  email: string;
+  email: string | null;
   username: string | null;
   role: string;
   display_name: string;

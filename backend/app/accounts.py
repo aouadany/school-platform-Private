@@ -44,12 +44,12 @@ async def require_free_email(session: AsyncSession, email: str) -> str:
     return email
 
 
-def new_account(*, email: str, role: str, display_name: str, password: str | None = None, now=None,
+def new_account(*, email: str | None, role: str, display_name: str, password: str | None = None, now=None,
                 **fields) -> tuple[User, str]:
     """A new account with a TEMPORARY password (the one given, or a generated one), not yet added to the session.
     Returns (user, the temporary password to hand over). The caller has checked the email and username are free."""
     temp = password or generate_temp_password()
     fields.setdefault("active", True)
-    user = User(email=normalize_email(email), role=role, display_name=display_name, password_hash=hash_password(temp),
+    user = User(email=normalize_email(email) if email else None, role=role, display_name=display_name, password_hash=hash_password(temp),
                 **temp_password_fields(now), **fields)
     return user, temp

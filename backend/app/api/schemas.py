@@ -28,7 +28,7 @@ class TokenOut(BaseModel):
 
 class MeOut(BaseModel):
     id: uuid.UUID
-    email: str
+    email: str | None = None
     role: str
     display_name: str
     first_name: str | None = None
@@ -87,7 +87,7 @@ class ResetPasswordIn(BaseModel):
 
 class UserOut(BaseModel):
     id: uuid.UUID
-    email: str
+    email: str | None = None
     username: str | None = None
     role: str
     display_name: str

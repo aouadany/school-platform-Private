@@ -47,7 +47,7 @@ export function MyAccountPage() {
           {!canEditName && <p>{t("account.studentNameNote")}</p>}
           <dl>
             <dt>{t("account.email")}</dt>
-            <dd>{user.email.endsWith("@no-email.invalid") ? t("account.noEmail") : user.email}</dd>
+            <dd>{user.email ?? t("account.noEmail")}</dd>
             {user.username && (
               <>
                 <dt>{t("account.username")}</dt>

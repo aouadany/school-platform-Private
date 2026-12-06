@@ -13,7 +13,7 @@ from .base import Base, created_at_column, uuid_pk
 class ParentLink(Base):
     __tablename__ = "parent_links"
     __table_args__ = (
-        UniqueConstraint("parent_id", "child_id", name="parent_child"),
+        UniqueConstraint("parent_id", "child_id", name="uq_parent_links_parent_child"),
         CheckConstraint("parent_id <> child_id", name="not_self"),
     )
 

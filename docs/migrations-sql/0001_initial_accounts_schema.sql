@@ -19,7 +19,7 @@ CREATE INDEX ix_auth_rate_limits_window_start ON auth_rate_limits (window_start)
 
 CREATE TABLE users (
     id UUID DEFAULT gen_random_uuid() NOT NULL, 
-    email TEXT NOT NULL, 
+    email TEXT, 
     username TEXT, 
     password_hash TEXT, 
     role TEXT NOT NULL, 
@@ -36,6 +36,7 @@ CREATE TABLE users (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
     CONSTRAINT pk_users PRIMARY KEY (id), 
     CONSTRAINT ck_users_role CHECK (role IN ('owner', 'school_admin', 'coordinator', 'teacher', 'student', 'parent')), 
+    CONSTRAINT ck_users_email_or_username CHECK (email IS NOT NULL OR username IS NOT NULL), 
     CONSTRAINT fk_users_created_by_users FOREIGN KEY(created_by) REFERENCES users (id) ON DELETE SET NULL
 );
 
@@ -54,7 +55,7 @@ CREATE TABLE parent_links (
     CONSTRAINT fk_parent_links_child_id_users FOREIGN KEY(child_id) REFERENCES users (id) ON DELETE CASCADE, 
     CONSTRAINT fk_parent_links_created_by_users FOREIGN KEY(created_by) REFERENCES users (id) ON DELETE SET NULL, 
     CONSTRAINT fk_parent_links_parent_id_users FOREIGN KEY(parent_id) REFERENCES users (id) ON DELETE CASCADE, 
-    CONSTRAINT parent_child UNIQUE (parent_id, child_id)
+    CONSTRAINT uq_parent_links_parent_child UNIQUE (parent_id, child_id)
 );
 
 CREATE INDEX ix_parent_links_child_id ON parent_links (child_id);
@@ -91,6 +92,8 @@ CREATE TABLE sessions (
     CONSTRAINT pk_sessions PRIMARY KEY (id), 
     CONSTRAINT fk_sessions_user_id_users FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE
 );
+
+CREATE INDEX ix_sessions_expires_at ON sessions (expires_at);
 
 CREATE INDEX ix_sessions_user_id ON sessions (user_id);
 
