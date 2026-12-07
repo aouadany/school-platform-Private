@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 
 import { authErrorKey } from "../auth/errors";
 import { useSchool } from "../schools/SchoolContext";
+import { NoSchool } from "../schools/SchoolScoped";
 import { api, type TeacherRow } from "../shared/api";
 
 const CELL = { textAlign: "start", verticalAlign: "middle", padding: "8px 12px" } as const;
@@ -28,6 +29,7 @@ export function MyTeachersPage() {
     };
   }, [current]);
 
+  if (!current) return <NoSchool />;
   return (
     <main style={{ maxInlineSize: 960, marginInline: "auto", padding: 24 }}>
       <h1>{t("myTeachers.title")}</h1>

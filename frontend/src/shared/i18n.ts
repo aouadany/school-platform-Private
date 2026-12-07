@@ -2,6 +2,7 @@ import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 
 import { loadArabicFontsFor } from "./arabicFonts";
+import { deviceLanguage } from "./language";
 import { ar } from "./locales/ar";
 import { en } from "./locales/en";
 import { fr } from "./locales/fr";
@@ -29,7 +30,7 @@ i18n.use(initReactI18next).init({
   // `ar` is registered so the language + RTL are switchable now; missing keys fall back to English
   // until the reviewed Arabic bundle (locales/ar.ts) is filled in.
   resources: { en: { translation: en }, fr: { translation: fr }, ar: { translation: ar } },
-  lng: "en",
+  lng: deviceLanguage(), // this device's last choice, else the browser (English/French), else English
   fallbackLng: "en",
   supportedLngs: ["en", "fr", "ar"],
   interpolation: { escapeValue: false },

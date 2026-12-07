@@ -3,6 +3,7 @@ auth and user-management shapes; that file was shared by every router)."""
 
 import re
 import uuid
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -139,6 +140,11 @@ class MeOut(BaseModel):
     username: str | None = None
     email_unverified: bool = False
     must_change_password: bool = False
+    language: str | None = None  # the interface language this person chose (en, fr, ar); None = never chosen
+
+
+class MyLanguageIn(BaseModel):
+    language: Literal["en", "fr", "ar"]
 
 
 class ChangePasswordIn(BaseModel):

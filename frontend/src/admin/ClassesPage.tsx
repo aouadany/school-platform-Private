@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { useSchool } from "../schools/SchoolContext";
+import { NoSchool } from "../schools/SchoolScoped";
 import { api, peopleApi, type ClassRow, type TeacherRow } from "../shared/api";
 import { SpBadge, SpButton, SpCard, SpInput } from "../shared/primitives";
 import { classErrorKey } from "./classErrors";
@@ -63,6 +64,8 @@ export function ClassesPage() {
       setError(classErrorKey(err));
     }
   }
+
+  if (!current) return <NoSchool />; // the owner's "All people": classes belong to one school
 
   const filterName = teacherId ? rows.flatMap((r) => r.teachers).find((x) => x.id === teacherId)?.display_name : undefined;
 

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { authErrorKey } from "../auth/errors";
 import { useSchool } from "../schools/SchoolContext";
+import { NoSchool } from "../schools/SchoolScoped";
 import { api, ApiError, type AssetKind, type SchoolRow } from "../shared/api";
 import { contrast, deriveAccent } from "../shared/branding";
 import { SpButton, SpCard, SpInput } from "../shared/primitives";
@@ -43,7 +44,7 @@ function Image({ school, kind, version }: { school: SchoolRow; kind: AssetKind; 
  *  preview, and the logo, icon and sign-in image (PNG or WebP). */
 export function SchoolSettingsPage() {
   const { current } = useSchool();
-  if (!current) return null;
+  if (!current) return <NoSchool />; // the owner's "All people": settings belong to one school
   // keyed by school: opening the page, or switching school, starts the form from THAT school's saved values
   return <SettingsForm key={current.id} school={current} />;
 }

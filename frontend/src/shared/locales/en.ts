@@ -90,7 +90,7 @@ export const en = {
       none: "You are not in a class yet.",
     },
   },
-  schools: { switcher: "School", all: "All people (owner)" },
+  schools: { switcher: "School", all: "All people (owner)", chooseOne: "Choose a school in the header to see this page." },
   home: {
     welcome: "Welcome, {{name}}",
     role: "You are signed in as: {{role}}.",

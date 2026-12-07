@@ -1,5 +1,8 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+
+import { api } from "./shared/api";
+import { rememberLanguage } from "./shared/language";
 import { Link, Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
 
 import { ChangePasswordPage } from "./account/ChangePasswordPage";
@@ -16,6 +19,7 @@ import { RequireRole } from "./auth/RequireRole";
 import { roleKeys } from "./auth/roles";
 import { MyClassesPage } from "./student/MyClassesPage";
 import { SchoolProvider, useSchool } from "./schools/SchoolContext";
+import { SchoolScoped } from "./schools/SchoolScoped";
 import { SchoolSwitcher } from "./schools/SchoolSwitcher";
 import { ARABIC_ENABLED } from "./shared/features";
 import { LanguageSwitcher } from "./shared/LanguageSwitcher";
@@ -23,16 +27,40 @@ import { StyleGuide } from "./shared/primitives/StyleGuide";
 import { SpButton } from "./shared/primitives";
 import { ThemeSwitcher } from "./shared/ThemeSwitcher";
 
-/** Arabic is offered when the master switch is on AND (the owner, who reviews it, or the selected school turned it on). */
+/** The interface language of a signed-in person.
+ *  - Arabic is offered when the master switch is on AND (the owner, who reviews it, or the selected school turned it on).
+ *  - The language saved on the account is applied at sign-in and on every reload (and remembered on this device).
+ *  - Choosing a language in the header saves it on the account.
+ *  - If Arabic is not offered (a school turned it off, or the person switched to a school without it), a person who
+ *    chose Arabic sees English; the saved choice stays, so Arabic returns where it is offered again. */
 function HeaderLanguage() {
   const { i18n } = useTranslation();
-  const { user } = useAuth();
-  const { current } = useSchool();
+  const { user, setUser } = useAuth();
+  const { current, ready } = useSchool();
   const allowed = ARABIC_ENABLED && (user?.role === "owner" || Boolean(current?.arabic_enabled));
+  const saved = user?.language ?? null;
+  const userId = user?.id;
   useEffect(() => {
-    if (!allowed && i18n.language.startsWith("ar")) void i18n.changeLanguage("en");
-  }, [allowed, i18n]);
-  return <LanguageSwitcher arabic arabicEnabled={allowed} />;
+    if (!userId) return;
+    const apply = (code: string, remember: boolean) => {
+      if (i18n.language !== code) void i18n.changeLanguage(code);
+      if (remember) rememberLanguage(code);
+    };
+    if (saved === "en" || saved === "fr") {
+      apply(saved, true);
+      return;
+    }
+    if (!ready) return; // whether Arabic is offered is known only once the schools are read
+    if (saved === "ar") apply(allowed ? "ar" : "en", allowed);
+    else if (i18n.language.startsWith("ar") && !allowed) apply("en", false);
+  }, [userId, saved, allowed, ready, i18n]);
+
+  function chosen(code: string) {
+    api.setLanguage(code).then((me) => user && setUser({ ...user, language: me.language ?? code })).catch(() => {
+      /* not saved (offline, or Arabic not offered): this page keeps the choice, the account keeps the old one */
+    });
+  }
+  return <LanguageSwitcher arabic arabicEnabled={allowed} onChoose={chosen} />;
 }
 
 /** The app chrome for a signed-in person: brand (the school's name when one is selected), nav, school switcher,
@@ -119,7 +147,7 @@ export default function App() {
             path="/people"
             element={
               <RequireRole roles={["owner", "school_admin"]} inSchool={["school_admin"]}>
-                <PeoplePage />
+                <SchoolScoped><PeoplePage /></SchoolScoped>
               </RequireRole>
             }
           />
@@ -127,7 +155,7 @@ export default function App() {
             path="/my-teachers"
             element={
               <RequireRole roles={["coordinator"]} inSchool={["coordinator"]}>
-                <MyTeachersPage />
+                <SchoolScoped><MyTeachersPage /></SchoolScoped>
               </RequireRole>
             }
           />
@@ -135,7 +163,7 @@ export default function App() {
             path="/classes"
             element={
               <RequireRole roles={["owner", "school_admin", "teacher", "coordinator"]} inSchool={["school_admin", "teacher", "coordinator"]}>
-                <ClassesPage />
+                <SchoolScoped><ClassesPage /></SchoolScoped>
               </RequireRole>
             }
           />
@@ -143,7 +171,7 @@ export default function App() {
             path="/classes/:id"
             element={
               <RequireRole roles={["owner", "school_admin", "teacher", "coordinator", "student"]} inSchool={["school_admin", "teacher", "coordinator", "student"]}>
-                <ClassPage />
+                <SchoolScoped><ClassPage /></SchoolScoped>
               </RequireRole>
             }
           />
@@ -151,7 +179,7 @@ export default function App() {
             path="/my-classes"
             element={
               <RequireRole roles={["student"]} inSchool={["student"]}>
-                <MyClassesPage />
+                <SchoolScoped><MyClassesPage /></SchoolScoped>
               </RequireRole>
             }
           />
@@ -159,7 +187,7 @@ export default function App() {
             path="/school/settings"
             element={
               <RequireRole roles={["owner", "school_admin"]} inSchool={["school_admin"]}>
-                <SchoolSettingsPage />
+                <SchoolScoped><SchoolSettingsPage /></SchoolScoped>
               </RequireRole>
             }
           />

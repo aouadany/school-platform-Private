@@ -76,6 +76,8 @@ export interface Me {
   username: string | null;
   email_unverified: boolean;
   must_change_password: boolean;
+  /** The interface language this person chose (en, fr, ar); null/absent = never chosen. */
+  language?: string | null;
 }
 
 export interface UserRow {
@@ -270,6 +272,8 @@ export const api = {
   me: () => request<Me>("GET", "/api/auth/me"),
   changePassword: (current_password: string, new_password: string) =>
     request<{ ok: boolean }>("POST", "/api/auth/change-password", { current_password, new_password }),
+  /** Save the interface language on the account (so another device shows it too). */
+  setLanguage: (language: string) => request<Me>("PATCH", "/api/auth/me/language", { language }),
   updateName: (first_name: string, last_name: string) =>
     request<Me>("PATCH", "/api/auth/me/name", { first_name, last_name }),
   /** A coordinator's own list: the teachers assigned to them in a school. */

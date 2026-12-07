@@ -66,6 +66,10 @@ CREATE TABLE class_students (
 
 CREATE INDEX ix_class_students_student ON class_students (school_id, student_id);
 
+ALTER TABLE users ADD COLUMN language TEXT;
+
+ALTER TABLE users ADD CONSTRAINT ck_users_language CHECK (language IS NULL OR language IN ('en', 'fr', 'ar'));
+
 UPDATE alembic_version SET version_num='0003' WHERE alembic_version.version_num = '0002';
 
 COMMIT;

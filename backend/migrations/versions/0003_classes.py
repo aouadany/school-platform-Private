@@ -4,8 +4,9 @@ Revision ID: 0003
 Revises: 0002
 Create Date: 2026-12-07
 
-Purely additive: three new tables, nothing existing is changed or deleted. Join codes (4b) add their tables to this
-same file while the branch is unmerged. Down drops the three tables (class data is lost, pre-production).
+Purely additive: three new tables and one nullable column users.language (with a CHECK); nothing existing is changed or
+deleted. Join codes (4b) add their tables to this same file while the branch is unmerged. Down drops the column and the
+three tables (class data is lost, pre-production).
 """
 from alembic import op
 import sqlalchemy as sa
@@ -85,8 +86,16 @@ def upgrade() -> None:
     )
     op.create_index('ix_class_students_student', 'class_students', ['school_id', 'student_id'], unique=False)
 
+    # The interface language a person chose (remembered across devices). NULL = never chosen.
+    op.add_column('users', sa.Column('language', sa.Text(), nullable=True))
+    op.create_check_constraint(op.f('ck_users_language'), 'users', "language IS NULL OR language IN ('en', 'fr', 'ar')")
+
 
 def downgrade() -> None:
+    # IF EXISTS: this file gained the language column after 0003 was first applied on the dev DB, so an older dev DB
+    # at 0003 does not have it yet and must still be able to step down cleanly.
+    op.execute("ALTER TABLE users DROP CONSTRAINT IF EXISTS ck_users_language")
+    op.execute("ALTER TABLE users DROP COLUMN IF EXISTS language")
     op.drop_index('ix_class_students_student', table_name='class_students')
     op.drop_table('class_students')
     op.drop_index('ix_class_teachers_teacher', table_name='class_teachers')

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 
 import { useSchool } from "../schools/SchoolContext";
+import { NoSchool } from "../schools/SchoolScoped";
 import { api, peopleApi, type ClassDetail, type StudentChoice, type TeacherRow } from "../shared/api";
 import { Modal } from "../shared/Modal";
 import { SpBadge, SpButton, SpCard, SpInput } from "../shared/primitives";
@@ -88,7 +89,7 @@ export function ClassPage() {
     setPicking(true);
   }
 
-  if (!current) return null;
+  if (!current) return <NoSchool />;
   if (!cls) {
     return (
       <main style={{ maxInlineSize: 1000, marginInline: "auto", padding: 24 }}>
