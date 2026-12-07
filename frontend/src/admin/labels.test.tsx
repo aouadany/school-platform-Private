@@ -90,7 +90,7 @@ describe("every form control has a label", () => {
       if (url === "/api/auth/me") return json(200, who);
       if (url.includes("/users")) return json(200, [{
         id: "t1", email: "t@example.test", username: null, role: "user", school_roles: ["teacher"], memberships: [], children: [], parents: [],
-        teachers: [], display_name: "Tina Teacher", first_name: "Tina", last_name: null, active: true, must_change_password: false,
+        teachers: [], display_name: "Tina Teacher", first_name: "Tina", last_name: null, active: true, must_change_password: false, can_manage: true,
       }]);
       return json(404, { detail: "unknown" });
     }));

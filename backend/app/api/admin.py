@@ -55,7 +55,10 @@ async def list_users(role: str | None = None, q: str | None = None,
         like = "%" + q.strip().lower().replace("%", "").replace("_", "\\_") + "%"
         stmt = stmt.where(func.lower(User.display_name).like(like) | func.lower(func.coalesce(User.email, "")).like(like)
                           | func.lower(func.coalesce(User.username, "")).like(like))
-    return await people.user_outs(session, list((await session.execute(stmt)).scalars()))
+    outs = await people.user_outs(session, list((await session.execute(stmt)).scalars()))
+    for out in outs:
+        out.can_manage = out.role != "owner"  # the owner may manage every account except the owner account (see _person)
+    return outs
 
 
 @router.patch("/users/{user_id}", response_model=UserOut)
@@ -70,7 +73,9 @@ async def patch_user(user_id: uuid.UUID, body: UserPatchIn, session: AsyncSessio
     if body.active is not None:
         await people.set_active(session, user, body.active)
     await session.commit()
-    return await people.user_out(session, user)
+    out = await people.user_out(session, user)
+    out.can_manage = True
+    return out
 
 
 @router.post("/users/{user_id}/reset-password", response_model=PasswordResetOut)

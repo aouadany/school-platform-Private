@@ -147,7 +147,7 @@ async def test_the_coordinator_sees_the_roster_read_only_and_a_student_never_see
     await fill(client, w, cls, [w.s1, w.s2])
     hco, hs = await hdr(client, "coord.a@example.test"), await hdr(client, "s1.a@example.test")
     d = (await client.get(c(w.a, f"/{cls['id']}"), headers=hco)).json()
-    assert [s["display_name"] for s in d["students"]] == ["Sally Student", "Sam Student"] and d["can_edit"] is False and d["can_reset"] is True
+    assert [s["display_name"] for s in d["students"]] == ["Sally Student", "Sam Student"] and d["can_edit"] is False and all(s["can_reset"] for s in d["students"])
     me = (await client.get(c(w.a, f"/{cls['id']}"), headers=hs)).json()
     assert me["students"] is None and me["student_count"] == 0 and [t["display_name"] for t in me["teachers"]] == ["Tom Teacher"]
     for method, tail, body in (("POST", "/students", {"student_ids": [str(w.s3.id)]}), ("DELETE", f"/students/{w.s1.id}", None)):
@@ -326,6 +326,46 @@ async def test_the_reset_limits_student_role_only_and_no_other_school(client):
     await add_role(w.t1, w.a, "student")
     await fill(client, w, cls, [w.t1])
     assert (await reset(client, "t1.a@example.test", w, cls, w.t1)).status_code == 403
+
+
+async def test_can_reset_per_student_matches_what_the_server_accepts(client):
+    """Each roster row says whether THIS person may reset THAT student; the button is shown only then."""
+    w = await world()
+    cls = await new_class(client, w, teachers=(w.t1,))
+    await fill(client, w, cls, [w.s1, w.s2, w.s3])
+    await add_role(w.s2, w.b, "student")  # also in school B: teacher/coordinator/admin of A may not reset
+    await add_role(w.s3, w.a, "parent")   # not Student-role-only: teacher/coordinator may not, the admin may
+    ha = await hdr(client, "admin.a@example.test")
+
+    async def flags(who: str) -> dict[str, bool]:
+        d = (await client.get(c(w.a, f"/{cls['id']}"), headers=await hdr(client, who))).json()
+        return {s["display_name"]: s["can_reset"] for s in d["students"]}
+
+    for who in ("t1.a@example.test", "coord.a@example.test"):
+        assert await flags(who) == {"Sam Student": True, "Sally Student": False, "Stan Student": False}
+    assert await flags("admin.a@example.test") == {"Sam Student": True, "Sally Student": False, "Stan Student": True}
+    # the flag and the route agree, student by student
+    for student in (w.s1, w.s2, w.s3):
+        for who in ("t1.a@example.test", "coord.a@example.test", "admin.a@example.test"):
+            shown = (await flags(who))[student.display_name]
+            assert (await reset(client, who, w, cls, student)).status_code == (200 if shown else 403)
+    # archived class: teacher and coordinator lose the flag, the admin keeps the general rule
+    await client.patch(c(w.a, f"/{cls['id']}"), headers=ha, json={"archived": True})
+    assert not any((await flags("t1.a@example.test")).values())
+    assert not any((await flags("coord.a@example.test")).values())
+
+
+async def test_people_rows_say_whether_the_account_can_be_managed(client):
+    w = await world()
+    ha = await hdr(client, "admin.a@example.test")
+    await add_role(w.s2, w.b, "student")  # belongs to another school too: this school's admin may not manage the account
+    rows = (await client.get(f"/api/schools/{w.a.id}/users", headers=ha)).json()
+    by = {r["display_name"]: r["can_manage"] for r in rows}
+    assert by["Sam Student"] is True and by["Sally Student"] is False
+    assert by["Alice Admin"] is False  # never yourself
+    ho = await hdr(client, "owner@example.test")
+    allrows = (await client.get("/api/admin/users", headers=ho)).json()
+    assert all(r["can_manage"] is (r["role"] != "owner") for r in allrows)
 
 
 async def test_a_coordinator_resets_only_students_of_their_teachers_classes(client):

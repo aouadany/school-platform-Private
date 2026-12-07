@@ -23,8 +23,8 @@ const klass = (over: Partial<ClassRow> = {}): ClassRow => ({
   id: "c1", name: "Year 7A", grade: "7", subject: "Maths", archived: false, teachers: [TOM], student_count: 2, can_edit: false, ...over,
 });
 const detail = (over: Partial<ClassDetail> = {}): ClassDetail => ({
-  ...klass(), can_edit: true, can_reset: true,
-  students: [{ id: "k1", display_name: "Kai Kid", email: null, username: "kai.kid" }, { id: "k2", display_name: "Kim Kid", email: "kim@example.test", username: null }],
+  ...klass(), can_edit: true,
+  students: [{ id: "k1", display_name: "Kai Kid", email: null, username: "kai.kid", can_reset: true }, { id: "k2", display_name: "Kim Kid", email: "kim@example.test", username: null, can_reset: true }],
   ...over,
 });
 
@@ -125,7 +125,7 @@ describe("One class", () => {
 
   it("a coordinator sees the students and can reset, but changes nothing", async () => {
     state.roles = ["coordinator"];
-    open(detail({ can_edit: false, can_reset: true }));
+    open(detail({ can_edit: false }));
     await screen.findByText("Kai Kid");
     expect(screen.getByRole("button", { name: "Reset password of Kim Kid" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Remove/ })).toBeNull();
@@ -135,11 +135,39 @@ describe("One class", () => {
 
   it("a student sees the class and its teachers, never the students", async () => {
     state.roles = ["student"];
-    open(detail({ can_edit: false, can_reset: false, students: null, student_count: 0 }));
+    open(detail({ can_edit: false, students: null, student_count: 0 }));
     await screen.findByRole("heading", { name: /Year 7A/ });
+    expect(screen.getByRole("link", { name: "Back to my classes" }).getAttribute("href")).toBe("/my-classes");
     expect(screen.getByText(/Tom Teacher/)).toBeTruthy();
     expect(screen.queryByText("Kai Kid")).toBeNull();
     expect(screen.queryByRole("heading", { name: /Students/ })).toBeNull();
+  });
+
+  it("a student's back link goes to My classes, also while loading or when the class is not found", async () => {
+    state.roles = ["student"];
+    reply = () => json(404, { detail: "not found" });
+    at("/classes/c1");
+    const link = await screen.findByRole("link", { name: "Back to my classes" });
+    expect(link.getAttribute("href")).toBe("/my-classes");
+  });
+
+  it("Reset password shows only on the students this person may reset (per row)", async () => {
+    state.roles = ["teacher"];
+    const d = detail();
+    open({ ...d, students: [{ ...d.students![0], can_reset: true }, { ...d.students![1], can_reset: false }] });
+    await screen.findByText("Kai Kid");
+    expect(screen.getByRole("button", { name: "Reset password of Kai Kid" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reset password of Kim Kid" })).toBeNull();
+  });
+
+  it("a search with fewer than 2 letters says so and asks nothing of the server", async () => {
+    reply = (m, u) => (m === "GET" && u === "/api/schools/s1/classes/c1" ? json(200, detail()) : undefined);
+    at("/classes/c1");
+    fireEvent.change(await screen.findByLabelText(/Find a student by name/), { target: { value: "k" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByText("Type at least 2 letters.")).toBeTruthy();
+    expect(screen.queryByText("No student found.")).toBeNull();
+    expect(calls.some((c) => c.url.includes("addable-students"))).toBe(false);
   });
 
   it("an archived class offers no way to add students", async () => {
@@ -153,7 +181,7 @@ describe("One class", () => {
     reply = (m, u, body) => {
       if (m === "GET" && u === "/api/schools/s1/classes/c1") return json(200, detail());
       if (u.startsWith("/api/schools/s1/classes/c1/addable-students")) return json(200, [{ id: "k9", display_name: "Kit Kid", username: "kit.kid" }]);
-      if (m === "POST" && u === "/api/schools/s1/classes/c1/students") return json(200, detail({ student_count: 3, students: [...(detail().students ?? []), { id: "k9", display_name: "Kit Kid", email: null, username: "kit.kid" }] }));
+      if (m === "POST" && u === "/api/schools/s1/classes/c1/students") return json(200, detail({ student_count: 3, students: [...(detail().students ?? []), { id: "k9", display_name: "Kit Kid", email: null, username: "kit.kid", can_reset: true }] }));
       void body;
       return undefined;
     };

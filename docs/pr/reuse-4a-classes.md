@@ -12,13 +12,14 @@ Branch: `work/reuse-4-classes` (from main after group 3). Plan: docs/GROUP-4-PLA
 - Screens: Classes (admin, teacher, coordinator), one class page, My classes (student), "Classes" link per teacher on My teachers; navigation per role; route guards by the selected school's roles.
 - Owner rule: Edit roles asks before removing the Student role from someone with class places (any status), in our Modal, with the count; leaving the school means turning the account off (keeps history). New `class-places` count routes.
 - Dev seed now also makes four classes (three in School A, one in B).
+- Tester round 1: the back link of a student's class page goes to My classes (also while loading or on "not found"); each roster row carries `can_reset` (the same rule the reset route enforces) and People rows carry `can_manage` (`can_manage_account`), so the buttons show only where the server would accept them; a search of fewer than 2 letters says "Type at least 2 letters" (EN/FR).
 
 ## Database change (0003, additive)
 New tables `classes`, `class_teachers`, `class_students` (no existing table changes). Down drops them.
 
 ## Tests
-- Backend: 95 pass (18 new in tests/test_classes.py): creation rules, name uniqueness and archiving, who sees what, coordinator scope and read-only, roster add/remove/re-add, the picker's limits, role removal removes the person from classes, every route from the wrong school (404), database-level isolation, reset rules (teacher, coordinator, limits, power ends at once, recorded actor, password never listed or logged).
-- Frontend: 122 pass; tsc, eslint clean. New: classes list per role, class page per role, add student, reset dialog (generate and type), My classes, navigation and guards, labels on the new pages.
+- Backend: 97 pass (20 new in tests/test_classes.py): creation rules, name uniqueness and archiving, who sees what, coordinator scope and read-only, roster add/remove/re-add, the picker's limits, role removal removes the person from classes, every route from the wrong school (404), database-level isolation, reset rules (teacher, coordinator, limits, power ends at once, recorded actor, password never listed or logged).
+- Frontend: 126 pass; tsc, eslint clean. New: classes list per role, class page per role, add student, reset dialog (generate and type), My classes, navigation and guards, labels on the new pages.
 
 ## Not in this PR
 Join codes and approval (4b), Excel import (4c), assignments and content grants (later groups).

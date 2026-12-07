@@ -58,6 +58,7 @@ export const fr = {
     noTeachers: "Aucun enseignant pour le moment",
     detail: {
       back: "Toutes les classes",
+      backMine: "Retour à mes classes",
       edit: "Détails de la classe",
       save: "Enregistrer",
       saved: "Enregistré.",
@@ -80,6 +81,7 @@ export const fr = {
       addNamed: "Ajouter {{name}}",
       addHint: "Seuls les élèves de cette école qui ne sont pas dans la classe sont affichés.",
       noMatch: "Aucun élève trouvé.",
+      minLetters: "Saisissez au moins 2 lettres.",
       added: "{{name}} a été ajouté.",
     },
     mine: {

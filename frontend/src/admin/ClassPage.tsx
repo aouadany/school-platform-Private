@@ -20,6 +20,10 @@ export function ClassPage() {
   const { current, myRoles } = useSchool();
   const schoolId = current?.id;
   const isAdmin = myRoles.includes("school_admin");
+  // Where "back" goes: staff to the Classes list, a student (who has no such page) to My classes. Decided by role, so the
+  // loading and error states below send a student to the right place too.
+  const backTo = isAdmin || myRoles.includes("teacher") || myRoles.includes("coordinator") ? "/classes" : "/my-classes";
+  const backKey = backTo === "/classes" ? "classes.detail.back" : "classes.detail.backMine";
   const [cls, setCls] = useState<ClassDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -28,6 +32,7 @@ export function ClassPage() {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<StudentChoice[] | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [tooShort, setTooShort] = useState(false);
   const [picking, setPicking] = useState(false);
   const [allTeachers, setAllTeachers] = useState<TeacherRow[]>([]);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
@@ -62,8 +67,14 @@ export function ClassPage() {
     e.preventDefault();
     if (!schoolId) return;
     setNotice(null);
+    if (query.trim().length < 2) {
+      setFound(null);
+      setTooShort(true);
+      return;
+    }
+    setTooShort(false);
     try {
-      setFound(query.trim().length >= 2 ? await api.classes.findStudents(schoolId, id, query.trim()) : []);
+      setFound(await api.classes.findStudents(schoolId, id, query.trim()));
     } catch (err) {
       setError(classErrorKey(err));
     }
@@ -81,17 +92,16 @@ export function ClassPage() {
   if (!cls) {
     return (
       <main style={{ maxInlineSize: 1000, marginInline: "auto", padding: 24 }}>
-        <p><Link to="/classes">{t("classes.detail.back")}</Link></p>
+        <p><Link to={backTo}>{t(backKey)}</Link></p>
         {error ? <p role="alert" style={{ color: "var(--sp-danger)" }}>{t(error)}</p> : <p role="status">{t("common.loading")}</p>}
       </main>
     );
   }
   const sid = current.id;
   const students = cls.students;
-  const studentOnly = students === null; // a student: no roster
   return (
     <main style={{ maxInlineSize: 1000, marginInline: "auto", padding: 24 }}>
-      <p><Link to={studentOnly ? "/my-classes" : "/classes"}>{t("classes.detail.back")}</Link></p>
+      <p><Link to={backTo}>{t(backKey)}</Link></p>
       <h1>{cls.name} {cls.archived && <SpBadge tone="neutral">{t("classes.archivedBadge")}</SpBadge>}</h1>
       <p>
         {[cls.grade, cls.subject].filter(Boolean).join(" · ")}
@@ -151,7 +161,7 @@ export function ClassPage() {
                       <td style={CELL}>{s.display_name}</td>
                       <td style={CELL}>{s.email ?? s.username}</td>
                       <td style={CELL}>
-                        {cls.can_reset && (
+                        {s.can_reset && (
                           <SpButton variant="tertiary" onClick={() => setResetting({ id: s.id, display_name: s.display_name })}
                             aria-label={t("classes.detail.resetNamed", { name: s.display_name })}>
                             {t("admin.users.reset")}
@@ -185,6 +195,7 @@ export function ClassPage() {
             <SpButton type="submit">{t("admin.users.search")}</SpButton>
           </form>
           {notice && <p role="status">{notice}</p>}
+          {tooShort && <p role="status">{t("classes.detail.minLetters")}</p>}
           {found !== null && (found.length === 0 ? <p>{t("classes.detail.noMatch")}</p> : (
             <ul>
               {found.map((s) => (

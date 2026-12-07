@@ -41,7 +41,11 @@ export interface ClassRow {
 
 export interface ClassDetail extends ClassRow {
   /** null for a student: they never see the other students. */
-  students: TeacherRow[] | null;
+  students: RosterRow[] | null;
+}
+
+/** A student in a class roster; `can_reset` is the server's answer for the person looking (same rule as the reset route). */
+export interface RosterRow extends TeacherRow {
   can_reset: boolean;
 }
 
@@ -89,6 +93,8 @@ export interface UserRow {
   last_name: string | null;
   active: boolean;
   must_change_password: boolean;
+  /** The server's answer for the person looking: may they reset this account / turn it on or off? */
+  can_manage: boolean;
 }
 
 export interface ChildRow {

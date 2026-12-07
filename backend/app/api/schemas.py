@@ -209,6 +209,7 @@ class UserOut(BaseModel):
     last_name: str | None = None
     active: bool
     must_change_password: bool
+    can_manage: bool = False  # may the person looking reset this account's password / turn it on or off (can_manage_account)
 
 
 class UserCreatedOut(UserOut):
@@ -297,10 +298,13 @@ class ClassOut(BaseModel):
     can_edit: bool = False
 
 
+class RosterRowOut(TeacherOut):
+    can_reset: bool = False  # may the person looking reset THIS student's password (same rule the reset route enforces)
+
+
 class ClassDetailOut(ClassOut):
     # None for a student: a student sees the class and its teachers, never the other students.
-    students: list[TeacherOut] | None = None
-    can_reset: bool = False  # may this person reset the password of the students listed
+    students: list[RosterRowOut] | None = None
 
 
 class StudentChoiceOut(BaseModel):

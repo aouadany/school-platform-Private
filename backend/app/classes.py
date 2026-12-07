@@ -23,7 +23,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.schemas import ChildOut, ClassOut, TeacherOut
+from app.api.schemas import ChildOut, ClassOut, RosterRowOut
 from app.models import Class, ClassStudent, ClassTeacher, CoordinatorTeacher, User
 from app.school_access import Actor, can_manage_account, roles_in_school, schools_of
 
@@ -104,12 +104,15 @@ async def class_outs(session: AsyncSession, actor: Actor, classes: list[Class]) 
                      can_edit=actor.is_admin or c.id in mine) for c in classes]
 
 
-async def roster(session: AsyncSession, class_id: uuid.UUID) -> list[TeacherOut]:
-    rows = (await session.execute(
+async def roster(session: AsyncSession, actor: Actor, acc: ClassAccess) -> list[RosterRowOut]:
+    """The active students, each with ``can_reset``: the SAME rule the reset route enforces (may_reset_student), so the
+    screen shows the button only where the server would accept it."""
+    rows = list((await session.execute(
         select(User).join(ClassStudent, ClassStudent.student_id == User.id)
-        .where(ClassStudent.class_id == class_id, ClassStudent.status == "active")
-        .order_by(User.display_name, User.id))).scalars()
-    return [TeacherOut(id=u.id, display_name=u.display_name, email=u.email, username=u.username) for u in rows]
+        .where(ClassStudent.class_id == acc.cls.id, ClassStudent.status == "active")
+        .order_by(User.display_name, User.id))).scalars())
+    return [RosterRowOut(id=u.id, display_name=u.display_name, email=u.email, username=u.username,
+                         can_reset=await may_reset_student(session, actor, acc, u)) for u in rows]
 
 
 async def may_reset_student(session: AsyncSession, actor: Actor, acc: ClassAccess, student: User) -> bool:

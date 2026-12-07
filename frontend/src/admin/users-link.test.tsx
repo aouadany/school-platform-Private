@@ -9,7 +9,7 @@ import { UsersPage } from "./UsersPage";
 function row(id: string, name: string, over: Partial<UserRow> = {}): UserRow {
   return {
     id, email: `${id}@example.test`, username: null, role: "user", school_roles: [], memberships: [], children: [], parents: [], teachers: [],
-    display_name: name, first_name: name, last_name: null, active: true, must_change_password: false, ...over,
+    display_name: name, first_name: name, last_name: null, active: true, must_change_password: false, can_manage: over.role !== "owner", ...over,
   };
 }
 

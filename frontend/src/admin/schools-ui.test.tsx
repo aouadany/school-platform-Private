@@ -10,7 +10,7 @@ function row(id: string, name: string, roles: string[], over: Partial<UserRow> =
   const memberships: MembershipRow[] = roles.map((role) => ({ id: `${id}-${role}`, school_id: "s1", school_name: "School One", role }));
   return {
     id, email: `${id}@example.test`, username: null, role: "user", school_roles: roles, memberships, children: [], parents: [], teachers: [],
-    display_name: name, first_name: name, last_name: null, active: true, must_change_password: false, ...over,
+    display_name: name, first_name: name, last_name: null, active: true, must_change_password: false, can_manage: over.role !== "owner", ...over,
   };
 }
 const TEACHER = row("t1", "Tina Teacher", ["teacher"]);
@@ -61,6 +61,18 @@ describe("People page: what each kind of staff sees", () => {
     expect(itemsOf("Tina Teacher")).toEqual(["Edit roles"]);
     expect(itemsOf("Kai Kid")).toEqual(["Edit roles"]);
     expect(screen.getByText("Cora Coord").closest("tr")!.textContent).toContain("Teachers: Tina Teacher");
+  });
+
+  it("Reset password and Turn off show only on rows the server says can be managed", async () => {
+    const base = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => (
+      url.startsWith("/api/schools/s1/users") ? json(200, [TEACHER, { ...KID, can_manage: false }]) : base(url, init))));
+    render(<UsersPage schoolId="s1" myRoles={["school_admin"]} />);
+    await screen.findByText("Kai Kid");
+    expect(screen.getByRole("button", { name: "Reset password of Tina Teacher" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reset password of Kai Kid" })).toBeNull();
+    const kidRow = screen.getByText("Kai Kid").closest("tr")!;
+    expect(within(kidRow).queryByRole("button", { name: /Turn off|Turn on/ })).toBeNull();
   });
 
   it("a school admin creates every role and sees Edit roles on every row", async () => {

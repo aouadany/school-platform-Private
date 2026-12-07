@@ -281,7 +281,7 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
            onSelect: () => openRoles(u) }]
       : []),
   ];
-  const canManage = (u: UserRow) => u.role !== "owner" && isAdmin;
+  const canManage = (u: UserRow) => u.can_manage; // decided by the server (can_manage_account), never guessed here
   const roleText = (u: UserRow) =>
     schoolId === null && u.memberships.length > 0
       ? u.memberships.map((m) => `${t(`roles.${m.role}`)} · ${m.school_name}`).join(", ")

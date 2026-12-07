@@ -67,14 +67,19 @@ async def list_users(role: str | None = None, q: str | None = None, actor: Actor
         stmt = stmt.where(func.lower(User.display_name).like(like) | func.lower(func.coalesce(User.email, "")).like(like)
                           | func.lower(func.coalesce(User.username, "")).like(like))
     users = list((await session.execute(stmt)).scalars())
-    return await people.user_outs(session, users, sid)
+    outs = await people.user_outs(session, users, sid)
+    for out, u in zip(outs, users):
+        out.can_manage = await can_manage_account(session, actor, u)
+    return outs
 
 
 @router.post("/users", response_model=UserCreatedOut, status_code=status.HTTP_201_CREATED)
 async def create_user(body: UserCreateIn, actor: Actor = Depends(staff),
                       session: AsyncSession = Depends(get_session)) -> UserCreatedOut:
     user, temp = await people.create_person(session, actor, body)
-    return UserCreatedOut(**(await people.user_out(session, user, actor.school.id)).model_dump(), temporary_password=temp)
+    out = (await people.user_out(session, user, actor.school.id)).model_dump()
+    out["can_manage"] = await can_manage_account(session, actor, user)
+    return UserCreatedOut(**out, temporary_password=temp)
 
 
 @router.patch("/users/{user_id}", response_model=UserOut)
@@ -92,7 +97,9 @@ async def patch_user(user_id: uuid.UUID, body: UserPatchIn, actor: Actor = Depen
     if body.active is not None:
         await people.set_active(session, person, body.active)
     await session.commit()
-    return await people.user_out(session, person, actor.school.id)
+    out = await people.user_out(session, person, actor.school.id)
+    out.can_manage = await can_manage_account(session, actor, person)
+    return out
 
 
 @router.post("/users/{user_id}/reset-password", response_model=PasswordResetOut)

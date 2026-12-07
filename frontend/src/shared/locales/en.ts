@@ -58,6 +58,7 @@ export const en = {
     noTeachers: "No teacher yet",
     detail: {
       back: "All classes",
+      backMine: "Back to my classes",
       edit: "Class details",
       save: "Save",
       saved: "Saved.",
@@ -80,6 +81,7 @@ export const en = {
       addNamed: "Add {{name}}",
       addHint: "Only students of this school who are not in the class are shown.",
       noMatch: "No student found.",
+      minLetters: "Type at least 2 letters.",
       added: "{{name}} was added.",
     },
     mine: {
