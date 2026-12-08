@@ -13,13 +13,14 @@ All invented, all @seed.example.test.
 import asyncio
 import os
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from sqlalchemy import delete, or_, select
 
 from app import accounts, password_history, usernames
 from app.db import AsyncSessionLocal, engine
-from app.models import Class, ClassStudent, ClassTeacher, CoordinatorTeacher, Membership, ParentLink, School, User
+from app.models import Class, ClassCode, ClassStudent, ClassTeacher, CoordinatorTeacher, JoinEvent, Membership, ParentLink, School, User
 
 DOMAIN = "seed.example.test"
 SCHOOLS = ("School A", "School B")
@@ -48,7 +49,7 @@ async def _remove_demo(session) -> None:
     if schools:
         cond = or_(cond, User.home_school_id.in_(schools))
     if schools:  # classes first: a class with students cannot be deleted while they are in it
-        for model in (ClassStudent, ClassTeacher, Class):
+        for model in (JoinEvent, ClassCode, ClassStudent, ClassTeacher, Class):
             await session.execute(delete(model).where(model.school_id.in_(schools)))
     ids = list((await session.execute(select(User.id).where(cond, User.role != "owner"))).scalars())
     if ids:
@@ -109,6 +110,16 @@ async def seed(reset: bool = False) -> int:
                 session.add(ClassTeacher(class_id=c.id, school_id=c.school_id, teacher_id=made[name].id))
             for name in students:
                 session.add(ClassStudent(class_id=c.id, school_id=c.school_id, student_id=made[name].id, status="active"))
+        # Join codes (4b): 9C History (Theo, no students yet) has a live code (JOIN9C22, 7 days, 10 uses) that nobody used yet; 8B Science has a waiting
+        # request from Sam (he asked with a code; the code is not shown anywhere, only the request).
+        history, science = planned[2][0], planned[1][0]
+        session.add(ClassCode(class_id=history.id, school_id=history.school_id, code="JOIN9C22", max_uses=10,
+                              expires_at=datetime.now(timezone.utc) + timedelta(days=7), created_by=made["Theo Teacher"].id))
+        waiting = ClassStudent(class_id=science.id, school_id=science.school_id, student_id=made["Sam Student"].id, status="pending",
+                            requested_at=datetime.now(timezone.utc))
+        session.add(waiting)
+        session.add(JoinEvent(class_id=science.id, school_id=science.school_id, student_id=made["Sam Student"].id,
+                              action="requested", actor_id=made["Sam Student"].id))
         await session.commit()
 
     LOGINS_FILE.parent.mkdir(parents=True, exist_ok=True)

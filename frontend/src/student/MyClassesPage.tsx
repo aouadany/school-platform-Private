@@ -24,6 +24,7 @@ export function MyClassesPage() {
     <main style={{ maxInlineSize: 800, marginInline: "auto", padding: 24 }}>
       <h1>{t("classes.mine.title")}</h1>
       <p>{t("classes.mine.intro")}</p>
+      <p><Link to="/join">{t("nav.join")}</Link></p>
       {error && <p role="alert" style={{ color: "var(--sp-danger)" }}>{t(error)}</p>}
       {rows !== null && rows.length === 0 && <p>{t("classes.mine.none")}</p>}
       <ul>

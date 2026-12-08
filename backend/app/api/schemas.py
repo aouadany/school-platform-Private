@@ -303,6 +303,7 @@ class ClassOut(BaseModel):
     teachers: list[ChildOut] = []
     student_count: int = 0
     can_edit: bool = False
+    pending_count: int = 0  # join requests waiting for a decision (counted only for people who may decide)
 
 
 class RosterRowOut(TeacherOut):
@@ -318,3 +319,38 @@ class StudentChoiceOut(BaseModel):
     id: uuid.UUID
     display_name: str
     username: str | None = None
+
+
+# --- Join codes and requests (group 4b) ----------------------------------------------------------------------------
+
+class CodeCreateIn(BaseModel):
+    expires_in_days: int = Field(default=7, ge=1, le=90)
+    max_uses: int | None = Field(default=None, ge=1, le=1000)
+
+
+class CodeOut(BaseModel):
+    id: uuid.UUID
+    code: str
+    expires_at: str
+    max_uses: int | None = None
+    uses: int = 0
+    state: Literal["active", "expired", "used_up", "revoked"]
+
+
+class JoinIn(BaseModel):
+    code: str = Field(max_length=64)
+
+
+class JoinOut(BaseModel):
+    result: Literal["waiting", "already_in"]
+    class_name: str
+
+
+class JoinRequestOut(BaseModel):
+    """A pending request (a student's own, or one a teacher decides on)."""
+    student_id: uuid.UUID
+    display_name: str
+    username: str | None = None
+    class_id: uuid.UUID
+    class_name: str
+    requested_at: str | None = None

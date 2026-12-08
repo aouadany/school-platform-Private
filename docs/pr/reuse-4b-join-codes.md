@@ -1,0 +1,24 @@
+# PR: Group 4b, join codes, requests and approval
+
+Branch: `work/reuse-4b-join-codes` (from main after 4a). Plan: docs/GROUP-4-PLAN.md section 7. Migration: **0004** (new file, 0003 is merged): docs/migrations-sql/0004_join_codes.sql. NOT yet applied to the dev DB (waiting for the owner's OK on the SQL).
+
+## What it does
+- A teacher of a class (or a school admin) makes join codes for the class: 8 characters from an alphabet without 0, O, 1, I, L; valid 1 to 90 days (default 7); an optional number of uses (1 to 1000). Codes can be copied and revoked. The state (active, expired, used up, revoked) is written in words.
+- A signed-in student of that school types the code on "Join a class". It makes a **waiting** place; the teacher or school admin approves (the student is then in the class) or refuses. The coordinator has no part (read only).
+- Every bad code (unknown, wrong length, expired, revoked, used up, archived class, another school, not a student, or a refusal that stands) gives the SAME answer: "This code is not valid". A person who is not a student of the school gets the same answer. The code is only sent in the request body, never in an address, and is never logged.
+- Repeating a code never makes a second row or a second use; a student already in the class is told so; a student who withdrew or was removed can ask again; a refusal stands (the teacher can still add the student by hand).
+- Throttle: failed tries are counted per account and per IP in their own buckets (`join:account`, `join:ip`, same limits as sign-in, 429 with Retry-After); a good code gives its slot back. Wrong codes never use up anyone's password attempts and the reverse.
+- Two students racing for the last use: the code row is locked, exactly one wins (tested).
+- Audit: `join_events` (requested, approved, refused, withdrawn) with who did it.
+- Screens (EN/FR): class page gets "Join requests" and "Join codes" for people who may decide; Classes list shows "n waiting"; students get "Join a class" (with Withdraw). Dev seed: a live code JOIN9C22 on 9C History and a waiting request from Sam on 8B Science.
+
+## Database change (0004, additive)
+Two new tables, nothing existing is changed: `class_codes` (code unique; composite FK to (class, school); CHECKs on status, length 8, uses) and `join_events`. Down drops both. Offline SQL: docs/migrations-sql/0004_join_codes.sql.
+
+## Tests
+- Backend: 118 pass (14 new in tests/test_join_codes.py: who may make codes, pending flow and approval, repeats, refusal, every bad code identical, only students, two racing for the last use, same student at once, throttle in its own bucket, slot given back, code never logged, withdraw, who may decide, archived class, role removal, composite FK). The route-walker test still proves every school route has the school door.
+- Frontend: 169 pass (13 new in src/admin/joins-ui.test.tsx); tsc and eslint clean.
+- Dev test list: docs/test-lists/2026-12-08-join-codes.md.
+
+## Not in this PR
+Excel/CSV import (4c). Join codes that create accounts (not allowed: students are minors, no open sign-up).

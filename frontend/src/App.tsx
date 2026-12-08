@@ -17,6 +17,7 @@ import { useAuth } from "./auth/AuthContext";
 import { LoginPage } from "./auth/LoginPage";
 import { RequireRole } from "./auth/RequireRole";
 import { roleKeys } from "./auth/roles";
+import { JoinClassPage } from "./student/JoinClassPage";
 import { MyClassesPage } from "./student/MyClassesPage";
 import { SchoolProvider, useSchool } from "./schools/SchoolContext";
 import { SchoolScoped } from "./schools/SchoolScoped";
@@ -89,6 +90,7 @@ function Shell() {
           {coordinator && <Link to="/my-teachers">{t("nav.myTeachers")}</Link>}
           {classesNav && <Link to="/classes">{t("nav.classes")}</Link>}
           {studentNav && <Link to="/my-classes">{t("nav.myClasses")}</Link>}
+          {studentNav && <Link to="/join">{t("nav.join")}</Link>}
           {admin && <Link to="/school/settings">{t("admin.school.title")}</Link>}
         </nav>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
@@ -180,6 +182,14 @@ export default function App() {
             element={
               <RequireRole roles={["student"]} inSchool={["student"]}>
                 <SchoolScoped><MyClassesPage /></SchoolScoped>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/join"
+            element={
+              <RequireRole roles={["student"]} inSchool={["student"]}>
+                <SchoolScoped><JoinClassPage /></SchoolScoped>
               </RequireRole>
             }
           />

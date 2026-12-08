@@ -144,6 +144,9 @@ export function ClassesPage() {
                   <td style={CELL}>
                     <Link to={`/classes/${c.id}`} aria-label={t("classes.openNamed", { name: c.name })}>{c.name}</Link>
                     {c.subject && <div><small>{c.subject}</small></div>}
+                    {(c.pending_count ?? 0) > 0 && (
+                      <div><SpBadge tone="warning">{t("joins.waitingBadge", { count: c.pending_count })}</SpBadge></div>
+                    )}
                   </td>
                   <td style={CELL}>{c.grade ?? ""}</td>
                   <td style={CELL}>{c.teachers.length ? c.teachers.map((x) => x.display_name).join(", ") : t("classes.noTeachers")}</td>

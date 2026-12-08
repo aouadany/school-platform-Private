@@ -84,19 +84,20 @@ def window_start(now: datetime) -> datetime:
     return _EPOCH + timedelta(seconds=math.floor((now - _EPOCH).total_seconds() / width) * width)
 
 
-def _limits() -> tuple[tuple[str, int], ...]:
-    # Read at call time, so tests can lower them with monkeypatch.
-    return ((BUCKET_ACCOUNT, ACCOUNT_LIMIT), (BUCKET_IP, IP_LIMIT))
+def _limits(scope: str = "pw") -> tuple[tuple[str, int], ...]:
+    # Read at call time, so tests can lower them with monkeypatch. Another scope (join codes, group 4b) has its own
+    # two buckets with the same limits, so wrong codes never use up anyone's password attempts.
+    return ((f"{scope}:account", ACCOUNT_LIMIT), (f"{scope}:ip", IP_LIMIT))
 
 
-async def reserve(*, email: str, ip: str, now: datetime | None = None) -> Reservation:
+async def reserve(*, email: str, ip: str, now: datetime | None = None, scope: str = "pw") -> Reservation:
     """Take one slot in the account and IP buckets, or raise :class:`Throttled` and take none."""
     now = now or datetime.now(timezone.utc)
     start = window_start(now)
-    idents = {BUCKET_ACCOUNT: key_hash(email), BUCKET_IP: key_hash(ip or "unknown")}
+    idents = {f"{scope}:account": key_hash(email), f"{scope}:ip": key_hash(ip or "unknown")}
     async with AsyncSessionLocal() as s:
         # Always the same bucket order, so two reservations can never deadlock on each other's rows.
-        for bucket, limit in _limits():
+        for bucket, limit in _limits(scope):
             table = AuthRateLimit.__table__
             stmt = (
                 insert(table)
