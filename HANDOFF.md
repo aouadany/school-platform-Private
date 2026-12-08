@@ -2,7 +2,11 @@
 
 Updated by Claude Code at the end of every task. Newest first inside each section.
 
-## 4c status (2026-12-08) — READ FIRST
+## Group 5 plan (2026-12-09) — READ FIRST
+- 4c is MERGED (PR 7): phase 1 is complete. The plan for group 5 (content: owner uploads a cmi5 package, validation, storage, grants to schools, protected serving) is written in docs/GROUP-5-PLAN.md on branch work/reuse-5-content (plan only, NOT pushed, nothing built). It has 12 questions for the owner (section 2); build starts only after the answers. Suggested: 5a upload/validation/storage, 5b grants and "Our content", 5c content server and signed links; tracking (LRS, cmi5 launch) becomes its own group before assignments.
+
+## 4c status (2026-12-08) (merged)
+
 - 4b is MERGED (PR 6, tester round 2 passed). 4c (Excel / CSV import of students and teachers) is BUILT on branch work/reuse-4c-import (NOT pushed), awaiting the owner's review. NO migration, no new table. New: backend/app/roster_import.py (read file, check rows, create in one transaction, template and logins files), backend/app/api/school_import.py (GET /api/schools/{id}/import/template, POST .../preview, POST .../confirm; school admin and owner only), frontend/src/admin/ImportPage.tsx (+ importErrors.ts), nav "Import", EN/FR strings. Dependencies added: openpyxl 3.1.5 (MIT), defusedxml 0.7.1 (PSF); rules and the one difference from the plan (logins file uses explicit text cells instead of an apostrophe prefix) are the last entry in docs/DECISIONS.md. Backend 153, frontend 187 tests pass; tester round 1 fixes done (possible-duplicate warning with a required tick, Latin usernames from Arabic/accents, preview shows the username); review round 1 done (same wording for taken email/username for school admins, detail for the owner; logins file test: xlsx only, all cells text); tsc and eslint clean. PR text: docs/pr/reuse-4c-import.md; test list: docs/test-lists/2026-12-08-import.md; sample files: docs/samples/. Dev api rebuilt and restarted on the new build (old api log scanned first: clean); not clicked through in a browser by me. NEXT after the owner's OK: owner pushes and merges 4c; then group 5 (content grants) per the reuse order, after a plan for the owner.
 
 ## 4b status (2026-12-08) — earlier
