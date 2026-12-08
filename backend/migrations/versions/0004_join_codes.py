@@ -31,7 +31,7 @@ def upgrade() -> None:
     sa.Column('created_by', sa.UUID(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("status IN ('active', 'revoked')", name=op.f('ck_class_codes_status')),
-    sa.CheckConstraint('length(code) = 8', name=op.f('ck_class_codes_code_length')),
+    sa.CheckConstraint("code ~ '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$'", name=op.f('ck_class_codes_code_format')),
     sa.CheckConstraint('max_uses IS NULL OR max_uses BETWEEN 1 AND 1000', name=op.f('ck_class_codes_max_uses')),
     sa.CheckConstraint('uses >= 0', name=op.f('ck_class_codes_uses')),
     sa.ForeignKeyConstraint(['class_id', 'school_id'], ['classes.id', 'classes.school_id'], name='fk_class_codes_class_school', ondelete='CASCADE'),
@@ -58,9 +58,11 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id', name=op.f('pk_join_events'))
     )
     op.create_index('ix_join_events_class', 'join_events', ['class_id'], unique=False)
+    op.create_index('ix_join_events_student', 'join_events', ['school_id', 'student_id'], unique=False)
 
 
 def downgrade() -> None:
+    op.drop_index('ix_join_events_student', table_name='join_events')
     op.drop_index('ix_join_events_class', table_name='join_events')
     op.drop_table('join_events')
     op.drop_index('ix_class_codes_class', table_name='class_codes')

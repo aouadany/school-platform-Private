@@ -110,10 +110,10 @@ async def seed(reset: bool = False) -> int:
                 session.add(ClassTeacher(class_id=c.id, school_id=c.school_id, teacher_id=made[name].id))
             for name in students:
                 session.add(ClassStudent(class_id=c.id, school_id=c.school_id, student_id=made[name].id, status="active"))
-        # Join codes (4b): 9C History (Theo, no students yet) has a live code (JOIN9C22, 7 days, 10 uses) that nobody used yet; 8B Science has a waiting
+        # Join codes (4b): 9C History (Theo, no students yet) has a live code (JNQP9C22, 7 days, 10 uses) that nobody used yet; 8B Science has a waiting
         # request from Sam (he asked with a code; the code is not shown anywhere, only the request).
         history, science = planned[2][0], planned[1][0]
-        session.add(ClassCode(class_id=history.id, school_id=history.school_id, code="JOIN9C22", max_uses=10,
+        session.add(ClassCode(class_id=history.id, school_id=history.school_id, code="JNQP9C22", max_uses=10,
                               expires_at=datetime.now(timezone.utc) + timedelta(days=7), created_by=made["Theo Teacher"].id))
         waiting = ClassStudent(class_id=science.id, school_id=science.school_id, student_id=made["Sam Student"].id, status="pending",
                             requested_at=datetime.now(timezone.utc))

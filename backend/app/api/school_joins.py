@@ -2,8 +2,9 @@
 
 - A teacher of the class or a school admin makes and revokes codes, sees the class's requests, approves or refuses.
 - The coordinator has no part in this (read-only on classes).
-- A student redeems a code (only in a school where they hold the Student role), sees their own waiting requests and may
-  withdraw one. Every bad code gets the same answer (see app/join_codes.py)."""
+- The student's side is NOT school-scoped (``student_router``, under /api): the CODE decides the school, so a student with
+  two schools can use a code of either, whatever school the header shows. Every bad code gets the same answer
+  (see app/join_codes.py)."""
 
 import uuid
 from datetime import datetime, timezone
@@ -15,16 +16,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import classes as rules
 from app import join_codes
 from app.api.request_meta import client_ip
-from app.api.schemas import CodeCreateIn, CodeOut, JoinIn, JoinOut, JoinRequestOut
+from app.api.schemas import CodeCreateIn, CodeOut, JoinIn, JoinOut, JoinRequestOut, MyJoinOut
+from app.api.security import get_current_user
 from app.db import get_session
-from app.models import SCHOOL_ROLES, Class, ClassCode, ClassStudent, User
+from app.models import Class, ClassCode, ClassStudent, School, User
 from app.school_access import ADMIN, Actor, school_actor
 
 router = APIRouter(prefix="/api/schools/{school_id}", tags=["join codes"])
+student_router = APIRouter(prefix="/api", tags=["join a class"])
 
-ANY_ROLE = school_actor(*SCHOOL_ROLES)  # the redeem route answers a non-student like any bad code
 ANY_MEMBER = school_actor(ADMIN, "teacher", "coordinator", "student")
-STUDENT = school_actor("student")
 
 
 def _code_out(c: ClassCode, now: datetime) -> CodeOut:
@@ -116,36 +117,45 @@ async def refuse(class_id: uuid.UUID, student_id: uuid.UUID, actor: Actor = Depe
 
 # --- the student's side -------------------------------------------------------------------------------------------
 
-@router.post("/join", response_model=JoinOut)
-async def join(body: JoinIn, request: Request, actor: Actor = Depends(ANY_ROLE), session: AsyncSession = Depends(get_session)) -> JoinOut:
-    """Redeem a code. Never logs the code. Anyone who is not a student of this school gets the same answer as a bad code."""
-    if "student" not in actor.roles or actor.user.role == "owner":
+@student_router.post("/join", response_model=JoinOut)
+async def join(body: JoinIn, request: Request, user: User = Depends(get_current_user),
+               session: AsyncSession = Depends(get_session)) -> JoinOut:
+    """Redeem a code. The code decides the school (the student must hold the Student role there). Never logs the code.
+    Anyone else, the owner included, gets the same answer as a bad code."""
+    if user.role == "owner":
         raise HTTPException(status.HTTP_404_NOT_FOUND, join_codes.NOT_VALID)
-    result, name = await join_codes.redeem(session, student_id=actor.user.id, school_id=actor.school.id, raw=body.code,
-                                           ip=client_ip(request))
+    result, name = await join_codes.redeem(session, student_id=user.id, raw=body.code, ip=client_ip(request))
     return JoinOut(result=result, class_name=name)
 
 
-@router.get("/join-requests", response_model=list[JoinRequestOut])
-async def my_requests(actor: Actor = Depends(STUDENT), session: AsyncSession = Depends(get_session)) -> list[JoinRequestOut]:
+async def _mine(session: AsyncSession, user: User) -> list[MyJoinOut]:
+    """The person's own requests, in every school where they are a student: waiting, refused, or approved (their place in
+    the class came from a request). Archived classes and places that were left are not listed."""
     rows = (await session.execute(
-        select(Class, ClassStudent.requested_at).join(ClassStudent, ClassStudent.class_id == Class.id)
-        .where(ClassStudent.student_id == actor.user.id, ClassStudent.school_id == actor.school.id,
-               ClassStudent.status == "pending", Class.archived_at.is_(None))
-        .order_by(ClassStudent.requested_at, Class.name))).all()
-    return [JoinRequestOut(student_id=actor.user.id, display_name=actor.user.display_name, username=actor.user.username,
-                           class_id=c.id, class_name=c.name, requested_at=at.isoformat() if at else None) for c, at in rows]
+        select(ClassStudent, Class, School.name).join(Class, Class.id == ClassStudent.class_id)
+        .join(School, School.id == ClassStudent.school_id)
+        .where(ClassStudent.student_id == user.id, ClassStudent.requested_at.is_not(None), Class.archived_at.is_(None),
+               ClassStudent.status.in_(("pending", "refused", "active")))
+        .order_by(ClassStudent.requested_at.desc(), Class.name).limit(50))).all()
+    label = {"pending": "waiting", "refused": "refused", "active": "approved"}
+    return [MyJoinOut(class_id=c.id, class_name=c.name, school_id=cs.school_id, school_name=sn, status=label[cs.status],
+                      requested_at=cs.requested_at.isoformat() if cs.requested_at else None) for cs, c, sn in rows]
 
 
-@router.delete("/join-requests/{class_id}", response_model=list[JoinRequestOut])
-async def withdraw(class_id: uuid.UUID, actor: Actor = Depends(STUDENT), session: AsyncSession = Depends(get_session)) -> list[JoinRequestOut]:
+@student_router.get("/join-requests", response_model=list[MyJoinOut])
+async def my_requests(user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)) -> list[MyJoinOut]:
+    return await _mine(session, user)
+
+
+@student_router.delete("/join-requests/{class_id}", response_model=list[MyJoinOut])
+async def withdraw(class_id: uuid.UUID, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)) -> list[MyJoinOut]:
     row = (await session.execute(select(ClassStudent).where(
-        ClassStudent.class_id == class_id, ClassStudent.student_id == actor.user.id, ClassStudent.school_id == actor.school.id,
-        ClassStudent.status == "pending").with_for_update())).scalar_one_or_none()
+        ClassStudent.class_id == class_id, ClassStudent.student_id == user.id, ClassStudent.status == "pending")
+        .with_for_update())).scalar_one_or_none()
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no waiting request")
     cls = await session.get(Class, class_id)
-    row.status, row.decided_by, row.decided_at = "left", actor.user.id, datetime.now(timezone.utc)
-    join_codes.event(session, cls, actor.user.id, "withdrawn", actor.user.id)
+    row.status, row.decided_by, row.decided_at = "left", user.id, datetime.now(timezone.utc)
+    join_codes.event(session, cls, user.id, "withdrawn", user.id)
     await session.commit()
-    return await my_requests(actor, session)
+    return await _mine(session, user)

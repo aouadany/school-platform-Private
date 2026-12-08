@@ -50,6 +50,15 @@ export interface CodeRow {
   state: "active" | "expired" | "used_up" | "revoked";
 }
 
+export interface MyJoin {
+  class_id: string;
+  class_name: string;
+  school_id: string;
+  school_name: string;
+  status: "waiting" | "refused" | "approved";
+  requested_at: string | null;
+}
+
 export interface JoinRequest {
   student_id: string;
   display_name: string;
@@ -341,11 +350,12 @@ export const api = {
     decide: (schoolId: string, classId: string, studentId: string, approve: boolean) =>
       request<{ result: string; class_name: string }>("POST",
         `/api/schools/${schoolId}/classes/${classId}/requests/${studentId}/${approve ? "approve" : "refuse"}`),
-    redeem: (schoolId: string, code: string) =>
-      request<{ result: "waiting" | "already_in"; class_name: string }>("POST", `/api/schools/${schoolId}/join`, { code }),
-    mine: (schoolId: string) => request<JoinRequest[]>("GET", `/api/schools/${schoolId}/join-requests`),
-    withdraw: (schoolId: string, classId: string) =>
-      request<JoinRequest[]>("DELETE", `/api/schools/${schoolId}/join-requests/${classId}`),
+    /** Not school-scoped: the CODE decides the school (the student must be a student there). */
+    redeem: (code: string) =>
+      request<{ result: "waiting" | "already_in"; class_name: string }>("POST", "/api/join", { code }),
+    /** The student's own requests in every school where they are a student. */
+    mine: () => request<MyJoin[]>("GET", "/api/join-requests"),
+    withdraw: (classId: string) => request<MyJoin[]>("DELETE", `/api/join-requests/${classId}`),
   },
   schools: {
     /** Owner: every school. */

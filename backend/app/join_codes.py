@@ -1,6 +1,7 @@
 """Join codes (group 4b): making them, redeeming them, and recording decisions.
 
-Rules (owner 2026-12-07): a code works only for a signed-in person who holds the Student role in the class's school.
+Rules (owner 2026-12-07, changed 2026-12-08): the code decides the school. It works only for a signed-in person who holds the
+Student role in the class's school, whichever school the screen has selected.
 Redeeming makes a 'pending' place; a teacher of the class or a school admin approves or refuses. Every bad code (unknown,
 expired, revoked, used up, archived class, wrong school, not a student, previously refused) gives the SAME answer, so a
 code's existence is never revealed. The code itself is never logged; the throttle counts failed tries per account and
@@ -18,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth_throttle
-from app.models import Class, ClassCode, ClassStudent, JoinEvent
+from app.models import Class, ClassCode, ClassStudent, JoinEvent, Membership, School
 
 # No 0/O, 1/I/L: a code read from a board or a phone is not misread.
 ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -64,7 +65,7 @@ async def create_code(session: AsyncSession, cls: Class, creator_id: uuid.UUID, 
     raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "could not make a code, try again")
 
 
-async def redeem(session: AsyncSession, *, student_id: uuid.UUID, school_id: uuid.UUID, raw: str, ip: str) -> tuple[str, str]:
+async def redeem(session: AsyncSession, *, student_id: uuid.UUID, raw: str, ip: str) -> tuple[str, str]:
     """Returns ("waiting" | "already_in", class name) or raises 404 NOT_VALID / 429. Failed tries count against the
     throttle; a good one gives its slot back."""
     try:
@@ -79,7 +80,12 @@ async def redeem(session: AsyncSession, *, student_id: uuid.UUID, school_id: uui
         # The row is locked until commit, so two requests redeeming the last use cannot both win.
         code = (await session.execute(select(ClassCode).where(ClassCode.code == code_text).with_for_update())).scalar_one_or_none()
     cls = await session.get(Class, code.class_id) if code is not None else None
-    if code is None or cls is None or cls.school_id != school_id or cls.archived_at is not None:
+    # The CODE decides the school: the request is made there if the student holds the Student role in it (and the school is
+    # on); otherwise it is "not valid", whatever school the screen has selected.
+    school = await session.get(School, cls.school_id) if cls is not None else None
+    is_student = school is not None and school.active and (await session.execute(select(Membership.id).where(
+        Membership.user_id == student_id, Membership.school_id == school.id, Membership.role == "student"))).first() is not None
+    if code is None or cls is None or not is_student or cls.archived_at is not None:
         await session.rollback()
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_VALID)
     row = (await session.execute(select(ClassStudent).where(

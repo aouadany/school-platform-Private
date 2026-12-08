@@ -36,6 +36,7 @@ def create_app() -> FastAPI:
     app.include_router(school_people.router)
     app.include_router(school_classes.router)
     app.include_router(school_joins.router)
+    app.include_router(school_joins.student_router)
     return app
 
 

@@ -12,7 +12,8 @@ from app.join_codes import ALPHABET, NOT_VALID
 from app.models import ClassCode, ClassStudent, JoinEvent
 
 from .conftest import login, make_school, make_user
-from .test_classes import c, fill, hdr, new_class, world
+from .conftest import add_role
+from .test_classes import c, fill, hdr, new_class, new_class_b, world
 
 A_STUDENT = "s1.a@example.test"
 TOM = "t1.a@example.test"
@@ -29,8 +30,15 @@ async def make_code(client, w, cls, who=TOM, **body):
     return r.json()
 
 
-async def redeem(client, w, code, who=A_STUDENT, school=None):
-    return await client.post(j(school or w.a, "/join"), headers=await hdr(client, who), json={"code": code})
+async def redeem(client, w, code, who=A_STUDENT):
+    """The code decides the school: the route has no school in it."""
+    return await client.post("/api/join", headers=await hdr(client, who), json={"code": code})
+
+
+async def mine(client, who=A_STUDENT):
+    r = await client.get("/api/join-requests", headers=await hdr(client, who))
+    assert r.status_code == 200, r.text
+    return r.json()
 
 
 async def roster_names(client, w, cls, who=ADMIN):
@@ -73,8 +81,7 @@ async def test_redeeming_makes_a_pending_place_that_a_teacher_approves(client):
     assert await roster_names(client, w, cls) == []  # a pending student is not in the class anywhere
     assert (await client.get(c(w.a), headers=await hdr(client, A_STUDENT))).json() == []
     assert (await client.get(c(w.a, f"/{cls['id']}"), headers=await hdr(client, A_STUDENT))).status_code == 404
-    mine = await client.get(j(w.a, "/join-requests"), headers=await hdr(client, A_STUDENT))
-    assert [x["class_name"] for x in mine.json()] == ["Class 1"]
+    assert [(x["class_name"], x["status"]) for x in await mine(client)] == [("Class 1", "waiting")]
     reqs = await client.get(c(w.a, f"/{cls['id']}/requests"), headers=await hdr(client, TOM))
     assert [x["display_name"] for x in reqs.json()] == ["Sam Student"]
     assert [x["pending_count"] for x in (await client.get(c(w.a), headers=await hdr(client, TOM))).json()] == [1]
@@ -139,10 +146,8 @@ async def test_every_bad_code_gets_the_same_answer(client):
         r = await redeem(client, w, code)
         answers.append((r.status_code, r.json()["detail"]))
     assert set(answers) == {(404, NOT_VALID)}, answers
-    # a student of School B using School A's live code, on either school's door
-    b_student = "s.b@example.test"
-    assert (await redeem(client, w, live["code"], who=b_student, school=w.b)).json()["detail"] == NOT_VALID
-    assert (await redeem(client, w, live["code"], who=b_student, school=w.a)).status_code == 404  # School A does not exist for them
+    # a student of School B (no Student role in School A) using School A's live code
+    assert (await redeem(client, w, live["code"], who="s.b@example.test")).json()["detail"] == NOT_VALID
     # an expired code made valid again would work: proves the state, not the code, decided
     assert (await redeem(client, w, live["code"])).json()["result"] == "waiting"
 
@@ -167,8 +172,8 @@ async def test_two_students_racing_for_the_last_use_only_one_wins(client):
     cls = await new_class(client, w, teachers=(w.t1,))
     code = (await make_code(client, w, cls, max_uses=1))["code"]
     h1, h2 = await hdr(client, "s1.a@example.test"), await hdr(client, "s2.a@example.test")
-    r1, r2 = await asyncio.gather(client.post(j(w.a, "/join"), headers=h1, json={"code": code}),
-                                  client.post(j(w.a, "/join"), headers=h2, json={"code": code}))
+    r1, r2 = await asyncio.gather(client.post("/api/join", headers=h1, json={"code": code}),
+                                  client.post("/api/join", headers=h2, json={"code": code}))
     assert sorted([r1.status_code, r2.status_code]) == [200, 404]
     async with AsyncSessionLocal() as s:
         assert len((await s.execute(select(ClassStudent))).scalars().all()) == 1
@@ -180,7 +185,7 @@ async def test_the_same_student_twice_at_once_makes_one_row(client):
     cls = await new_class(client, w, teachers=(w.t1,))
     code = (await make_code(client, w, cls))["code"]
     h = await hdr(client, A_STUDENT)
-    rs = await asyncio.gather(*[client.post(j(w.a, "/join"), headers=h, json={"code": code}) for _ in range(4)])
+    rs = await asyncio.gather(*[client.post("/api/join", headers=h, json={"code": code}) for _ in range(4)])
     assert [r.status_code for r in rs] == [200] * 4 and {r.json()["result"] for r in rs} == {"waiting"}
     async with AsyncSessionLocal() as s:
         assert len((await s.execute(select(ClassStudent))).scalars().all()) == 1
@@ -231,16 +236,17 @@ async def test_a_student_withdraws_and_may_ask_again(client):
     code = (await make_code(client, w, cls))["code"]
     await redeem(client, w, code)
     h = await hdr(client, A_STUDENT)
-    left = await client.delete(j(w.a, f"/join-requests/{cls['id']}"), headers=h)
+    left = await client.delete(f"/api/join-requests/{cls['id']}", headers=h)
     assert left.status_code == 200 and left.json() == []
-    assert (await client.delete(j(w.a, f"/join-requests/{cls['id']}"), headers=h)).status_code == 404
+    assert (await client.delete(f"/api/join-requests/{cls['id']}", headers=h)).status_code == 404
     assert (await client.get(c(w.a, f"/{cls['id']}/requests"), headers=await hdr(client, TOM))).json() == []
     assert (await redeem(client, w, code)).json()["result"] == "waiting"
     async with AsyncSessionLocal() as s:
         acts = [e.action for e in (await s.execute(select(JoinEvent).order_by(JoinEvent.created_at))).scalars()]
         assert acts == ["requested", "withdrawn", "requested"]
-    # only students use these two routes
-    assert (await client.get(j(w.a, "/join-requests"), headers=await hdr(client, TOM))).status_code == 403
+    # a teacher has no requests of their own; nobody can withdraw someone else's
+    assert await mine(client, TOM) == []
+    assert (await client.delete(f"/api/join-requests/{cls['id']}", headers=await hdr(client, TOM))).status_code == 404
 
 
 async def test_who_may_decide_and_what_an_archived_class_allows(client):
@@ -258,7 +264,7 @@ async def test_who_may_decide_and_what_an_archived_class_allows(client):
     assert (await client.post(ask + "/approve", headers=await hdr(client, ADMIN))).status_code == 409
     assert (await client.post(c(w.a, f"/{cls['id']}/codes"), headers=await hdr(client, ADMIN), json={})).status_code == 409
     assert (await client.post(ask + "/refuse", headers=await hdr(client, ADMIN))).status_code == 200  # a refusal is still fine
-    assert (await client.get(j(w.a, "/join-requests"), headers=await hdr(client, A_STUDENT))).json() == []
+    assert await mine(client) == []  # an archived class is not listed
 
 
 async def test_removing_the_student_role_removes_the_waiting_request_and_the_database_keeps_codes_in_their_school(client):
@@ -275,3 +281,81 @@ async def test_removing_the_student_role_removes_the_waiting_request_and_the_dat
             await s.execute(text("INSERT INTO class_codes (class_id, school_id, code, expires_at) VALUES (:c, :s, 'ABCDEFGH', now())"),
                             {"c": cls["id"], "s": w.b.id})
             await s.commit()
+
+
+async def test_the_code_decides_the_school_even_for_a_student_of_two_schools(client):
+    """A student in School A AND School B: no school is named in the request, so whatever the header shows cannot matter.
+    The request is made in the code's school, and the class appears there."""
+    import uuid
+    w = await world()
+    both = await make_user("student", email="both.student@example.test", school=w.b, display_name="Bea Both")
+    await add_role(both, w.a, "student")
+    cls_a = await new_class(client, w, teachers=(w.t1,), name="A class")
+    cls_b = await new_class_b(client, w, "B class")
+    code_a = (await make_code(client, w, cls_a))["code"]
+    hb = await hdr(client, "admin.b@example.test")
+    code_b = (await client.post(c(w.b, f"/{cls_b['id']}/codes"), headers=hb, json={})).json()["code"]
+    ra = await redeem(client, w, code_a, who=both.email)
+    rb = await redeem(client, w, code_b, who=both.email)
+    assert ra.json() == {"result": "waiting", "class_name": "A class"}
+    assert rb.json() == {"result": "waiting", "class_name": "B class"}
+    got = {(x["class_name"], x["school_name"], x["status"]) for x in await mine(client, both.email)}
+    assert got == {("A class", "School A", "waiting"), ("B class", "School B", "waiting")}
+    async with AsyncSessionLocal() as s:
+        rows = {(r.class_id, r.school_id) for r in (await s.execute(select(ClassStudent).where(ClassStudent.student_id == both.id))).scalars()}
+        assert rows == {(uuid.UUID(cls_a["id"]), w.a.id), (uuid.UUID(cls_b["id"]), w.b.id)}
+    ok = await client.post(c(w.a, f"/{cls_a['id']}/requests/{both.id}/approve"), headers=await hdr(client, TOM))
+    assert ok.status_code == 200
+    got = {(x["class_name"], x["status"]) for x in await mine(client, both.email)}
+    assert got == {("A class", "approved"), ("B class", "waiting")}
+    ca = await client.get(c(w.a), headers=await hdr(client, both.email))
+    assert [x["name"] for x in ca.json()] == ["A class"]
+    # a student of only ONE school cannot use the other school's code (same answer as any bad code)
+    r = await redeem(client, w, code_b, who="s1.a@example.test")
+    assert (r.status_code, r.json()["detail"]) == (404, NOT_VALID)
+
+
+async def test_a_code_of_a_school_that_is_turned_off_is_not_valid(client):
+    w = await world()
+    cls = await new_class(client, w, teachers=(w.t1,))
+    code = (await make_code(client, w, cls))["code"]
+    async with AsyncSessionLocal() as s:
+        await s.execute(text("UPDATE schools SET active = false WHERE id = :i"), {"i": w.a.id})
+        await s.commit()
+    r = await redeem(client, w, code)
+    assert (r.status_code, r.json()["detail"]) == (404, NOT_VALID)
+
+
+async def test_a_student_sees_waiting_refused_and_approved_requests_and_the_teacher_can_add_a_refused_student(client):
+    w = await world()
+    cls = await new_class(client, w, teachers=(w.t1,), name="Y7")
+    cls2 = await new_class(client, w, teachers=(w.t1,), name="Y8")
+    cls3 = await new_class(client, w, teachers=(w.t1,), name="Y9")
+    for k in (cls, cls2, cls3):
+        await redeem(client, w, (await make_code(client, w, k))["code"])
+    await client.post(c(w.a, f"/{cls['id']}/requests/{w.s1.id}/approve"), headers=await hdr(client, TOM))
+    await client.post(c(w.a, f"/{cls2['id']}/requests/{w.s1.id}/refuse"), headers=await hdr(client, TOM))
+    got = {x["class_name"]: x["status"] for x in await mine(client)}
+    assert got == {"Y7": "approved", "Y8": "refused", "Y9": "waiting"}
+    await fill(client, w, cls2, [w.s1], who=TOM)  # the teacher adds the refused student by hand
+    assert {x["class_name"]: x["status"] for x in await mine(client)}["Y8"] == "approved"
+    # a class the student was put in by hand (never asked) is not a "request"
+    cls4 = await new_class(client, w, teachers=(w.t1,), name="Y10")
+    await fill(client, w, cls4, [w.s1])
+    assert "Y10" not in {x["class_name"] for x in await mine(client)}
+    assert await mine(client, "s2.a@example.test") == []  # lists of two students never mix
+
+
+async def test_codes_are_stored_in_capitals_and_typed_any_way(client):
+    w = await world()
+    cls = await new_class(client, w, teachers=(w.t1,))
+    code = (await make_code(client, w, cls))["code"]
+    assert code == code.upper()
+    typed = " " + code[:4].lower() + "-" + code[4:].lower() + " "
+    assert (await redeem(client, w, typed)).json()["result"] == "waiting"
+    for bad in ("abcdefgh", "ABCDEFG1", "ABCDEFGO", "ABCDEFG", "ABCDEFGHJ", "ABCD EFG"):  # the database refuses these itself
+        async with AsyncSessionLocal() as s:
+            with pytest.raises(IntegrityError):
+                await s.execute(text("INSERT INTO class_codes (class_id, school_id, code, expires_at) VALUES (:c, :s, :code, now())"),
+                                {"c": cls["id"], "s": w.a.id, "code": bad})
+                await s.commit()

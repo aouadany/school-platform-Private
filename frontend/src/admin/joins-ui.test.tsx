@@ -10,7 +10,8 @@ import { ClassesPage } from "./ClassesPage";
 
 const state = { roles: ["school_admin"] as string[] };
 const CURRENT = { id: "s1", name: "School One" };
-vi.mock("../schools/SchoolContext", () => ({ useSchool: () => ({ current: CURRENT, myRoles: state.roles }) }));
+const selectSchool = vi.fn();
+vi.mock("../schools/SchoolContext", () => ({ useSchool: () => ({ current: CURRENT, myRoles: state.roles, select: selectSchool }) }));
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -28,6 +29,8 @@ let requests: JoinRequest[];
 let codes: CodeRow[];
 let redeemStatus: number;
 let redeemResult: string;
+let mineStatus: "waiting" | "refused" | "approved" | null;
+const mineRows = () => (mineStatus ? [{ class_id: "c1", class_name: "Year 7A", school_id: "s1", school_name: "School One", status: mineStatus, requested_at: null }] : []);
 
 beforeEach(() => {
   setAccessToken("t");
@@ -36,6 +39,8 @@ beforeEach(() => {
   codes = [CODE];
   redeemStatus = 200;
   redeemResult = "waiting";
+  mineStatus = null;
+  selectSchool.mockClear();
   state.roles = ["school_admin"];
   void i18n.changeLanguage("en");
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
@@ -58,11 +63,12 @@ beforeEach(() => {
       return json(200, { result: "already_in", class_name: "Year 7A" });
     }
     if (url === "/api/schools/s1/classes" && method === "GET") return json(200, [{ ...CLASS, pending_count: 2 }]);
-    if (url === "/api/schools/s1/join" && method === "POST") {
+    if (url === "/api/join" && method === "POST") {
+      if (redeemStatus === 200 && redeemResult === "waiting") mineStatus = "waiting";
       return redeemStatus === 200 ? json(200, { result: redeemResult, class_name: "Year 7A" }) : json(redeemStatus, { detail: "this code is not valid" });
     }
-    if (url === "/api/schools/s1/join-requests" && method === "GET") return json(200, redeemStatus === 200 && redeemResult === "waiting" && calls.some((c) => c.url.endsWith("/join")) ? [REQ] : []);
-    if (url === "/api/schools/s1/join-requests/c1" && method === "DELETE") return json(200, []);
+    if (url === "/api/join-requests" && method === "GET") return json(200, mineRows());
+    if (url === "/api/join-requests/c1" && method === "DELETE") { mineStatus = null; return json(200, []); }
     return json(404, { detail: "unknown" });
   }));
 });
@@ -177,7 +183,7 @@ describe("Join a class (student)", () => {
     fireEvent.change(screen.getByLabelText("Class code"), { target: { value: "abcd 2345" } });
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
     expect(await screen.findByText("Request sent for Year 7A. Waiting for your teacher.")).toBeTruthy();
-    const post = calls.find((c) => c.method === "POST" && c.url === "/api/schools/s1/join");
+    const post = calls.find((c) => c.method === "POST" && c.url === "/api/join");
     expect(post?.body).toEqual({ code: "abcd 2345" });
     expect(calls.every((c) => !c.url.includes("ABCD") && !c.url.toLowerCase().includes("abcd"))).toBe(true); // never in an address
     expect(await screen.findByRole("button", { name: "Withdraw the request for Year 7A" })).toBeTruthy();
@@ -210,8 +216,40 @@ describe("Join a class (student)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
     fireEvent.click(await screen.findByRole("button", { name: "Withdraw the request for Year 7A" }));
     expect(await screen.findByText("Your request for Year 7A was withdrawn.")).toBeTruthy();
-    expect(calls.some((c) => c.method === "DELETE" && c.url === "/api/schools/s1/join-requests/c1")).toBe(true);
+    expect(calls.some((c) => c.method === "DELETE" && c.url === "/api/join-requests/c1")).toBe(true);
     await waitFor(() => expect(within(document.body).queryByRole("button", { name: /Withdraw the request/ })).toBeNull());
+  });
+
+  it("shows each request with its state in words: Waiting (Withdraw), Refused, Approved (a link to the class)", async () => {
+    mineStatus = "waiting";
+    const { unmount } = page();
+    expect(await screen.findByText(/Waiting for your teacher/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Withdraw the request for Year 7A" })).toBeTruthy();
+    unmount();
+    mineStatus = "refused";
+    const second = page();
+    expect(await screen.findByText(/Refused/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Withdraw/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Open Year 7A/ })).toBeNull();
+    second.unmount();
+    mineStatus = "approved";
+    page();
+    expect(await screen.findByText(/Approved/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open Year 7A" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Withdraw/ })).toBeNull();
+  });
+
+  it("does not use the school shown in the header: no school in any address, and a class of another school switches to it", async () => {
+    mineStatus = "approved";
+    const rows = [{ class_id: "cx", class_name: "Year 9B", school_id: "s2", school_name: "School Two", status: "approved", requested_at: null }];
+    const original = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) =>
+      (url === "/api/join-requests" ? json(200, rows) : original(url, init))));
+    page();
+    expect(await screen.findByText(/School Two/)).toBeTruthy(); // the school is named when it is not the one in the header
+    fireEvent.click(screen.getByRole("button", { name: "Open Year 9B" }));
+    expect(selectSchool).toHaveBeenCalledWith("s2");
+    expect(calls.every((c) => !c.url.startsWith("/api/schools/"))).toBe(true);
   });
 
   it("is in French", async () => {

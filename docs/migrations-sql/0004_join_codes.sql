@@ -15,7 +15,7 @@ CREATE TABLE class_codes (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
     CONSTRAINT pk_class_codes PRIMARY KEY (id), 
     CONSTRAINT ck_class_codes_status CHECK (status IN ('active', 'revoked')), 
-    CONSTRAINT ck_class_codes_code_length CHECK (length(code) = 8), 
+    CONSTRAINT ck_class_codes_code_format CHECK (code ~ '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$'), 
     CONSTRAINT ck_class_codes_max_uses CHECK (max_uses IS NULL OR max_uses BETWEEN 1 AND 1000), 
     CONSTRAINT ck_class_codes_uses CHECK (uses >= 0), 
     CONSTRAINT fk_class_codes_class_school FOREIGN KEY(class_id, school_id) REFERENCES classes (id, school_id) ON DELETE CASCADE, 
@@ -43,6 +43,8 @@ CREATE TABLE join_events (
 );
 
 CREATE INDEX ix_join_events_class ON join_events (class_id);
+
+CREATE INDEX ix_join_events_student ON join_events (school_id, student_id);
 
 UPDATE alembic_version SET version_num='0004' WHERE alembic_version.version_num = '0003';
 

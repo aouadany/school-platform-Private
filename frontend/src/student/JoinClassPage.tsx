@@ -1,41 +1,42 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { useSchool } from "../schools/SchoolContext";
-import { ApiError, api, type JoinRequest } from "../shared/api";
+import { ApiError, api, type MyJoin } from "../shared/api";
 import { SpButton, SpInput } from "../shared/primitives";
 
-/** A student types a join code. The answer is plain: waiting for the teacher, already in, or "not valid" (the same words
- *  for every bad code, so a code's existence is not revealed). Waiting requests can be withdrawn. */
+/** A student types a join code. The CODE decides the school (the student must be a student there), so this page does not
+ *  depend on the school chosen in the header. The answer is plain: waiting for the teacher, already in, or "not valid"
+ *  (the same words for every bad code). Below, the student's own requests with their state, in words: Waiting (with
+ *  Withdraw), Refused, Approved (with a link to the class). */
 export function JoinClassPage() {
   const { t } = useTranslation();
-  const { current } = useSchool();
-  const schoolId = current?.id;
+  const { current, select } = useSchool();
+  const nav = useNavigate();
   const [code, setCode] = useState("");
   const [message, setMessage] = useState<{ key: string; name?: string; alert: boolean } | null>(null);
-  const [waiting, setWaiting] = useState<JoinRequest[]>([]);
+  const [mine, setMine] = useState<MyJoin[]>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!schoolId) return;
     let live = true;
-    api.joins.mine(schoolId).then((r) => live && setWaiting(r)).catch(() => undefined);
+    api.joins.mine().then((r) => live && setMine(r)).catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [schoolId]);
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!schoolId || !code.trim()) return;
+    if (!code.trim()) return;
     setBusy(true);
     setMessage(null);
     try {
-      const r = await api.joins.redeem(schoolId, code);
+      const r = await api.joins.redeem(code);
       setMessage({ key: r.result === "waiting" ? "joins.student.waiting" : "joins.student.alreadyIn", name: r.class_name, alert: false });
       setCode("");
-      setWaiting(await api.joins.mine(schoolId));
+      setMine(await api.joins.mine());
     } catch (err) {
       const status = err instanceof ApiError ? err.status : 0;
       setMessage({ key: status === 429 ? "joins.student.tooMany" : status === 404 ? "joins.student.notValid" : "joins.student.failed", alert: true });
@@ -44,15 +45,22 @@ export function JoinClassPage() {
     }
   }
 
-  async function withdraw(r: JoinRequest) {
-    if (!schoolId) return;
+  async function withdraw(r: MyJoin) {
     try {
-      setWaiting(await api.joins.withdraw(schoolId, r.class_id));
+      setMine(await api.joins.withdraw(r.class_id));
       setMessage({ key: "joins.student.withdrawn", name: r.class_name, alert: false });
     } catch {
       setMessage({ key: "joins.student.failed", alert: true });
     }
   }
+
+  // The class lives under its own school: when that is not the school shown in the header, switch to it first.
+  function openClass(r: MyJoin) {
+    if (r.school_id !== current?.id) select(r.school_id);
+    nav(`/classes/${r.class_id}`);
+  }
+
+  const several = new Set(mine.map((r) => r.school_id)).size > 1 || mine.some((r) => r.school_id !== current?.id);
 
   return (
     <main style={{ maxInlineSize: 640, marginInline: "auto", padding: 24 }}>
@@ -72,16 +80,23 @@ export function JoinClassPage() {
           {t(message.key, { name: message.name })}
         </p>
       )}
-      {waiting.length > 0 && (
+      {mine.length > 0 && (
         <>
-          <h2>{t("joins.student.waitingTitle")}</h2>
-          <ul>
-            {waiting.map((r) => (
-              <li key={r.class_id}>
-                {r.class_name} — {t("joins.student.waitingFor")}{" "}
-                <SpButton variant="tertiary" onClick={() => withdraw(r)} aria-label={t("joins.student.withdrawNamed", { name: r.class_name })}>
-                  {t("joins.student.withdraw")}
-                </SpButton>
+          <h2>{t("joins.student.myRequests")}</h2>
+          <ul style={{ listStyle: "none", padding: 0 }}>
+            {mine.map((r) => (
+              <li key={r.class_id} style={{ marginBlock: 10 }}>
+                <strong>{r.class_name}</strong>{several ? ` (${r.school_name})` : ""} — {t(`joins.student.status.${r.status}`)}{" "}
+                {r.status === "waiting" && (
+                  <SpButton variant="tertiary" onClick={() => withdraw(r)} aria-label={t("joins.student.withdrawNamed", { name: r.class_name })}>
+                    {t("joins.student.withdraw")}
+                  </SpButton>
+                )}
+                {r.status === "approved" && (
+                  <SpButton variant="tertiary" onClick={() => openClass(r)} aria-label={t("joins.student.openNamed", { name: r.class_name })}>
+                    {t("joins.student.open")}
+                  </SpButton>
+                )}
               </li>
             ))}
           </ul>

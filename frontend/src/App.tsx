@@ -188,8 +188,8 @@ export default function App() {
           <Route
             path="/join"
             element={
-              <RequireRole roles={["student"]} inSchool={["student"]}>
-                <SchoolScoped><JoinClassPage /></SchoolScoped>
+              <RequireRole roles={["student"]}>
+                <JoinClassPage />
               </RequireRole>
             }
           />

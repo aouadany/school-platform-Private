@@ -354,3 +354,13 @@ class JoinRequestOut(BaseModel):
     class_id: uuid.UUID
     class_name: str
     requested_at: str | None = None
+
+
+class MyJoinOut(BaseModel):
+    """A student's own request, in any of their schools: waiting, refused or approved."""
+    class_id: uuid.UUID
+    class_name: str
+    school_id: uuid.UUID
+    school_name: str
+    status: Literal["waiting", "refused", "approved"]
+    requested_at: str | None = None

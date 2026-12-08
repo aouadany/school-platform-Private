@@ -21,7 +21,8 @@ class ClassCode(Base):
     __table_args__ = (
         UniqueConstraint("code", name="uq_class_codes_code"),
         CheckConstraint("status IN ('active', 'revoked')", name="status"),
-        CheckConstraint("length(code) = 8", name="code_length"),
+        # Stored in capitals, from the alphabet without 0 O 1 I L (app/join_codes.py ALPHABET): the database refuses any other text.
+        CheckConstraint("code ~ '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$'", name="code_format"),
         CheckConstraint("max_uses IS NULL OR max_uses BETWEEN 1 AND 1000", name="max_uses"),
         CheckConstraint("uses >= 0", name="uses"),
         ForeignKeyConstraint(["class_id", "school_id"], ["classes.id", "classes.school_id"], ondelete="CASCADE",
@@ -48,6 +49,7 @@ class JoinEvent(Base):
         ForeignKeyConstraint(["class_id", "school_id"], ["classes.id", "classes.school_id"], ondelete="RESTRICT",
                              name="fk_join_events_class_school"),
         Index("ix_join_events_class", "class_id"),
+        Index("ix_join_events_student", "school_id", "student_id"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
