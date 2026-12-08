@@ -77,6 +77,10 @@ export interface ImportRow {
   username: string;
   class_name: string;
   new_class: boolean;
+  /** The username that will be made for a student with no email and no username. */
+  generated_username: string;
+  /** A student with the same name is already there (or earlier in the file): the person must confirm. */
+  duplicate: { name: string; class_name: string | null; row: number | null } | null;
   /** Problem codes; the screen turns each into words. */
   problems: string[];
 }
@@ -88,6 +92,7 @@ export interface ImportPreview {
   rows: ImportRow[];
   new_classes: string[];
   warnings: { code: string; count: number }[];
+  duplicates: number;
   can_confirm: boolean;
 }
 
@@ -397,10 +402,10 @@ export const api = {
       form.append("file", file, file.name);
       return (await (await send("POST", `/api/schools/${schoolId}/import/preview`, undefined, form)).json()) as ImportPreview;
     },
-    confirm: async (schoolId: string, file: File, lang: "en" | "fr"): Promise<ImportDone> => {
+    confirm: async (schoolId: string, file: File, lang: "en" | "fr", duplicatesOk = false): Promise<ImportDone> => {
       const form = new FormData();
       form.append("file", file, file.name);
-      const res = await send("POST", `/api/schools/${schoolId}/import/confirm?lang=${lang}`, undefined, form);
+      const res = await send("POST", `/api/schools/${schoolId}/import/confirm?lang=${lang}${duplicatesOk ? "&duplicates_ok=true" : ""}`, undefined, form);
       const n = (h: string) => Number(res.headers.get(h) ?? 0);
       return { file: await res.blob(), students: n("X-Import-Students"), teachers: n("X-Import-Teachers"), classes: n("X-Import-Classes") };
     },

@@ -455,3 +455,81 @@ async def test_taken_email_and_username_read_the_same_for_every_school_but_the_o
     own_users = problems(await preview(client, w, users, who="owner@example.test"))
     assert own_users[2] == ["username_taken_this_school"] and own_users[3] == ["username_taken_other_school"]
     assert nobody.id  # (the account without a school exists)
+
+
+# --- possible duplicates (students with no email) and usernames from any script ----------------------------------------
+
+SAMPLE = (
+    "student,Karim,Mansour,,,Import 7A,7,",
+    "student,Léa,Fontaine,,,Import 7A,,",
+    "student,ليلى,الحسن,,,Import 7B,7,",
+    "student,Omar,Bakri,omar.bakri@example.test,,Import 7B,,",
+    "teacher,Hana,Sabbagh,hana.sabbagh@example.test,,Import 7A,,",
+)
+
+
+async def test_reimporting_the_sample_flags_the_three_students_without_email(client):
+    w = await world()
+    assert (await confirm(client, w, csv_bytes(*SAMPLE))).status_code == 200
+    again = csv_bytes("student,Karim,Mansour,,,Import 7A,,", "student,LÉA,fontaine,,,Import 7B,,", "student,ليلى,الحسن,,,Import 7A,,",
+                      "student,Omar,Bakri,omar2.bakri@example.test,,Import 7B,,")
+    r = await preview(client, w, again)
+    rows = {x["row"]: x for x in r.json()["rows"]}
+    assert r.json()["duplicates"] == 3 and r.json()["can_confirm"] is True  # a warning, not a block
+    assert rows[2]["duplicate"] == {"name": "Karim Mansour", "class_name": "Import 7A", "row": None}
+    assert rows[3]["duplicate"]["class_name"] == "Import 7A"      # accents and capitals ignored; shows where the existing one is
+    assert rows[4]["duplicate"]["class_name"] == "Import 7B"      # Arabic names compared too
+    assert rows[5]["duplicate"] is None                            # has an email: an email is its own identity
+    # Creating needs the person to say they looked.
+    before = await count(User)
+    no = await confirm(client, w, again)
+    assert no.status_code == 422 and no.json()["error_code"] == "import_needs_duplicate_ok" and await count(User) == before
+    yes = await client.post(url(w.a, "confirm") + "?duplicates_ok=true", headers=await hdr(client, "admin.a@example.test"), files={"file": ("p.csv", again)})
+    assert yes.status_code == 200 and await count(User) == before + 4
+
+
+async def test_a_duplicate_inside_the_file_and_a_student_in_no_class_are_flagged(client):
+    w = await world()  # Sam Student (s.a@) is in no class
+    r = await preview(client, w, csv_bytes("student,Rima,Khoury,,,7A,7,", "student,rima,KHOURY,,,7B,7,", "student,Sam,Student,,,7A,,"))
+    rows = {x["row"]: x for x in r.json()["rows"]}
+    assert rows[2]["duplicate"] is None
+    assert rows[3]["duplicate"] == {"name": "rima KHOURY", "class_name": "7A", "row": 2}
+    assert rows[4]["duplicate"] == {"name": "Sam Student", "class_name": None, "row": None}
+    assert r.json()["duplicates"] == 2 and r.json()["errors"] == 0
+    # A file with no possible duplicate needs no tick.
+    assert (await confirm(client, w, csv_bytes("student,Solo,Person,,,7A,7,"))).status_code == 200
+
+
+async def test_usernames_are_latin_from_accents_and_arabic_and_the_preview_shows_them(client):
+    w = await world()
+    rows = ("student,Léa,Fontaine,,,7A,7,", "student,Zoë,Müller,,,7A,,", "student,ليلى,الحسن,,,7A,,", "student,محمد,العلي,,,7A,,",
+            "student,François,Œuvre,,,7A,,")
+    r = await preview(client, w, csv_bytes(*rows))
+    made = [x["generated_username"] for x in r.json()["rows"]]
+    assert made == ["lea.fontaine", "zoe.muller", "lyla.alhsn", "mhmd.alaly", "francois.oeuvre"]
+    assert all(roster_import.usernames.valid(m) for m in made)
+    c = await confirm(client, w, csv_bytes(*rows))  # the import makes exactly the names the preview showed
+    sheet = list(load_workbook(io.BytesIO(c.content)).worksheets[0].iter_rows(values_only=True))[1:]
+    assert [x[2] for x in sheet] == made
+
+
+async def test_a_name_with_no_latin_letters_gets_student_and_four_digits_never_plain_student(client):
+    w = await world()
+    rows = ("student,李,明,,,7A,7,", "student,李,明华,,,7A,,", "student,Аня,Иванова,,,7A,,")  # Chinese, Chinese, Russian
+    r = await preview(client, w, csv_bytes(*rows))
+    made = [x["generated_username"] for x in r.json()["rows"]]
+    import re
+    assert all(re.fullmatch(r"student\d{4,}", m) for m in made) and len(set(made)) == 3 and "student" not in made
+    c = await confirm(client, w, csv_bytes(*rows))
+    assert c.status_code == 200, c.text
+    sheet = list(load_workbook(io.BytesIO(c.content)).worksheets[0].iter_rows(values_only=True))[1:]
+    assert [x[2] for x in sheet] == made  # the same names as the preview
+
+
+def test_username_rules_unit():
+    from app.usernames import base_username
+    assert base_username("ليلى", "الحسن") == "lyla.alhsn"
+    assert base_username("Léa", "") == "lea" and base_username("Éloïse", "D'Ávila") == "eloise.davila"
+    a, b = base_username("李", "明", "k1"), base_username("李", "明", "k1")
+    assert a == b and a.startswith("student") and len(a) == 11 and a != "student"
+    assert base_username("李", "明").startswith("student")  # no salt: random digits

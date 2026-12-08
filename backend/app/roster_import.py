@@ -62,6 +62,13 @@ FORMULA_START = ("=", "+", "-", "@")
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
+def name_key(first: str, last: str) -> str:
+    """A person's name for comparing: capitals, accents and Arabic marks ignored, spaces collapsed (any script)."""
+    text = unicodedata.normalize("NFKD", f"{first} {last}".casefold())
+    text = "".join(ch for ch in text if not unicodedata.combining(ch) and (ch.isalnum() or ch.isspace()))
+    return " ".join(text.split())
+
+
 def _fold(text: str) -> str:
     text = unicodedata.normalize("NFKD", (text or "").lower())
     text = "".join(ch for ch in text if not unicodedata.combining(ch))
@@ -241,6 +248,8 @@ class Checked:
     password: str  # kept in memory only, for the confirm step; never put in any response
     problems: list[str] = field(default_factory=list)
     new_class: bool = False
+    generated: str = ""  # the username that will be made (a student with no email and no username)
+    duplicate: dict | None = None  # a student with this name is already there: {name, class_name, row}
 
 
 @dataclass
@@ -248,6 +257,10 @@ class Result:
     rows: list[Checked]
     new_classes: dict[str, tuple[str, str]]  # lower-cased name -> (name as first written, grade) of classes to create
     warnings: list[dict]
+
+    @property
+    def duplicates(self) -> int:
+        return sum(1 for r in self.rows if r.duplicate)
 
     @property
     def new_class_names(self) -> list[str]:
@@ -336,6 +349,42 @@ async def check_rows(session: AsyncSession, school_id, raw: list[RawRow], detail
             elif row.grade and row.grade.lower() != grade_of[key].lower():
                 row.problems.append("class_grade_conflict")
 
+    # Possible duplicates (students with no email): the same first and last name as a student already in this school, in any
+    # class, or as an earlier student row of the same file. Not a block, but the person must confirm them.
+    existing: dict[str, list] = {}
+    for uid, first, last, display in (await session.execute(
+            select(User.id, User.first_name, User.last_name, User.display_name).join(Membership, Membership.user_id == User.id)
+            .where(Membership.school_id == school_id, Membership.role == "student"))).all():
+        existing.setdefault(name_key(first or "", last or "") if first else name_key(display or "", ""), []).append(uid)
+    classes_of: dict = {}
+    if existing:
+        ids = [u for us in existing.values() for u in us]
+        for sid, cname in (await session.execute(
+                select(ClassStudent.student_id, Class.name).join(Class, Class.id == ClassStudent.class_id)
+                .where(ClassStudent.school_id == school_id, ClassStudent.status == "active", ClassStudent.student_id.in_(ids))
+                .order_by(Class.name))).all():
+            classes_of.setdefault(sid, []).append(cname)
+    earlier: dict[str, Checked] = {}
+    for row in rows:
+        if row.role != "student" or not row.first or not row.last:
+            continue
+        key = name_key(row.first, row.last)
+        if not row.email:
+            label = f"{row.first} {row.last}"
+            if key in existing:
+                names = sorted({c for u in existing[key] for c in classes_of.get(u, [])})
+                row.duplicate = {"name": label, "class_name": ", ".join(names) or None, "row": None}
+            elif key in earlier:
+                row.duplicate = {"name": label, "class_name": earlier[key].class_name or None, "row": earlier[key].n}
+        earlier.setdefault(key, row)
+
+    # The username that will be made for a student with no email and no username (the same one the import then creates).
+    reserved = set(seen)
+    for row in rows:
+        if row.role == "student" and not row.email and not row.username:
+            row.generated = await usernames.new_username(session, row.first, row.last, reserved, salt=f"{row.first}|{row.last}|{row.n}")
+            reserved.add(row.generated)
+
     # A password shared by several rows is allowed but worth a word (amber, not blocking).
     counts: dict[str, int] = {}
     for row in rows:
@@ -379,13 +428,9 @@ async def create_people(session: AsyncSession, actor: Actor, result: Result) -> 
         by_name = {**existing, **made}
 
         # 2. the accounts (passwords are hashed four at a time: hashing is slow on purpose)
-        reserved = {x for r in rows for x in (r.email, r.username) if x}
         plan: list[tuple[Checked, str | None, str | None, str]] = []
         for r in rows:
-            username = r.username or None
-            if not r.email and not username:  # a student with no email signs in with a generated username
-                username = await usernames.new_username(session, r.first, r.last, reserved)
-                reserved.add(username)
+            username = r.username or r.generated or None  # a student with no email signs in with a generated username
             plan.append((r, r.email or None, username, r.password or generate_temp_password()))
         loop = asyncio.get_running_loop()
         built = await asyncio.gather(*(loop.run_in_executor(_POOL, partial(

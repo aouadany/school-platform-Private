@@ -34,6 +34,7 @@ export function ImportPage() {
   const [onlyProblems, setOnlyProblems] = useState(true);
   const [error, setError] = useState<{ key: string; columns?: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [dupOk, setDupOk] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const schoolId = current?.id;
 
@@ -70,10 +71,11 @@ export function ImportPage() {
     setBusy(true);
     setError(null);
     setPreview(null);
+    setDupOk(false);
     try {
       const p = await api.importer.preview(schoolId!, file);
       setPreview(p);
-      setOnlyProblems(p.errors > 0);
+      setOnlyProblems(p.errors > 0 || p.duplicates > 0);
     } catch (err) {
       fail(err);
     } finally {
@@ -82,11 +84,11 @@ export function ImportPage() {
   }
 
   async function create() {
-    if (!file || !preview?.can_confirm) return;
+    if (!file || !preview?.can_confirm || (preview.duplicates > 0 && !dupOk)) return;
     setBusy(true);
     setError(null);
     try {
-      setDone(await api.importer.confirm(schoolId!, file, lang));
+      setDone(await api.importer.confirm(schoolId!, file, lang, dupOk));
       setSaved(false);
       setPreview(null);
       setFile(null);
@@ -104,7 +106,7 @@ export function ImportPage() {
     setSaved(true);
   }
 
-  const shown = preview ? (onlyProblems ? preview.rows.filter((r) => r.problems.length > 0) : preview.rows) : [];
+  const shown = preview ? (onlyProblems ? preview.rows.filter((r) => r.problems.length > 0 || r.duplicate) : preview.rows) : [];
 
   return (
     <main style={{ padding: 24, maxInlineSize: 1100, marginInline: "auto" }}>
@@ -146,7 +148,7 @@ export function ImportPage() {
             </p>
           ))}
           {preview.errors > 0 && <p>{t("import.fixThenCheck")}</p>}
-          {preview.errors > 0 && (
+          {(preview.errors > 0 || preview.duplicates > 0) && (
             <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <input type="checkbox" checked={onlyProblems} onChange={(e) => setOnlyProblems(e.target.checked)} />
               {t("import.onlyProblems")}
@@ -171,7 +173,7 @@ export function ImportPage() {
                     <td style={CELL}>{r.row}</td>
                     <td style={CELL}>{r.role ? t(`import.role.${r.role}`) : ""}</td>
                     <td style={CELL}>{`${r.first_name} ${r.last_name}`.trim()}</td>
-                    <td style={CELL}>{r.email || r.username || t("import.generated")}</td>
+                    <td style={CELL}>{r.email || r.username || (r.generated_username ? t("import.willBe", { username: r.generated_username }) : t("import.generated"))}</td>
                     <td style={CELL}>
                       {r.class_name}
                       {r.new_class ? ` (${t("import.newClass")})` : ""}
@@ -189,14 +191,30 @@ export function ImportPage() {
                           </ul>
                         </>
                       )}
+                      {r.duplicate && (
+                        <p role="status" style={{ margin: "4px 0 0", borderInlineStart: "4px solid #b45309", paddingInlineStart: 8 }}>
+                          <strong>{t("import.warning")}</strong>{" "}
+                          {r.duplicate.row !== null
+                            ? t("import.dup.inFile", { name: r.duplicate.name, row: r.duplicate.row })
+                            : r.duplicate.class_name
+                              ? t("import.dup.inClass", { name: r.duplicate.name, class: r.duplicate.class_name })
+                              : t("import.dup.inSchool", { name: r.duplicate.name })}
+                        </p>
+                      )}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {preview.duplicates > 0 && preview.can_confirm && (
+            <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <input type="checkbox" checked={dupOk} onChange={(e) => setDupOk(e.target.checked)} />
+              {t("import.dup.confirm")}
+            </label>
+          )}
           <p>
-            <SpButton onClick={() => void create()} disabled={!preview.can_confirm || busy}>
+            <SpButton onClick={() => void create()} disabled={!preview.can_confirm || busy || (preview.duplicates > 0 && !dupOk)}>
               {t("import.create", { count: preview.total })}
             </SpButton>
           </p>

@@ -16,18 +16,18 @@ function json(status: number, body: unknown, code?: string, detail?: string): Re
 }
 
 const READY: ImportPreview = {
-  total: 2, ok: 2, errors: 0, can_confirm: true, new_classes: ["7A"], warnings: [],
+  total: 2, ok: 2, errors: 0, can_confirm: true, new_classes: ["7A"], warnings: [], duplicates: 0,
   rows: [
-    { row: 2, role: "student", first_name: "Rami", last_name: "Haddad", email: "", username: "", class_name: "7A", new_class: true, problems: [] },
-    { row: 3, role: "teacher", first_name: "Nora", last_name: "Teacher", email: "nora@example.test", username: "", class_name: "7A", new_class: true, problems: [] },
+    { row: 2, role: "student", first_name: "Rami", last_name: "Haddad", email: "", username: "", class_name: "7A", new_class: true, generated_username: "rami.haddad", duplicate: null, problems: [] },
+    { row: 3, role: "teacher", first_name: "Nora", last_name: "Teacher", email: "nora@example.test", username: "", class_name: "7A", new_class: true, generated_username: "", duplicate: null, problems: [] },
   ],
 };
 const BAD: ImportPreview = {
-  total: 3, ok: 1, errors: 2, can_confirm: false, new_classes: [], warnings: [],
+  total: 3, ok: 1, errors: 2, can_confirm: false, new_classes: [], warnings: [], duplicates: 0,
   rows: [
-    { row: 2, role: "student", first_name: "Ann", last_name: "Kid", email: "", username: "", class_name: "7A", new_class: false, problems: [] },
-    { row: 3, role: null, first_name: "Bo", last_name: "Kid", email: "", username: "", class_name: "7A", new_class: false, problems: ["unknown_role"] },
-    { row: 4, role: "student", first_name: "Cy", last_name: "Kid", email: "s.a@example.test", username: "", class_name: "", new_class: false, problems: ["email_taken", "student_no_class"] },
+    { row: 2, role: "student", first_name: "Ann", last_name: "Kid", email: "", username: "", class_name: "7A", new_class: false, generated_username: "", duplicate: null, problems: [] },
+    { row: 3, role: null, first_name: "Bo", last_name: "Kid", email: "", username: "", class_name: "7A", new_class: false, generated_username: "", duplicate: null, problems: ["unknown_role"] },
+    { row: 4, role: "student", first_name: "Cy", last_name: "Kid", email: "s.a@example.test", username: "", class_name: "", new_class: false, generated_username: "", duplicate: null, problems: ["email_taken", "student_no_class"] },
   ],
 };
 
@@ -82,7 +82,7 @@ describe("Import page", () => {
     expect(await screen.findByText("2 rows: 2 ready, 0 need fixing.")).toBeTruthy();
     expect(screen.getByText("This import will create 1 new class: 7A.")).toBeTruthy();
     expect(screen.getByText("Rami Haddad")).toBeTruthy();
-    expect(screen.getByText("(a username will be made)")).toBeTruthy();
+    expect(screen.getByText("rami.haddad (will be made)")).toBeTruthy(); // the username that will be made is shown
     expect(calls.filter((c) => c.url.includes("/confirm"))).toHaveLength(0); // checking creates nothing
     const body = calls.find((c) => c.url.endsWith("/preview"))!.body as FormData;
     expect((body.get("file") as File).name).toBe("people.csv");
@@ -159,5 +159,58 @@ describe("Import page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Créer 2 personnes" }));
     await screen.findByText("Import terminé");
     expect(calls.find((c) => c.url.startsWith("/api/schools/s1/import/confirm"))!.url).toContain("lang=fr");
+  });
+  it("flags possible duplicates in amber and needs a tick before creating", async () => {
+    const dup: ImportPreview = {
+      ...READY, duplicates: 2,
+      rows: [
+        { ...READY.rows[0], duplicate: { name: "Rami Haddad", class_name: "7A", row: null } },
+        { ...READY.rows[1], role: "student", duplicate: { name: "Rami Haddad", class_name: null, row: 2 } },
+      ],
+    };
+    previewResponse = () => json(200, dup);
+    open();
+    pick();
+    fireEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    expect(await screen.findByText("Possible duplicate: Rami Haddad is already in 7A.")).toBeTruthy();
+    expect(screen.getByText("Possible duplicate: Rami Haddad is also on row 2 of this file.")).toBeTruthy();
+    expect(screen.getAllByText("Warning:").length).toBeGreaterThan(0);
+    const create = screen.getByRole("button", { name: "Create 2 people" }) as HTMLButtonElement;
+    expect(create.disabled).toBe(true); // until the person says they checked
+    fireEvent.click(screen.getByRole("checkbox", { name: "I checked the possible duplicates; create these people anyway" }));
+    expect(create.disabled).toBe(false);
+    fireEvent.click(create);
+    await screen.findByText("Import finished");
+    expect(calls.find((c) => c.url.startsWith("/api/schools/s1/import/confirm"))!.url).toContain("duplicates_ok=true");
+  });
+
+  it("shows no duplicate tick when there is no possible duplicate", async () => {
+    open();
+    pick();
+    fireEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    await screen.findByText("2 rows: 2 ready, 0 need fixing.");
+    expect(screen.queryByRole("checkbox", { name: /possible duplicates/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Create 2 people" }));
+    await screen.findByText("Import finished");
+    expect(calls.find((c) => c.url.startsWith("/api/schools/s1/import/confirm"))!.url).not.toContain("duplicates_ok");
+  });
+
+  it("explains a refusal for unchecked duplicates", async () => {
+    open();
+    pick();
+    fireEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    await screen.findByText("2 rows: 2 ready, 0 need fixing.");
+    confirmResponse = () => json(422, {}, "import_needs_duplicate_ok");
+    fireEvent.click(screen.getByRole("button", { name: "Create 2 people" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("checked the possible duplicates");
+  });
+
+  it("shows duplicates in French", async () => {
+    await i18n.changeLanguage("fr");
+    previewResponse = () => json(200, { ...READY, duplicates: 1, rows: [{ ...READY.rows[0], duplicate: { name: "Léa Bernard", class_name: "7A", row: null } }, READY.rows[1]] });
+    open();
+    fireEvent.change(screen.getByLabelText("Fichier Excel ou CSV"), { target: { files: [new File(["x"], "c.csv")] } });
+    fireEvent.click(screen.getByRole("button", { name: "Vérifier le fichier" }));
+    expect(await screen.findByText("Doublon possible : Léa Bernard est déjà dans 7A.")).toBeTruthy();
   });
 });

@@ -11,6 +11,7 @@ const BY_CODE: Record<string, string> = {
   import_unreadable: "import.error.unreadable",
   import_has_errors: "import.error.hasErrors",
   import_conflict: "import.error.conflict",
+  import_needs_duplicate_ok: "import.error.needsDuplicateOk",
 };
 
 /** Plain-language key for an import error (never the server's own text). */

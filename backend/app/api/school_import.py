@@ -22,10 +22,11 @@ async def _upload(file: UploadFile) -> tuple[str, bytes]:
 
 def _preview(result: ri.Result) -> ImportPreviewOut:
     rows = [ImportRowOut(row=r.n, role=r.role, first_name=r.first, last_name=r.last, email=r.email, username=r.username,
-                         class_name=r.class_name, new_class=r.new_class, problems=r.problems) for r in result.rows]
+                         class_name=r.class_name, new_class=r.new_class, generated_username=r.generated, duplicate=r.duplicate,
+                         problems=r.problems) for r in result.rows]
     return ImportPreviewOut(
         total=len(rows), ok=len(rows) - result.errors, errors=result.errors, rows=rows, new_classes=result.new_class_names,
-        warnings=[ImportWarningOut(**w) for w in result.warnings], can_confirm=result.errors == 0)
+        warnings=[ImportWarningOut(**w) for w in result.warnings], duplicates=result.duplicates, can_confirm=result.errors == 0)
 
 
 @router.get("/template")
@@ -43,7 +44,7 @@ async def preview(file: UploadFile = File(...), actor: Actor = Depends(ADMIN_ONL
 
 
 @router.post("/confirm")
-async def confirm(lang: str = "en", file: UploadFile = File(...), actor: Actor = Depends(ADMIN_ONLY),
+async def confirm(lang: str = "en", duplicates_ok: bool = False, file: UploadFile = File(...), actor: Actor = Depends(ADMIN_ONLY),
                   session: AsyncSession = Depends(get_session)) -> Response:
     """Read and check the same file again; if every row is right create everything at once and return the logins file
     (once, never stored). If any row is wrong nothing is created and the preview is returned with 422."""
@@ -51,6 +52,8 @@ async def confirm(lang: str = "en", file: UploadFile = File(...), actor: Actor =
     result = await ri.check_rows(session, actor.school.id, ri.read_file(name, data), detailed=actor.is_owner)
     if result.errors:
         raise ri.CodedError(422, "import_has_errors", f"{result.errors} row(s) need fixing; nothing was created")
+    if result.duplicates and not duplicates_ok:  # the person must have looked at the possible duplicates
+        raise ri.CodedError(422, "import_needs_duplicate_ok", f"{result.duplicates} possible duplicate(s) need confirming")
     logins, counts = await ri.create_people(session, actor, result)
     return Response(ri.logins_bytes(logins, lang), media_type=ri.XLSX_TYPE, headers={
         **NO_STORE, "Content-Disposition": 'attachment; filename="logins.xlsx"',
