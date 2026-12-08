@@ -29,7 +29,7 @@ let requests: JoinRequest[];
 let codes: CodeRow[];
 let redeemStatus: number;
 let redeemResult: string;
-let mineStatus: "waiting" | "refused" | "approved" | null;
+let mineStatus: "waiting" | "refused" | "approved" | "added" | null;
 const mineRows = () => (mineStatus ? [{ class_id: "c1", class_name: "Year 7A", school_id: "s1", school_name: "School One", status: mineStatus, requested_at: null }] : []);
 
 beforeEach(() => {
@@ -196,6 +196,33 @@ describe("Join a class (student)", () => {
     fireEvent.change(screen.getByLabelText("Class code"), { target: { value: "ABCD2345" } });
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
     expect(await screen.findByText("You are already in Year 7A.")).toBeTruthy();
+  });
+
+  it("never says 'Request sent' when nothing new was sent: already asked, in English and French", async () => {
+    redeemResult = "already_asked";
+    page();
+    fireEvent.change(screen.getByLabelText("Class code"), { target: { value: "ABCD2345" } });
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    expect(await screen.findByText("You have already asked to join Year 7A. Waiting for your teacher.")).toBeTruthy();
+    expect(screen.queryByText(/Request sent/)).toBeNull();
+    cleanup();
+    await i18n.changeLanguage("fr");
+    page();
+    fireEvent.change(screen.getByLabelText("Code de la classe"), { target: { value: "ABCD2345" } });
+    fireEvent.click(screen.getByRole("button", { name: "Rejoindre" }));
+    expect(await screen.findByText("Vous avez déjà demandé à rejoindre Year 7A. En attente de votre enseignant.")).toBeTruthy();
+  });
+
+  it("a request the teacher added by hand reads 'Added by your teacher' (with the class link), not 'Approved'", async () => {
+    mineStatus = "added";
+    page();
+    expect(await screen.findByText(/Added by your teacher/)).toBeTruthy();
+    expect(screen.queryByText(/Approved/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Open Year 7A" })).toBeTruthy();
+    cleanup();
+    await i18n.changeLanguage("fr");
+    page();
+    expect(await screen.findByText(/Ajouté\(e\) par votre enseignant/)).toBeTruthy();
   });
 
   it("gives one plain message for any bad code, and a wait message when throttled", async () => {

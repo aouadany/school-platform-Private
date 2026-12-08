@@ -34,7 +34,8 @@ export function JoinClassPage() {
     setMessage(null);
     try {
       const r = await api.joins.redeem(code);
-      setMessage({ key: r.result === "waiting" ? "joins.student.waiting" : "joins.student.alreadyIn", name: r.class_name, alert: false });
+      const key = { waiting: "joins.student.waiting", already_asked: "joins.student.alreadyAsked", already_in: "joins.student.alreadyIn" }[r.result];
+      setMessage({ key, name: r.class_name, alert: false });
       setCode("");
       setMine(await api.joins.mine());
     } catch (err) {
@@ -92,7 +93,7 @@ export function JoinClassPage() {
                     {t("joins.student.withdraw")}
                   </SpButton>
                 )}
-                {r.status === "approved" && (
+                {(r.status === "approved" || r.status === "added") && (
                   <SpButton variant="tertiary" onClick={() => openClass(r)} aria-label={t("joins.student.openNamed", { name: r.class_name })}>
                     {t("joins.student.open")}
                   </SpButton>

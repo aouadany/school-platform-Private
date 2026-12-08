@@ -129,7 +129,7 @@ async def join(body: JoinIn, request: Request, user: User = Depends(get_current_
 
 
 async def _mine(session: AsyncSession, user: User) -> list[MyJoinOut]:
-    """The person's own requests, in every school where they are a student: waiting, refused, or approved (their place in
+    """The person's own requests, in every school where they are a student: waiting, refused, approved, or added by the teacher (their place in
     the class came from a request). Archived classes and places that were left are not listed."""
     rows = (await session.execute(
         select(ClassStudent, Class, School.name).join(Class, Class.id == ClassStudent.class_id)
@@ -137,8 +137,11 @@ async def _mine(session: AsyncSession, user: User) -> list[MyJoinOut]:
         .where(ClassStudent.student_id == user.id, ClassStudent.requested_at.is_not(None), Class.archived_at.is_(None),
                ClassStudent.status.in_(("pending", "refused", "active")))
         .order_by(ClassStudent.requested_at.desc(), Class.name).limit(50))).all()
-    label = {"pending": "waiting", "refused": "refused", "active": "approved"}
-    return [MyJoinOut(class_id=c.id, class_name=c.name, school_id=cs.school_id, school_name=sn, status=label[cs.status],
+    def label(cs: ClassStudent) -> str:
+        if cs.status == "active":  # approved from the request, or put in by hand (a refusal later undone, or a waiting one skipped)
+            return "added" if cs.added_by is not None else "approved"
+        return "waiting" if cs.status == "pending" else "refused"
+    return [MyJoinOut(class_id=c.id, class_name=c.name, school_id=cs.school_id, school_name=sn, status=label(cs),
                       requested_at=cs.requested_at.isoformat() if cs.requested_at else None) for cs, c, sn in rows]
 
 

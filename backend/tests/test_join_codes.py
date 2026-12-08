@@ -102,8 +102,9 @@ async def test_repeating_a_code_makes_no_second_row_and_an_active_student_is_tol
     w = await world()
     cls = await new_class(client, w, teachers=(w.t1,))
     code = (await make_code(client, w, cls, max_uses=1))["code"]
-    for _ in range(3):
-        assert (await redeem(client, w, code)).json()["result"] == "waiting"  # the code is not used up by repeats
+    got = [(await redeem(client, w, code)).json()["result"] for _ in range(3)]
+    # only the first sends anything; the repeats say "already asked" (also now that the one use is gone: a used-up code)
+    assert got == ["waiting", "already_asked", "already_asked"]
     async with AsyncSessionLocal() as s:
         assert len((await s.execute(select(ClassStudent).where(ClassStudent.student_id == w.s1.id))).scalars().all()) == 1
         assert (await s.execute(select(ClassCode.uses))).scalar_one() == 1
@@ -186,7 +187,7 @@ async def test_the_same_student_twice_at_once_makes_one_row(client):
     code = (await make_code(client, w, cls))["code"]
     h = await hdr(client, A_STUDENT)
     rs = await asyncio.gather(*[client.post("/api/join", headers=h, json={"code": code}) for _ in range(4)])
-    assert [r.status_code for r in rs] == [200] * 4 and {r.json()["result"] for r in rs} == {"waiting"}
+    assert [r.status_code for r in rs] == [200] * 4 and sorted(r.json()["result"] for r in rs) == ["already_asked"] * 3 + ["waiting"]
     async with AsyncSessionLocal() as s:
         assert len((await s.execute(select(ClassStudent))).scalars().all()) == 1
         assert (await s.execute(select(ClassCode.uses))).scalar_one() == 1
@@ -338,7 +339,7 @@ async def test_a_student_sees_waiting_refused_and_approved_requests_and_the_teac
     got = {x["class_name"]: x["status"] for x in await mine(client)}
     assert got == {"Y7": "approved", "Y8": "refused", "Y9": "waiting"}
     await fill(client, w, cls2, [w.s1], who=TOM)  # the teacher adds the refused student by hand
-    assert {x["class_name"]: x["status"] for x in await mine(client)}["Y8"] == "approved"
+    assert {x["class_name"]: x["status"] for x in await mine(client)}["Y8"] == "added"  # "Added by your teacher", not "Approved"
     # a class the student was put in by hand (never asked) is not a "request"
     cls4 = await new_class(client, w, teachers=(w.t1,), name="Y10")
     await fill(client, w, cls4, [w.s1])
@@ -359,3 +360,60 @@ async def test_codes_are_stored_in_capitals_and_typed_any_way(client):
                 await s.execute(text("INSERT INTO class_codes (class_id, school_id, code, expires_at) VALUES (:c, :s, :code, now())"),
                                 {"c": cls["id"], "s": w.a.id, "code": bad})
                 await s.commit()
+
+
+async def test_a_student_counts_once_per_code_even_if_they_withdraw_and_ask_again(client):
+    w = await world()
+    cls = await new_class(client, w, teachers=(w.t1,))
+    code = (await make_code(client, w, cls, max_uses=2))["code"]
+
+    async def withdraw():  # a fresh sign-in each time: one active session per account
+        return await client.delete(f"/api/join-requests/{cls['id']}", headers=await hdr(client, A_STUDENT))
+
+    async def uses():
+        async with AsyncSessionLocal() as s:
+            return (await s.execute(select(ClassCode.uses))).scalar_one()
+
+    for _ in range(3):  # ask, withdraw, ask, withdraw, ask ...
+        assert (await redeem(client, w, code)).json()["result"] == "waiting"
+        assert (await withdraw()).status_code == 200
+    assert await uses() == 1  # one student, one use
+    # a second student takes the other use: the code is now used up
+    assert (await redeem(client, w, code, who="s2.a@example.test")).json()["result"] == "waiting"
+    assert await uses() == 2
+    # a third student is turned away ...
+    third = await make_user("student", email="s9.a@example.test", school=w.a, display_name="Sia Student")
+    assert (await redeem(client, w, code, who=third.email)).status_code == 404
+    # ... but the first student, who already used this code, may still ask again; the use is not counted twice
+    assert (await redeem(client, w, code)).json()["result"] == "waiting"
+    assert await uses() == 2
+    async with AsyncSessionLocal() as s:  # the history still records every ask
+        acts = [e.action for e in (await s.execute(select(JoinEvent).where(JoinEvent.student_id == w.s1.id).order_by(JoinEvent.created_at))).scalars()]
+        assert acts == ["requested", "withdrawn"] * 3 + ["requested"]
+    # a different code of the same class counts again (it is a different code)
+    other = (await make_code(client, w, cls, max_uses=5))["code"]
+    await withdraw()
+    assert (await redeem(client, w, other)).json()["result"] == "waiting"
+    async with AsyncSessionLocal() as s:
+        counts = sorted((await s.execute(select(ClassCode.uses))).scalars())
+        assert counts == [1, 2]
+
+
+async def test_a_waiting_or_approved_student_gets_an_accurate_answer_whatever_the_codes_state(client):
+    w = await world()
+    cls = await new_class(client, w, teachers=(w.t1,), name="Y7")
+    made = await make_code(client, w, cls)
+    code = made["code"]
+    assert (await redeem(client, w, code)).json() == {"result": "waiting", "class_name": "Y7"}
+    again = await redeem(client, w, code)
+    assert again.json() == {"result": "already_asked", "class_name": "Y7"}
+    # the code is revoked, then expires: a waiting student is still told the truth, not "not valid"
+    await client.delete(c(w.a, f"/{cls['id']}/codes/{made['id']}"), headers=await hdr(client, TOM))
+    assert (await redeem(client, w, code)).json()["result"] == "already_asked"
+    await client.post(c(w.a, f"/{cls['id']}/requests/{w.s1.id}/approve"), headers=await hdr(client, TOM))
+    assert (await redeem(client, w, code)).json() == {"result": "already_in", "class_name": "Y7"}
+    async with AsyncSessionLocal() as s:
+        assert (await s.execute(select(ClassCode.uses))).scalar_one() == 1
+        assert len((await s.execute(select(JoinEvent).where(JoinEvent.action == "requested"))).scalars().all()) == 1
+    # a student the teacher added by hand after a refusal reads "added", one approved from the request reads "approved"
+    assert [x["status"] for x in await mine(client)] == ["approved"]

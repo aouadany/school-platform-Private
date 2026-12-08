@@ -55,7 +55,7 @@ export interface MyJoin {
   class_name: string;
   school_id: string;
   school_name: string;
-  status: "waiting" | "refused" | "approved";
+  status: "waiting" | "refused" | "approved" | "added";
   requested_at: string | null;
 }
 
@@ -352,7 +352,7 @@ export const api = {
         `/api/schools/${schoolId}/classes/${classId}/requests/${studentId}/${approve ? "approve" : "refuse"}`),
     /** Not school-scoped: the CODE decides the school (the student must be a student there). */
     redeem: (code: string) =>
-      request<{ result: "waiting" | "already_in"; class_name: string }>("POST", "/api/join", { code }),
+      request<{ result: "waiting" | "already_asked" | "already_in"; class_name: string }>("POST", "/api/join", { code }),
     /** The student's own requests in every school where they are a student. */
     mine: () => request<MyJoin[]>("GET", "/api/join-requests"),
     withdraw: (classId: string) => request<MyJoin[]>("DELETE", `/api/join-requests/${classId}`),

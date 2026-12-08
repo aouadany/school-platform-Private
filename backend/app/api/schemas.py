@@ -342,7 +342,7 @@ class JoinIn(BaseModel):
 
 
 class JoinOut(BaseModel):
-    result: Literal["waiting", "already_in"]
+    result: Literal["waiting", "already_asked", "already_in"]  # new request sent / asked before, nothing new sent / in the class
     class_name: str
 
 
@@ -362,5 +362,5 @@ class MyJoinOut(BaseModel):
     class_name: str
     school_id: uuid.UUID
     school_name: str
-    status: Literal["waiting", "refused", "approved"]
+    status: Literal["waiting", "refused", "approved", "added"]  # added = the teacher put the student in by hand
     requested_at: str | None = None

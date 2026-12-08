@@ -9,6 +9,7 @@ Branch: `work/reuse-4b-join-codes` (from main after 4a). Plan: docs/GROUP-4-PLAN
 - Repeating a code never makes a second row or a second use; a student already in the class is told so; a student who withdrew or was removed can ask again; a refusal stands (the teacher can still add the student by hand).
 - Throttle: failed tries are counted per account and per IP in their own buckets (`join:account`, `join:ip`, same limits as sign-in, 429 with Retry-After); a good code gives its slot back. Wrong codes never use up anyone's password attempts and the reverse.
 - Two students racing for the last use: the code row is locked, exactly one wins (tested).
+- Messages are exact: "Request sent" only when a new request was made; a student already waiting gets "You have already asked to join X. Waiting for your teacher." and one already in gets "You are already in X.", whatever the code's state now. A refused request that the teacher later adds by hand reads "Added by your teacher" (not "Approved"). A student counts ONCE per code: withdrawing and asking again with the same code is not counted again (read from `join_events`, no new column).
 - Students see their own requests on "Join a class" with the state in words: Waiting (Withdraw), Refused, Approved (opens the class; switches school if needed). The teacher can still add a refused student by hand.
 - Audit: `join_events` (requested, approved, refused, withdrawn) with who did it.
 - Screens (EN/FR): class page gets "Join requests" and "Join codes" for people who may decide; Classes list shows "n waiting"; students get "Join a class" (with Withdraw). Dev seed: a live code JNQP9C22 on 9C History and a waiting request from Sam on 8B Science.
@@ -17,8 +18,8 @@ Branch: `work/reuse-4b-join-codes` (from main after 4a). Plan: docs/GROUP-4-PLAN
 Two new tables, nothing existing is changed: `class_codes` (code unique and stored in capitals: CHECK `code ~ '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$'`; composite FK to (class, school); CHECKs on status, uses) and `join_events` (indexes on (class_id) and (school_id, student_id)). Applied to the dev DB. Down drops both. Offline SQL: docs/migrations-sql/0004_join_codes.sql.
 
 ## Tests
-- Backend: 122 pass (18 new in tests/test_join_codes.py: who may make codes, pending flow and approval, repeats, refusal, every bad code identical, only students, two racing for the last use, same student at once, throttle in its own bucket, slot given back, code never logged, withdraw, who may decide, archived class, role removal, composite FK). The route-walker test still proves every school route has the school door.
-- Frontend: 171 pass (15 new in src/admin/joins-ui.test.tsx); tsc and eslint clean.
+- Backend: 124 pass (20 new in tests/test_join_codes.py: who may make codes, pending flow and approval, repeats, refusal, every bad code identical, only students, two racing for the last use, same student at once, throttle in its own bucket, slot given back, code never logged, withdraw, who may decide, archived class, role removal, composite FK). The route-walker test still proves every school route has the school door.
+- Frontend: 173 pass (17 new in src/admin/joins-ui.test.tsx); tsc and eslint clean.
 - Dev test list: docs/test-lists/2026-12-08-join-codes.md.
 
 ## Not in this PR

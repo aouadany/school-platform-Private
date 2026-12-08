@@ -93,20 +93,27 @@ async def redeem(session: AsyncSession, *, student_id: uuid.UUID, raw: str, ip: 
     if row is not None and row.status in ("active", "pending"):
         # Their own place in this class: say so, whatever the code's state now (a student who used the last use and
         # presses the button again is not told "not valid"). No second row, no second use.
-        result, name = ("already_in" if row.status == "active" else "waiting"), cls.name  # read before the rollback expires them
+        # "already_in" / "already_asked": nothing new is sent, and the message says so
+        result, name = ("already_in" if row.status == "active" else "already_asked"), cls.name  # read before the rollback expires them
         await session.rollback()
         await auth_throttle.release(slot)
         return result, name
-    if state_of(code, now) != "active" or (row is not None and row.status == "refused"):
-        # expired, revoked, used up, or a refusal that stands (the teacher can still add the student by hand)
+    # One use per student per code: a student who already used THIS code (asked, withdrew, asks again) is not counted again,
+    # and is not turned away because the others have since used it up. The history (join_events) is the record.
+    counted = (await session.execute(select(JoinEvent.id).where(
+        JoinEvent.code_id == code.id, JoinEvent.student_id == student_id, JoinEvent.action == "requested").limit(1))).first() is not None
+    state = state_of(code, now)
+    if (state != "active" and not (state == "used_up" and counted)) or (row is not None and row.status == "refused"):
+        # expired, revoked, used up (for someone new), or a refusal that stands (the teacher can still add the student by hand)
         await session.rollback()
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_VALID)
     if row is None:
         session.add(ClassStudent(class_id=cls.id, school_id=cls.school_id, student_id=student_id, status="pending", requested_at=now))
     else:  # 'left' (withdrew or was removed): ask again
-        row.status, row.requested_at, row.decided_by, row.decided_at = "pending", now, None, None
+        row.status, row.requested_at, row.decided_by, row.decided_at, row.added_by = "pending", now, None, None, None
     name = cls.name
-    code.uses += 1
+    if not counted:
+        code.uses += 1
     event(session, cls, student_id, "requested", student_id, code.id)
     try:
         await session.commit()
