@@ -258,7 +258,9 @@ class Result:
         return sum(1 for r in self.rows if r.problems)
 
 
-async def check_rows(session: AsyncSession, school_id, raw: list[RawRow]) -> Result:
+async def check_rows(session: AsyncSession, school_id, raw: list[RawRow], detailed: bool = False) -> Result:
+    """``detailed`` (the platform owner only) says WHERE an already-used email or username is; a school admin gets one
+    plain answer, so a school cannot learn which emails exist elsewhere on the platform."""
     rows: list[Checked] = []
     for r in raw:
         c = r.cells
@@ -297,15 +299,22 @@ async def check_rows(session: AsyncSession, school_id, raw: list[RawRow]) -> Res
             else:
                 seen[value] = row.n
     if seen:
-        taken = set((await session.execute(
-            select(func.lower(User.email)).where(func.lower(User.email).in_(seen)))).scalars())
-        taken |= set((await session.execute(
-            select(func.lower(User.username)).where(func.lower(User.username).in_(seen)))).scalars())
+        where: dict[str, str] = {}  # taken name -> "this_school" | "other_school" | "no_school"
+        found = (await session.execute(select(User.id, func.lower(User.email), func.lower(User.username)).where(
+            func.lower(User.email).in_(seen) | func.lower(User.username).in_(seen)))).all()
+        here = set((await session.execute(select(Membership.user_id).where(
+            Membership.school_id == school_id, Membership.user_id.in_([f[0] for f in found] or [None])))).scalars())
+        everyone = set((await session.execute(select(Membership.user_id).where(
+            Membership.user_id.in_([f[0] for f in found] or [None])))).scalars())
+        for uid, email, uname in found:
+            kind = "this_school" if uid in here else "other_school" if uid in everyone else "no_school"
+            for name in (email, uname):
+                if name:
+                    where[name] = kind
         for row in rows:
-            if row.email and row.email in taken and "email_duplicate" not in row.problems:
-                row.problems.append("email_taken")
-            if row.username and row.username in taken and "username_duplicate" not in row.problems:
-                row.problems.append("username_taken")
+            for kind, value in (("email", row.email), ("username", row.username)):
+                if value and value in where and f"{kind}_duplicate" not in row.problems:
+                    row.problems.append(f"{kind}_taken_{where[value]}" if detailed else f"{kind}_taken")
 
     # Classes: an existing live class of this school is used; a new one needs a grade, the same everywhere in the file.
     live = {n.lower() for n in (await session.execute(select(Class.name).where(

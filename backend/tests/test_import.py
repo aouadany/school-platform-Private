@@ -267,8 +267,8 @@ async def test_a_database_conflict_during_confirm_rolls_everything_back(client, 
     w = await world()
     real = roster_import.check_rows
 
-    async def blind(session, school_id, raw):  # the check does not see the account that is created just after
-        res = await real(session, school_id, raw)
+    async def blind(session, school_id, raw, detailed=False):  # the check does not see the account created just after
+        res = await real(session, school_id, raw, detailed)
         await make_user("student", email="lea.bernard@example.test", school=w.b)
         return res
     monkeypatch.setattr("app.api.school_import.ri.check_rows", blind)
@@ -422,3 +422,36 @@ async def test_people_made_by_the_import_belong_only_to_the_importing_school(cli
         mem = (await s.execute(select(Membership.school_id).join(User, User.id == Membership.user_id).where(User.email == "lea.bernard@example.test"))).scalars().all()
         assert mem == [w.a.id]
         assert await s.scalar(select(func.count()).select_from(Class).where(Class.school_id == w.b.id)) == 0
+
+
+async def test_logins_file_is_xlsx_only_and_every_cell_is_a_text_cell(client):
+    w = await world()
+    r = await confirm(client, w, csv_bytes("student,Omar,Saleh,,,7A,7,=SUM(A1)xyz1234", "student,Dina,Saleh,,,7A,,-minus-pass-77",
+                                           "teacher,Tara,Teach,tara@example.test,,7A,,"))
+    assert r.status_code == 200
+    assert r.headers["content-type"] == roster_import.XLSX_TYPE and r.headers["content-disposition"].endswith('.xlsx"')
+    assert r.content.startswith(b"PK")  # a real .xlsx (zip), not text
+    wb = load_workbook(io.BytesIO(r.content))
+    assert len(wb.worksheets) == 1
+    cells = [c for row in wb.worksheets[0].iter_rows() for c in row if c.value is not None]
+    assert len(cells) == 5 * 4  # header + 3 people, 5 columns
+    assert {c.data_type for c in cells} == {"s"}  # headers, names, sign-ins, passwords, classes: all text, none a formula
+    # No other way to get the logins: there is no CSV route.
+    for tail in ("logins", "logins.csv", "confirm.csv"):
+        assert (await client.get(url(w.a, tail), headers=await hdr(client, "admin.a@example.test"))).status_code in (404, 405)
+
+
+async def test_taken_email_and_username_read_the_same_for_every_school_but_the_owner_sees_why(client):
+    w = await world()  # s.a@ is School A's student; admin.b@ is School B's admin
+    nobody = await make_user("none", email="nobody@example.test")  # an account that belongs to no school
+    rows = csv_bytes("student,Aa,One,s.a@example.test,,7A,7,", "student,Bb,Two,admin.b@example.test,,7A,7,",
+                     "student,Cc,Three,nobody@example.test,,7A,7,")
+    users = csv_bytes("student,Dd,Four,,s.a@example.test,7A,7,", "student,Ee,Five,,admin.b@example.test,7A,7,")
+    admin = problems(await preview(client, w, rows))
+    assert [admin[n] for n in (2, 3, 4)] == [["email_taken"]] * 3  # this school, another school, no school: one answer
+    assert [problems(await preview(client, w, users))[n] for n in (2, 3)] == [["username_taken"]] * 2
+    owner = problems(await preview(client, w, rows, who="owner@example.test"))
+    assert [owner[n] for n in (2, 3, 4)] == [["email_taken_this_school"], ["email_taken_other_school"], ["email_taken_no_school"]]
+    own_users = problems(await preview(client, w, users, who="owner@example.test"))
+    assert own_users[2] == ["username_taken_this_school"] and own_users[3] == ["username_taken_other_school"]
+    assert nobody.id  # (the account without a school exists)

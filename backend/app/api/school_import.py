@@ -39,7 +39,7 @@ async def preview(file: UploadFile = File(...), actor: Actor = Depends(ADMIN_ONL
                   session: AsyncSession = Depends(get_session)) -> ImportPreviewOut:
     """Check the file and say what would happen. Writes nothing."""
     name, data = await _upload(file)
-    return _preview(await ri.check_rows(session, actor.school.id, ri.read_file(name, data)))
+    return _preview(await ri.check_rows(session, actor.school.id, ri.read_file(name, data), detailed=actor.is_owner))
 
 
 @router.post("/confirm")
@@ -48,7 +48,7 @@ async def confirm(lang: str = "en", file: UploadFile = File(...), actor: Actor =
     """Read and check the same file again; if every row is right create everything at once and return the logins file
     (once, never stored). If any row is wrong nothing is created and the preview is returned with 422."""
     name, data = await _upload(file)
-    result = await ri.check_rows(session, actor.school.id, ri.read_file(name, data))
+    result = await ri.check_rows(session, actor.school.id, ri.read_file(name, data), detailed=actor.is_owner)
     if result.errors:
         raise ri.CodedError(422, "import_has_errors", f"{result.errors} row(s) need fixing; nothing was created")
     logins, counts = await ri.create_people(session, actor, result)

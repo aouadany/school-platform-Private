@@ -104,7 +104,7 @@ describe("Import page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Check the file" }));
     expect(await screen.findByText("3 rows: 1 ready, 2 need fixing.")).toBeTruthy();
     expect(screen.getByText("The role is not recognised. Use student or teacher.")).toBeTruthy();
-    expect(screen.getByText("An account already uses this email.")).toBeTruthy();
+    expect(screen.getByText("This email can't be used for a new account.")).toBeTruthy();
     expect(screen.getByText("A student needs a class.")).toBeTruthy();
     expect(screen.queryByText("Ann Kid")).toBeNull(); // only the rows that need fixing
     expect(screen.getAllByText("Needs fixing")).toHaveLength(2);    // in words, not colour alone
