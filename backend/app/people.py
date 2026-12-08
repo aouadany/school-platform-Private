@@ -15,7 +15,7 @@ from sqlalchemy.orm import aliased
 from app import accounts, password_history, sessions, usernames
 from app.api.schemas import ChildOut, MembershipOut, TeacherOut, UserCreateIn, UserOut
 from app.api.security import generate_temp_password, hash_password, temp_password_fields
-from app.models import CoordinatorTeacher, Membership, MembershipEvent, ParentLink, School, User
+from app.models import ClassStudent, CoordinatorTeacher, Membership, MembershipEvent, ParentLink, School, User
 from app.school_access import ADMIN, Actor, roles_in_school
 
 # Only the owner and school admins create people (a coordinator creates no accounts): every role.
@@ -120,6 +120,13 @@ LAST_ADMIN = "a school must keep at least one active school admin"
 UNLINK_FIRST = "Unlink the children first"
 
 
+async def class_place_count(session: AsyncSession, user_id: uuid.UUID, school_id: uuid.UUID) -> int:
+    """How many class places (ANY status, left ones too: they are history) a person has in a school. Removing their Student
+    role deletes all of them, so the screen warns first (owner rule 2026-12-07: leaving the school = turn the account off)."""
+    return (await session.execute(select(func.count()).select_from(ClassStudent).where(
+        ClassStudent.student_id == user_id, ClassStudent.school_id == school_id))).scalar_one()
+
+
 async def assigned_teachers(session: AsyncSession, school_id: uuid.UUID, coordinator_id: uuid.UUID) -> list[TeacherOut]:
     rows = (await session.execute(
         select(User).join(CoordinatorTeacher, CoordinatorTeacher.teacher_id == User.id)
@@ -207,13 +214,15 @@ async def set_active(session: AsyncSession, person: User, active: bool) -> None:
     await session.commit()
 
 
-async def reset_password(session: AsyncSession, actor_user: User, person: User, new_password: str | None) -> str:
-    """Replace the password with a TEMPORARY one (returned to be shown once); their sessions end now; the history records it."""
+async def reset_password(session: AsyncSession, actor_user: User, person: User, new_password: str | None,
+                         kind: str = "admin_reset") -> str:
+    """Replace the password with a TEMPORARY one (returned to be shown once); their sessions end now; the history records it
+    (kind "admin_reset", or "staff_reset" when a teacher or coordinator did it)."""
     temp = new_password or generate_temp_password()
     person.password_hash = hash_password(temp)
     for k, v in temp_password_fields().items():
         setattr(person, k, v)
-    password_history.record(session, user_id=person.id, actor_id=actor_user.id, kind="admin_reset")
+    password_history.record(session, user_id=person.id, actor_id=actor_user.id, kind=kind)
     await sessions.revoke_all_for_user(session, user_id=person.id, now=datetime.now(timezone.utc))
     await session.commit()
     return temp

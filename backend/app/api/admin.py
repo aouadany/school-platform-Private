@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import people
+from app import password_history, people
 from app.api.schemas import (
     ChildOut,
     MembershipOut,
@@ -55,7 +55,10 @@ async def list_users(role: str | None = None, q: str | None = None,
         like = "%" + q.strip().lower().replace("%", "").replace("_", "\\_") + "%"
         stmt = stmt.where(func.lower(User.display_name).like(like) | func.lower(func.coalesce(User.email, "")).like(like)
                           | func.lower(func.coalesce(User.username, "")).like(like))
-    return await people.user_outs(session, list((await session.execute(stmt)).scalars()))
+    outs = await people.user_outs(session, list((await session.execute(stmt)).scalars()))
+    for out in outs:
+        out.can_manage = out.role != "owner"  # the owner may manage every account except the owner account (see _person)
+    return outs
 
 
 @router.patch("/users/{user_id}", response_model=UserOut)
@@ -70,7 +73,9 @@ async def patch_user(user_id: uuid.UUID, body: UserPatchIn, session: AsyncSessio
     if body.active is not None:
         await people.set_active(session, user, body.active)
     await session.commit()
-    return await people.user_out(session, user)
+    out = await people.user_out(session, user)
+    out.can_manage = True
+    return out
 
 
 @router.post("/users/{user_id}/reset-password", response_model=PasswordResetOut)
@@ -85,9 +90,7 @@ async def reset_password(user_id: uuid.UUID, body: ResetPasswordIn, owner: User 
 async def password_history_of(user_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> list[PasswordEventOut]:
     """Date, kind and who: never the password."""
     await _person(session, user_id)
-    rows = (await session.execute(select(PasswordEvent).where(PasswordEvent.user_id == user_id)
-                                  .order_by(PasswordEvent.created_at.desc(), PasswordEvent.id))).scalars()
-    return [PasswordEventOut(kind=r.kind, actor_id=r.actor_id, created_at=r.created_at.isoformat()) for r in rows]
+    return await password_history.history_of(session, user_id)
 
 
 @router.post("/users/{user_id}/memberships", response_model=list[MembershipOut], status_code=status.HTTP_201_CREATED)
@@ -100,6 +103,13 @@ async def owner_add_role(user_id: uuid.UUID, body: OwnerRoleIn, owner: User = De
         raise HTTPException(status.HTTP_404_NOT_FOUND, "school not found")
     await people.add_role(session, Actor(owner, school, {ADMIN}), user, body.role)
     return (await people.user_out(session, user)).memberships
+
+
+@router.get("/users/{user_id}/class-places")
+async def owner_class_places(user_id: uuid.UUID, school_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> dict[str, int]:
+    """Class places (any status) of a person in one school: the warning before removing their Student role."""
+    user = await _person(session, user_id)
+    return {"count": await people.class_place_count(session, user.id, school_id)}
 
 
 @router.delete("/users/{user_id}/memberships/{membership_id}", response_model=list[MembershipOut])

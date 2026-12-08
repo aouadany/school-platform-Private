@@ -28,6 +28,40 @@ export interface SchoolSettings {
   brand_color?: string | null;
 }
 
+export interface ClassRow {
+  id: string;
+  name: string;
+  grade: string | null;
+  subject: string | null;
+  archived: boolean;
+  teachers: ChildRow[];
+  student_count: number;
+  can_edit: boolean;
+}
+
+export interface ClassDetail extends ClassRow {
+  /** null for a student: they never see the other students. */
+  students: RosterRow[] | null;
+}
+
+/** A student in a class roster; `can_reset` is the server's answer for the person looking (same rule as the reset route). */
+export interface RosterRow extends TeacherRow {
+  can_reset: boolean;
+}
+
+export interface StudentChoice {
+  id: string;
+  display_name: string;
+  username: string | null;
+}
+
+export interface ClassInput {
+  name: string;
+  grade?: string | null;
+  subject?: string | null;
+  teacher_ids?: string[];
+}
+
 export type AssetKind = "logo" | "favicon" | "sign_in_image";
 
 export interface Me {
@@ -42,6 +76,8 @@ export interface Me {
   username: string | null;
   email_unverified: boolean;
   must_change_password: boolean;
+  /** The interface language this person chose (en, fr, ar); null/absent = never chosen. */
+  language?: string | null;
 }
 
 export interface UserRow {
@@ -59,6 +95,8 @@ export interface UserRow {
   last_name: string | null;
   active: boolean;
   must_change_password: boolean;
+  /** The server's answer for the person looking: may they reset this account / turn it on or off? */
+  can_manage: boolean;
 }
 
 export interface ChildRow {
@@ -185,9 +223,20 @@ export interface PeopleApi {
   unlinkChild?: (parent_id: string, child_id: string) => Promise<{ ok: boolean }>;
   addRole: (userId: string, role: string, schoolId?: string) => Promise<MembershipRow[]>;
   removeRole: (userId: string, membershipId: string) => Promise<MembershipRow[]>;
+  /** Class places (any status) a person has in a school: the warning before removing their Student role. */
+  classPlaces: (userId: string, schoolId: string) => Promise<{ count: number }>;
   /** Coordinators' teachers (one school only). */
   listTeachers?: (coordinatorId: string) => Promise<TeacherRow[]>;
   setTeachers?: (coordinatorId: string, teacherIds: string[]) => Promise<TeacherRow[]>;
+  /** Password history: date, kind and who. Never a password. */
+  passwordHistory: (userId: string) => Promise<PasswordEventRow[]>;
+}
+
+export interface PasswordEventRow {
+  kind: "account_created" | "admin_reset" | "staff_reset" | "own_change" | "first_sign_in_change";
+  actor_id: string | null;
+  actor_name: string | null;
+  created_at: string;
 }
 
 export function peopleApi(schoolId: string | null): PeopleApi {
@@ -198,6 +247,8 @@ export function peopleApi(schoolId: string | null): PeopleApi {
       resetPassword: (id, pw) => request("POST", `/api/admin/users/${id}/reset-password`, pw ? { new_password: pw } : {}),
       addRole: (id, role, school_id) => request("POST", `/api/admin/users/${id}/memberships`, { role, school_id }),
       removeRole: (id, mid) => request("DELETE", `/api/admin/users/${id}/memberships/${mid}`),
+      classPlaces: (id, sid) => request("GET", `/api/admin/users/${id}/class-places${qs({ school_id: sid })}`),
+      passwordHistory: (id) => request("GET", `/api/admin/users/${id}/password-history`),
     };
   }
   const base = `/api/schools/${schoolId}`;
@@ -211,6 +262,8 @@ export function peopleApi(schoolId: string | null): PeopleApi {
     unlinkChild: (parent_id, child_id) => request("DELETE", `${base}/parent-links`, { parent_id, child_id }),
     addRole: (id, role) => request("POST", `${base}/users/${id}/roles`, { role }),
     removeRole: (id, mid) => request("DELETE", `${base}/users/${id}/roles/${mid}`),
+    classPlaces: (id) => request("GET", `${base}/users/${id}/class-places`),
+    passwordHistory: (id) => request("GET", `${base}/users/${id}/password-history`),
     listTeachers: (id) => request<TeacherRow[]>("GET", `${base}/users/${id}/teachers`),
     setTeachers: (id, teacher_ids) => request<TeacherRow[]>("PUT", `${base}/users/${id}/teachers`, { teacher_ids }),
   };
@@ -230,10 +283,32 @@ export const api = {
   me: () => request<Me>("GET", "/api/auth/me"),
   changePassword: (current_password: string, new_password: string) =>
     request<{ ok: boolean }>("POST", "/api/auth/change-password", { current_password, new_password }),
+  /** Save the interface language on the account (so another device shows it too). */
+  setLanguage: (language: string) => request<Me>("PATCH", "/api/auth/me/language", { language }),
   updateName: (first_name: string, last_name: string) =>
     request<Me>("PATCH", "/api/auth/me/name", { first_name, last_name }),
   /** A coordinator's own list: the teachers assigned to them in a school. */
   myTeachers: (schoolId: string) => request<TeacherRow[]>("GET", `/api/schools/${schoolId}/my-teachers`),
+  classes: {
+    list: (schoolId: string, opts: { archived?: boolean; teacherId?: string } = {}) =>
+      request<ClassRow[]>("GET", `/api/schools/${schoolId}/classes${qs({
+        include_archived: opts.archived ? "true" : "", teacher_id: opts.teacherId ?? "" })}`),
+    get: (schoolId: string, id: string) => request<ClassDetail>("GET", `/api/schools/${schoolId}/classes/${id}`),
+    create: (schoolId: string, body: ClassInput) => request<ClassDetail>("POST", `/api/schools/${schoolId}/classes`, body),
+    edit: (schoolId: string, id: string, patch: { name?: string; grade?: string | null; subject?: string | null; archived?: boolean }) =>
+      request<ClassDetail>("PATCH", `/api/schools/${schoolId}/classes/${id}`, patch),
+    setTeachers: (schoolId: string, id: string, teacher_ids: string[]) =>
+      request<ClassDetail>("PUT", `/api/schools/${schoolId}/classes/${id}/teachers`, { teacher_ids }),
+    findStudents: (schoolId: string, id: string, q: string) =>
+      request<StudentChoice[]>("GET", `/api/schools/${schoolId}/classes/${id}/addable-students${qs({ q })}`),
+    addStudents: (schoolId: string, id: string, student_ids: string[]) =>
+      request<ClassDetail>("POST", `/api/schools/${schoolId}/classes/${id}/students`, { student_ids }),
+    removeStudent: (schoolId: string, id: string, studentId: string) =>
+      request<ClassDetail>("DELETE", `/api/schools/${schoolId}/classes/${id}/students/${studentId}`),
+    resetPassword: (schoolId: string, id: string, studentId: string, pw?: string) =>
+      request<{ temporary_password: string }>("POST", `/api/schools/${schoolId}/classes/${id}/students/${studentId}/reset-password`,
+        pw ? { new_password: pw } : {}),
+  },
   schools: {
     /** Owner: every school. */
     listAll: () => request<SchoolRow[]>("GET", "/api/admin/schools"),

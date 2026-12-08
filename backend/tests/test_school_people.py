@@ -482,3 +482,36 @@ async def test_a_typed_temporary_password_follows_the_same_rules_as_a_generated_
                 assert timedelta(days=6, hours=23) < left <= timedelta(days=7)
                 events = (await s.execute(select(PasswordEvent).where(PasswordEvent.user_id == target.id))).scalars().all()
                 assert [e.kind for e in events][-1] == "admin_reset"
+
+
+async def test_password_history_shows_date_kind_and_who_never_a_password(client):
+    """A school admin sees the history of people they may manage: kind, who (a name) and date; no password anywhere."""
+    w = await world(client)
+    ha = await hdr(client, "school_admin.a@example.test")
+    made = await client.post(u(w.a), headers=ha, json={"first_name": "Nina", "role": "student"})
+    assert made.status_code == 201
+    pid, temp = made.json()["id"], made.json()["temporary_password"]
+    typed = "typed-temp-pw-123"
+    assert (await client.post(u(w.a, f"/{pid}/reset-password"), headers=ha, json={"new_password": typed})).status_code == 200
+    r = await client.get(u(w.a, f"/{pid}/password-history"), headers=ha)
+    assert r.status_code == 200
+    rows = r.json()
+    assert [x["kind"] for x in rows] == ["admin_reset", "account_created"]
+    assert {x["actor_name"] for x in rows} == {"School_Admin A"}
+    assert all(set(x) == {"kind", "actor_id", "actor_name", "created_at"} for x in rows)
+    assert temp not in r.text and typed not in r.text and "password_hash" not in r.text
+
+
+async def test_a_school_admin_cannot_read_the_password_history_of_someone_from_another_school(client):
+    w = await world(client)
+    ha = await hdr(client, "school_admin.a@example.test")
+    assert (await client.get(u(w.a, f"/{w.student_b.id}/password-history"), headers=ha)).status_code == 404
+    assert (await client.get(u(w.b, f"/{w.student_b.id}/password-history"), headers=ha)).status_code == 404
+    assert (await client.get(f"/api/admin/users/{w.student_b.id}/password-history", headers=ha)).status_code == 403
+    # a coordinator and a teacher of the same school have no history view either
+    for who in ("coordinator.a", "teacher.a"):
+        h = await hdr(client, f"{who}@example.test")
+        assert (await client.get(u(w.a, f"/{w.student_a.id}/password-history"), headers=h)).status_code == 403
+    # the owner may read anyone's
+    ho = await hdr(client, "owner@example.test")
+    assert (await client.get(f"/api/admin/users/{w.student_b.id}/password-history", headers=ho)).status_code == 200

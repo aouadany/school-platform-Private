@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { authErrorKey } from "../auth/errors";
 import { roleKeys } from "../auth/roles";
 import { useSchool } from "../schools/SchoolContext";
-import { ApiError, peopleApi, type ChildRow, type MembershipRow, type SchoolRow, type TeacherRow, type UserRow } from "../shared/api";
+import { ApiError, peopleApi, type ChildRow, type MembershipRow, type PasswordEventRow, type SchoolRow, type TeacherRow, type UserRow } from "../shared/api";
 import { Modal } from "../shared/Modal";
 import { RowMenu, type RowMenuItem } from "../shared/RowMenu";
 import { SpBadge, SpButton, SpCard, SpInput, SpSelect } from "../shared/primitives";
@@ -42,7 +42,7 @@ interface Props {
  *  what the person could not do. Source idea: learnstick e820849e frontend/src/admin/UsersPage.tsx + ResetPasswordModal.tsx
  *  (rewritten, much smaller). */
 export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const api = useMemo(() => peopleApi(schoolId), [schoolId]);
   const isAdmin = myRoles.includes("school_admin");
   const creatable = isAdmin ? ALL_ROLES : [];
@@ -204,7 +204,10 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
     }
   }
 
-  async function removeMembership(m: MembershipRow) {
+  // Removing the Student role deletes the person's class places (and their class history): ask first, in our Modal.
+  const [confirmRemove, setConfirmRemove] = useState<{ m: MembershipRow; count: number } | null>(null);
+
+  async function doRemove(m: MembershipRow) {
     if (!editing) return;
     setRolesError(null);
     try {
@@ -213,6 +216,23 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
     } catch (err) {
       setRolesError(errorKey(err));
     }
+  }
+
+  async function removeMembership(m: MembershipRow) {
+    if (!editing) return;
+    if (m.role === "student") {
+      try {
+        const { count } = await api.classPlaces(editing.id, m.school_id);
+        if (count > 0) {
+          setConfirmRemove({ m, count });
+          return;
+        }
+      } catch (err) {
+        setRolesError(errorKey(err));
+        return;
+      }
+    }
+    await doRemove(m);
   }
 
   // --- Assign teachers: a coordinator's teachers (school admin or owner, one school).
@@ -246,6 +266,18 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
     }
   }
 
+  // --- Password history: date, kind and who. The server decides who may look (people they may manage; the owner, anyone).
+  const [history, setHistory] = useState<{ who: string; rows: PasswordEventRow[] | null; error: string | null } | null>(null);
+
+  async function openHistory(u: UserRow) {
+    setHistory({ who: u.display_name, rows: null, error: null });
+    try {
+      setHistory({ who: u.display_name, rows: await api.passwordHistory(u.id), error: null });
+    } catch (err) {
+      setHistory({ who: u.display_name, rows: null, error: errorKey(err) });
+    }
+  }
+
   /** The rarer actions live under "More" on each row. */
   const moreItems = (u: UserRow): RowMenuItem[] => [
     ...(api.listChildren && has(u, "parent")
@@ -260,8 +292,12 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
       ? [{ key: "roles", label: t("admin.roles.open"), ariaLabel: t("admin.roles.openNamed", { name: u.display_name }),
            onSelect: () => openRoles(u) }]
       : []),
+    ...(u.can_manage
+      ? [{ key: "history", label: t("admin.users.history.open"), ariaLabel: t("admin.users.history.openNamed", { name: u.display_name }),
+           onSelect: () => void openHistory(u) }]
+      : []),
   ];
-  const canManage = (u: UserRow) => u.role !== "owner" && isAdmin;
+  const canManage = (u: UserRow) => u.can_manage; // decided by the server (can_manage_account), never guessed here
   const roleText = (u: UserRow) =>
     schoolId === null && u.memberships.length > 0
       ? u.memberships.map((m) => `${t(`roles.${m.role}`)} · ${m.school_name}`).join(", ")
@@ -477,6 +513,17 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
         <SpButton onClick={addMembership} disabled={!addRole || (schoolId === null && !addSchool)}>{t("admin.roles.addSubmit")}</SpButton>
       </Modal>
       <Modal
+        open={confirmRemove !== null}
+        onClose={() => setConfirmRemove(null)}
+        title={t("admin.roles.studentConfirm.title", { name: editing?.display_name })}
+        footer={<SpButton variant="secondary" onClick={() => setConfirmRemove(null)}>{t("dialog.cancel")}</SpButton>}
+      >
+        <p>{t("admin.roles.studentConfirm.body", { count: confirmRemove?.count ?? 0 })}</p>
+        <SpButton onClick={() => { const m = confirmRemove?.m; setConfirmRemove(null); if (m) void doRemove(m); }}>
+          {t("admin.roles.studentConfirm.confirm")}
+        </SpButton>
+      </Modal>
+      <Modal
         open={reveal !== null}
         onClose={() => setReveal(null)}
         title={t("admin.users.revealTitle")}
@@ -493,6 +540,39 @@ export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
           </>
         )}
         <p>{t("admin.users.revealNote")}</p>
+      </Modal>
+      <Modal
+        open={history !== null}
+        onClose={() => setHistory(null)}
+        title={t("admin.users.history.title", { name: history?.who })}
+        footer={<SpButton onClick={() => setHistory(null)}>{t("dialog.close")}</SpButton>}
+      >
+        {history?.error && <p role="alert" style={{ color: "var(--sp-danger)" }}>{t(history.error)}</p>}
+        {history?.rows && history.rows.length === 0 && <p>{t("admin.users.history.none")}</p>}
+        {history?.rows && history.rows.length > 0 && (
+          <table style={{ inlineSize: "100%", borderCollapse: "collapse" }}>
+            <thead>
+              <tr>
+                <th scope="col" style={CELL}>{t("admin.users.history.date")}</th>
+                <th scope="col" style={CELL}>{t("admin.users.history.kind")}</th>
+                <th scope="col" style={CELL}>{t("admin.users.history.by")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {history.rows.map((r, i) => (
+                <tr key={i}>
+                  <td style={CELL}>{new Date(r.created_at).toLocaleString(i18n.language)}</td>
+                  <td style={CELL}>{t(`admin.users.history.${r.kind}`)}</td>
+                  <td style={CELL}>
+                    {r.actor_name ?? (r.kind === "own_change" || r.kind === "first_sign_in_change"
+                      ? t("admin.users.history.bySelf") : t("admin.users.history.byUnknown"))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <p><small>{t("admin.users.history.note")}</small></p>
       </Modal>
       <Modal
         open={resetting !== null}

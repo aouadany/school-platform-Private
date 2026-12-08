@@ -48,6 +48,8 @@ beforeEach(() => {
     if (url === "/api/auth/me") return json(200, who);
     if (url === "/api/admin/schools") return json(200, SCHOOLS);
     if (url.includes("/users") || url.includes("/teachers")) return json(200, []);
+    if (url.includes("/classes/c1")) return json(200, { id: "c1", name: "Year 7A", grade: null, subject: null, archived: false, teachers: [], student_count: 0, can_edit: true, can_reset: true, students: [] });
+    if (url.includes("/classes")) return json(200, []);
     return json(404, { detail: "unknown" });
   }));
 });
@@ -88,7 +90,7 @@ describe("every form control has a label", () => {
       if (url === "/api/auth/me") return json(200, who);
       if (url.includes("/users")) return json(200, [{
         id: "t1", email: "t@example.test", username: null, role: "user", school_roles: ["teacher"], memberships: [], children: [], parents: [],
-        teachers: [], display_name: "Tina Teacher", first_name: "Tina", last_name: null, active: true, must_change_password: false,
+        teachers: [], display_name: "Tina Teacher", first_name: "Tina", last_name: null, active: true, must_change_password: false, can_manage: true,
       }]);
       return json(404, { detail: "unknown" });
     }));
@@ -110,6 +112,17 @@ describe("every form control has a label", () => {
     const login = open("/login");
     await screen.findByLabelText("Email or username");
     expect(unlabelled(login.container)).toEqual([]);
+  });
+
+  it("Classes (admin): the create form, and a class page with its edit and add-student forms", async () => {
+    who = me("user");
+    const list = open("/classes");
+    await screen.findByLabelText("Class name");
+    expect(unlabelled(list.container)).toEqual([]);
+    list.unmount();
+    const one = open("/classes/c1");
+    await screen.findByLabelText(/Find a student by name/);
+    expect(unlabelled(one.container)).toEqual([]);
   });
 
   it("My account and Change password", async () => {

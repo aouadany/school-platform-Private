@@ -3,6 +3,7 @@ auth and user-management shapes; that file was shared by every router)."""
 
 import re
 import uuid
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -139,6 +140,11 @@ class MeOut(BaseModel):
     username: str | None = None
     email_unverified: bool = False
     must_change_password: bool = False
+    language: str | None = None  # the interface language this person chose (en, fr, ar); None = never chosen
+
+
+class MyLanguageIn(BaseModel):
+    language: Literal["en", "fr", "ar"]
 
 
 class ChangePasswordIn(BaseModel):
@@ -209,6 +215,7 @@ class UserOut(BaseModel):
     last_name: str | None = None
     active: bool
     must_change_password: bool
+    can_manage: bool = False  # may the person looking reset this account's password / turn it on or off (can_manage_account)
 
 
 class UserCreatedOut(UserOut):
@@ -223,6 +230,7 @@ class PasswordResetOut(BaseModel):
 class PasswordEventOut(BaseModel):
     kind: str
     actor_id: uuid.UUID | None
+    actor_name: str | None = None  # who did it (their display name); None for the seed or a removed account
     created_at: str
 
 
@@ -243,3 +251,70 @@ class TeacherOut(BaseModel):
     username: str | None = None
 
 
+
+
+class ClassIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    grade: str | None = Field(default=None, max_length=20)
+    subject: str | None = Field(default=None, max_length=120)
+    teacher_ids: list[uuid.UUID] = Field(default=[], max_length=100)  # admin only; a teacher's own class names themself
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("a class needs a name")
+        return v
+
+    @field_validator("grade", "subject")
+    @classmethod
+    def _blank(cls, v: str | None) -> str | None:
+        return " ".join(v.split()) or None if v else None
+
+
+class ClassPatchIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    grade: str | None = Field(default=None, max_length=20)
+    subject: str | None = Field(default=None, max_length=120)
+    archived: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("a class needs a name")
+        return v
+
+
+class ClassStudentsIn(BaseModel):
+    student_ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
+
+
+class ClassOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    grade: str | None = None
+    subject: str | None = None
+    archived: bool
+    teachers: list[ChildOut] = []
+    student_count: int = 0
+    can_edit: bool = False
+
+
+class RosterRowOut(TeacherOut):
+    can_reset: bool = False  # may the person looking reset THIS student's password (same rule the reset route enforces)
+
+
+class ClassDetailOut(ClassOut):
+    # None for a student: a student sees the class and its teachers, never the other students.
+    students: list[RosterRowOut] | None = None
+
+
+class StudentChoiceOut(BaseModel):
+    id: uuid.UUID
+    display_name: str
+    username: str | None = None

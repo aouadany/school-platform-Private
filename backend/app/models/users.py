@@ -18,6 +18,7 @@ class User(Base):
     __table_args__ = (
         CheckConstraint("role IN ('owner', 'user')", name="role"),
         CheckConstraint("email IS NOT NULL OR username IS NOT NULL", name="email_or_username"),
+        CheckConstraint("language IS NULL OR language IN ('en', 'fr', 'ar')", name="language"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -34,6 +35,8 @@ class User(Base):
     # True when the person added their own email on My account (not verified: the app cannot send email yet).
     email_unverified: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    # The interface language the person chose (en, fr, ar). NULL = never chosen: the device decides.
+    language: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Who created this account. NULL = unknown or created by the seed command; never invented.
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     # Someone else minted this account's password: the account must choose its own before doing anything else.

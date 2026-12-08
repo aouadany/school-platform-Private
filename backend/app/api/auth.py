@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import auth_throttle, password_history, roles, sessions
 from app.api.errors import CodedError
 from app.api.request_meta import client_ip
-from app.api.schemas import ChangePasswordIn, LoginIn, MeOut, MyNameIn, TokenOut
+from app.api.schemas import ChangePasswordIn, LoginIn, MeOut, MyLanguageIn, MyNameIn, TokenOut
 from app.api.security import (
     create_access_token,
     get_current_user,
@@ -172,7 +172,8 @@ async def _me_out(session: AsyncSession, user: User) -> MeOut:
     return MeOut(id=user.id, email=user.email, role=user.role, school_roles=school_roles, schools=schools,
                  display_name=user.display_name,
                  first_name=user.first_name, last_name=user.last_name, username=user.username,
-                 email_unverified=user.email_unverified, must_change_password=user.must_change_password)
+                 email_unverified=user.email_unverified, must_change_password=user.must_change_password,
+                 language=user.language)
 
 
 @router.get("/me", response_model=MeOut)
@@ -192,6 +193,20 @@ async def update_my_name(body: MyNameIn, user: User = Depends(get_current_user),
     await session.commit()
     await session.refresh(user)
     return await _me_out(session, user)
+
+
+@router.patch("/me/language", response_model=MeOut)
+async def update_my_language(body: MyLanguageIn, user: User = Depends(get_current_user),
+                             session: AsyncSession = Depends(get_session)) -> MeOut:
+    """Remember the interface language this person chose, so any device they sign in on shows it. Arabic may be saved only
+    by someone who can be offered it (the owner, or a person with a school that turned Arabic on)."""
+    out = await _me_out(session, user)
+    if body.language == "ar" and user.role != "owner" and not any(s.arabic_enabled for s in out.schools):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Arabic is not offered to you")
+    user.language = body.language
+    await session.commit()
+    out.language = body.language
+    return out
 
 
 @router.post("/change-password")

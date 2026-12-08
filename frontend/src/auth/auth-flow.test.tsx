@@ -211,4 +211,30 @@ describe("navigation by role in the selected school", () => {
     expect(await screen.findByRole("link", { name: "Users" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "My teachers" })).toBeNull();
   });
+
+  it("teachers and coordinators get Classes, students get My classes, nobody else gets either", async () => {
+    world.session = true;
+    const cases: [string[], string | null, string | null][] = [
+      [["teacher"], "Classes", null], [["coordinator"], "Classes", null], [["student"], null, "My classes"], [["parent"], null, null],
+    ];
+    for (const [roles, classes, mine] of cases) {
+      world.me = person({ school_roles: roles, schools: [school(roles)] });
+      const view = open("/");
+      await screen.findByRole("heading", { name: "Welcome, Ada" });
+      await waitFor(() => expect(Boolean(screen.queryByRole("link", { name: "Classes" }))).toBe(classes !== null));
+      expect(Boolean(screen.queryByRole("link", { name: "My classes" }))).toBe(mine !== null);
+      view.unmount();
+    }
+  });
+
+  it("a student cannot open the Classes list, a parent cannot open a class", async () => {
+    world.session = true;
+    world.me = person({ school_roles: ["student"], schools: [school(["student"])] });
+    const first = open("/classes");
+    expect(await screen.findByRole("heading", { name: "Not allowed" })).toBeTruthy();
+    first.unmount();
+    world.me = person({ school_roles: ["parent"], schools: [school(["parent"])] });
+    open("/classes/c1");
+    expect(await screen.findByRole("heading", { name: "Not allowed" })).toBeTruthy();
+  });
 });

@@ -2,7 +2,7 @@
 backend/app/models/password_events.py.
 
 kind: account_created (an admin made the account with a temporary password), admin_reset (someone else set a temporary
-password), own_change (My account), first_sign_in_change (the person replaced a temporary password). actor_id is who did it."""
+password), staff_reset (a teacher or coordinator did, from a class roster; added in 0003), own_change (My account), first_sign_in_change (the person replaced a temporary password). actor_id is who did it."""
 import uuid
 from datetime import datetime
 
@@ -12,13 +12,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, uuid_pk
 
-PASSWORD_EVENT_KINDS = ("account_created", "admin_reset", "own_change", "first_sign_in_change")
+PASSWORD_EVENT_KINDS = ("account_created", "admin_reset", "staff_reset", "own_change", "first_sign_in_change")
 
 
 class PasswordEvent(Base):
     __tablename__ = "password_events"
     __table_args__ = (
-        CheckConstraint("kind IN ('account_created', 'admin_reset', 'own_change', 'first_sign_in_change')", name="kind"),
+        CheckConstraint("kind IN ('account_created', 'admin_reset', 'staff_reset', 'own_change', 'first_sign_in_change')", name="kind"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
