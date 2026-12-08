@@ -56,10 +56,10 @@ describe("People page: what each kind of staff sees", () => {
       fireEvent.keyDown(screen.getAllByRole("menuitem")[0], { key: "Escape" });
       return names;
     };
-    expect(itemsOf("Pam Parent")).toEqual(["Link a child", "Edit roles"]);
-    expect(itemsOf("Cora Coord")).toEqual(["Assign teachers", "Edit roles"]);
-    expect(itemsOf("Tina Teacher")).toEqual(["Edit roles"]);
-    expect(itemsOf("Kai Kid")).toEqual(["Edit roles"]);
+    expect(itemsOf("Pam Parent")).toEqual(["Link a child", "Edit roles", "Password history"]);
+    expect(itemsOf("Cora Coord")).toEqual(["Assign teachers", "Edit roles", "Password history"]);
+    expect(itemsOf("Tina Teacher")).toEqual(["Edit roles", "Password history"]);
+    expect(itemsOf("Kai Kid")).toEqual(["Edit roles", "Password history"]);
     expect(screen.getByText("Cora Coord").closest("tr")!.textContent).toContain("Teachers: Tina Teacher");
   });
 
@@ -238,11 +238,13 @@ describe("More menu (keyboard)", () => {
     button.focus();
     fireEvent.keyDown(button, { key: "ArrowDown" });
     const items = await screen.findAllByRole("menuitem");
-    expect(items.map((i) => i.textContent)).toEqual(["Link a child", "Edit roles"]);
+    expect(items.map((i) => i.textContent)).toEqual(["Link a child", "Edit roles", "Password history"]);
     await waitFor(() => expect(document.activeElement).toBe(items[0]));
     fireEvent.keyDown(items[0], { key: "ArrowDown" });
     expect(document.activeElement).toBe(items[1]);
     fireEvent.keyDown(items[1], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(items[2]);
+    fireEvent.keyDown(items[2], { key: "ArrowDown" });
     expect(document.activeElement).toBe(items[0]); // wraps
     expect(button.getAttribute("aria-expanded")).toBe("true");
     fireEvent.keyDown(items[0], { key: "Escape" });

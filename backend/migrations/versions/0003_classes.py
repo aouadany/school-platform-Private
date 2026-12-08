@@ -90,8 +90,17 @@ def upgrade() -> None:
     op.add_column('users', sa.Column('language', sa.Text(), nullable=True))
     op.create_check_constraint(op.f('ck_users_language'), 'users', "language IS NULL OR language IN ('en', 'fr', 'ar')")
 
+    # Password history: a reset by a teacher or coordinator is told apart from one by an admin (new kind "staff_reset").
+    op.drop_constraint(op.f('ck_password_events_kind'), 'password_events', type_='check')
+    op.create_check_constraint(op.f('ck_password_events_kind'), 'password_events',
+                               "kind IN ('account_created', 'admin_reset', 'staff_reset', 'own_change', 'first_sign_in_change')")
+
 
 def downgrade() -> None:
+    op.execute("UPDATE password_events SET kind = 'admin_reset' WHERE kind = 'staff_reset'")
+    op.execute("ALTER TABLE password_events DROP CONSTRAINT IF EXISTS ck_password_events_kind")
+    op.execute("ALTER TABLE password_events ADD CONSTRAINT ck_password_events_kind CHECK "
+               "(kind IN ('account_created', 'admin_reset', 'own_change', 'first_sign_in_change'))")
     # IF EXISTS: this file gained the language column after 0003 was first applied on the dev DB, so an older dev DB
     # at 0003 does not have it yet and must still be able to step down cleanly.
     op.execute("ALTER TABLE users DROP CONSTRAINT IF EXISTS ck_users_language")

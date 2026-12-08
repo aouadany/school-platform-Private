@@ -61,7 +61,13 @@ export function RowMenu({ label, ariaLabel, items }: { label: string; ariaLabel?
           style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", marginBlockStart: 4 }}>
           {items.map((it) => (
             <SpButton key={it.key} variant="tertiary" role="menuitem" tabIndex={-1} aria-label={it.ariaLabel}
-              onClick={() => { setOpen(false); it.onSelect(); }}>
+              onClick={() => {
+                // The item disappears when the menu closes; put focus on "More" first so a dialog opened by the item
+                // returns focus there when it closes (the dialog remembers whatever had focus when it opened).
+                trigger.current?.focus();
+                setOpen(false);
+                it.onSelect();
+              }}>
               {it.label}
             </SpButton>
           ))}

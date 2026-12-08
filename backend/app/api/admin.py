@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import people
+from app import password_history, people
 from app.api.schemas import (
     ChildOut,
     MembershipOut,
@@ -90,9 +90,7 @@ async def reset_password(user_id: uuid.UUID, body: ResetPasswordIn, owner: User 
 async def password_history_of(user_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> list[PasswordEventOut]:
     """Date, kind and who: never the password."""
     await _person(session, user_id)
-    rows = (await session.execute(select(PasswordEvent).where(PasswordEvent.user_id == user_id)
-                                  .order_by(PasswordEvent.created_at.desc(), PasswordEvent.id))).scalars()
-    return [PasswordEventOut(kind=r.kind, actor_id=r.actor_id, created_at=r.created_at.isoformat()) for r in rows]
+    return await password_history.history_of(session, user_id)
 
 
 @router.post("/users/{user_id}/memberships", response_model=list[MembershipOut], status_code=status.HTTP_201_CREATED)

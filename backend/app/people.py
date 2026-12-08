@@ -214,13 +214,15 @@ async def set_active(session: AsyncSession, person: User, active: bool) -> None:
     await session.commit()
 
 
-async def reset_password(session: AsyncSession, actor_user: User, person: User, new_password: str | None) -> str:
-    """Replace the password with a TEMPORARY one (returned to be shown once); their sessions end now; the history records it."""
+async def reset_password(session: AsyncSession, actor_user: User, person: User, new_password: str | None,
+                         kind: str = "admin_reset") -> str:
+    """Replace the password with a TEMPORARY one (returned to be shown once); their sessions end now; the history records it
+    (kind "admin_reset", or "staff_reset" when a teacher or coordinator did it)."""
     temp = new_password or generate_temp_password()
     person.password_hash = hash_password(temp)
     for k, v in temp_password_fields().items():
         setattr(person, k, v)
-    password_history.record(session, user_id=person.id, actor_id=actor_user.id, kind="admin_reset")
+    password_history.record(session, user_id=person.id, actor_id=actor_user.id, kind=kind)
     await sessions.revoke_all_for_user(session, user_id=person.id, now=datetime.now(timezone.utc))
     await session.commit()
     return temp

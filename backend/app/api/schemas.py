@@ -230,6 +230,7 @@ class PasswordResetOut(BaseModel):
 class PasswordEventOut(BaseModel):
     kind: str
     actor_id: uuid.UUID | None
+    actor_name: str | None = None  # who did it (their display name); None for the seed or a removed account
     created_at: str
 
 

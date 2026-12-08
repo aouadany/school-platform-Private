@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import people
+from app import password_history, people
 from app.api.schemas import (
     AssignTeachersIn,
     ChildOut,
@@ -121,9 +121,7 @@ async def password_history_of(user_id: uuid.UUID, actor: Actor = Depends(staff),
                               session: AsyncSession = Depends(get_session)) -> list[PasswordEventOut]:
     """Date, kind and who: never the password."""
     person = await _manageable(session, actor, user_id)
-    rows = (await session.execute(select(PasswordEvent).where(PasswordEvent.user_id == person.id)
-                                  .order_by(PasswordEvent.created_at.desc(), PasswordEvent.id))).scalars()
-    return [PasswordEventOut(kind=r.kind, actor_id=r.actor_id, created_at=r.created_at.isoformat()) for r in rows]
+    return await password_history.history_of(session, person.id)
 
 
 # --- Edit roles: school admins only -----------------------------------------------------------------------------------

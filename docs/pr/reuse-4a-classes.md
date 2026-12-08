@@ -20,7 +20,11 @@ New tables `classes`, `class_teachers`, `class_students`, plus one nullable colu
 
 ## Tests
 - Backend: 102 pass (25 new in tests/test_classes.py): creation rules, name uniqueness and archiving, who sees what, coordinator scope and read-only, roster add/remove/re-add, the picker's limits, role removal removes the person from classes, every route from the wrong school (404), database-level isolation, reset rules (teacher, coordinator, limits, power ends at once, recorded actor, password never listed or logged).
-- Frontend: 147 pass; tsc, eslint clean. New: classes list per role, class page per role, add student, reset dialog (generate and type), My classes, navigation and guards, labels on the new pages.
+- Frontend: 156 pass; tsc, eslint clean. New: classes list per role, class page per role, add student, reset dialog (generate and type), My classes, navigation and guards, labels on the new pages.
 
 ## Not in this PR
 Join codes and approval (4b), Excel import (4c), assignments and content grants (later groups).
+
+## Tester round 3
+- Closing a dialog opened from a row's "More" menu returns focus to that row's More button (Assign teachers, Edit roles, Link a child, Password history); a test per dialog.
+- People, More, "Password history": date, kind and who, never a password; EN/FR. School admins see it only for people they may manage in their school, the owner for anyone. New kind `staff_reset` (reset by a teacher or coordinator from a class roster) is added to 0003 (the CHECK on password_events.kind; SQL lines 73-75 of docs/migrations-sql/0003_classes.sql, downgrade maps it back to admin_reset).

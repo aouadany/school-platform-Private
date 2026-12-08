@@ -282,9 +282,13 @@ async def test_a_teacher_resets_a_student_of_their_own_class_and_it_is_recorded(
     assert typed.status_code == 200 and typed.json()["temporary_password"] == "typed-temp-pw-1"
     assert (await reset(client, "t1.a@example.test", w, cls, w.s1, {"new_password": "short"})).status_code == 422
     async with AsyncSessionLocal() as s:
-        events = (await s.execute(select(PasswordEvent).where(PasswordEvent.user_id == w.s1.id, PasswordEvent.kind == "admin_reset"))).scalars().all()
+        events = (await s.execute(select(PasswordEvent).where(PasswordEvent.user_id == w.s1.id, PasswordEvent.kind == "staff_reset"))).scalars().all()
         assert len(events) == 2 and {e.actor_id for e in events} == {w.t1.id}
         assert (await s.get(User, w.s1.id)).must_change_password is True
+    # The history (owner's view) names the teacher and says "reset by a teacher or coordinator", never the password.
+    hist = (await client.get(f"/api/admin/users/{w.s1.id}/password-history", headers=await hdr(client, "owner@example.test"))).json()
+    assert [h["kind"] for h in hist][:2] == ["staff_reset", "staff_reset"] and hist[0]["actor_name"] == w.t1.display_name
+    assert "typed-temp-pw-1" not in str(hist) and r.json()["temporary_password"] not in str(hist)
     # The student can sign in with the typed temporary password (and must change it).
     login = await client.post("/api/auth/login", json={"email": "s1.a@example.test", "password": "typed-temp-pw-1", "remember_me": False})
     assert login.status_code == 200
@@ -377,7 +381,7 @@ async def test_a_coordinator_resets_only_students_of_their_teachers_classes(clie
     assert (await reset(client, "coord.a@example.test", w, mine, w.s1)).status_code == 200
     assert (await reset(client, "coord.a@example.test", w, theirs, w.s2)).status_code == 404
     async with AsyncSessionLocal() as s:
-        ev = (await s.execute(select(PasswordEvent).where(PasswordEvent.user_id == w.s1.id, PasswordEvent.kind == "admin_reset"))).scalars().all()
+        ev = (await s.execute(select(PasswordEvent).where(PasswordEvent.user_id == w.s1.id, PasswordEvent.kind == "staff_reset"))).scalars().all()
         assert [e.actor_id for e in ev] == [w.coord.id]
         # unassign the teacher: the next reset is a 404 at once
         await s.execute(text("DELETE FROM coordinator_teachers WHERE teacher_id = :t"), {"t": w.t1.id})

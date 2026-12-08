@@ -212,4 +212,5 @@ async def reset_student_password(class_id: uuid.UUID, student_id: uuid.UUID, bod
         raise HTTPException(status.HTTP_404_NOT_FOUND, "this student is not in this class")
     if not await rules.may_reset_student(session, actor, acc, student):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "you may not reset this account")
-    return PasswordResetOut(temporary_password=await people.reset_password(session, actor.user, student, body.new_password))
+    kind = "admin_reset" if actor.is_admin else "staff_reset"  # a teacher or coordinator is told apart in the history
+    return PasswordResetOut(temporary_password=await people.reset_password(session, actor.user, student, body.new_password, kind))

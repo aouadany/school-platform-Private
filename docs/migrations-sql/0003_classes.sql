@@ -70,6 +70,10 @@ ALTER TABLE users ADD COLUMN language TEXT;
 
 ALTER TABLE users ADD CONSTRAINT ck_users_language CHECK (language IS NULL OR language IN ('en', 'fr', 'ar'));
 
+ALTER TABLE password_events DROP CONSTRAINT ck_password_events_kind;
+
+ALTER TABLE password_events ADD CONSTRAINT ck_password_events_kind CHECK (kind IN ('account_created', 'admin_reset', 'staff_reset', 'own_change', 'first_sign_in_change'));
+
 UPDATE alembic_version SET version_num='0003' WHERE alembic_version.version_num = '0002';
 
 COMMIT;

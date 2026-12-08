@@ -228,6 +228,15 @@ export interface PeopleApi {
   /** Coordinators' teachers (one school only). */
   listTeachers?: (coordinatorId: string) => Promise<TeacherRow[]>;
   setTeachers?: (coordinatorId: string, teacherIds: string[]) => Promise<TeacherRow[]>;
+  /** Password history: date, kind and who. Never a password. */
+  passwordHistory: (userId: string) => Promise<PasswordEventRow[]>;
+}
+
+export interface PasswordEventRow {
+  kind: "account_created" | "admin_reset" | "staff_reset" | "own_change" | "first_sign_in_change";
+  actor_id: string | null;
+  actor_name: string | null;
+  created_at: string;
 }
 
 export function peopleApi(schoolId: string | null): PeopleApi {
@@ -239,6 +248,7 @@ export function peopleApi(schoolId: string | null): PeopleApi {
       addRole: (id, role, school_id) => request("POST", `/api/admin/users/${id}/memberships`, { role, school_id }),
       removeRole: (id, mid) => request("DELETE", `/api/admin/users/${id}/memberships/${mid}`),
       classPlaces: (id, sid) => request("GET", `/api/admin/users/${id}/class-places${qs({ school_id: sid })}`),
+      passwordHistory: (id) => request("GET", `/api/admin/users/${id}/password-history`),
     };
   }
   const base = `/api/schools/${schoolId}`;
@@ -253,6 +263,7 @@ export function peopleApi(schoolId: string | null): PeopleApi {
     addRole: (id, role) => request("POST", `${base}/users/${id}/roles`, { role }),
     removeRole: (id, mid) => request("DELETE", `${base}/users/${id}/roles/${mid}`),
     classPlaces: (id) => request("GET", `${base}/users/${id}/class-places`),
+    passwordHistory: (id) => request("GET", `${base}/users/${id}/password-history`),
     listTeachers: (id) => request<TeacherRow[]>("GET", `${base}/users/${id}/teachers`),
     setTeachers: (id, teacher_ids) => request<TeacherRow[]>("PUT", `${base}/users/${id}/teachers`, { teacher_ids }),
   };
