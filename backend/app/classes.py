@@ -87,6 +87,7 @@ async def class_outs(session: AsyncSession, actor: Actor, classes: list[Class]) 
     teachers: dict[uuid.UUID, list[ChildOut]] = {i: [] for i in ids}
     counts: dict[uuid.UUID, int] = {i: 0 for i in ids}
     mine: set[uuid.UUID] = set()
+    pending: dict[uuid.UUID, int] = {}
     if ids:
         for cid, tid, name in await session.execute(
                 select(ClassTeacher.class_id, User.id, User.display_name).join(User, User.id == ClassTeacher.teacher_id)
@@ -98,10 +99,15 @@ async def class_outs(session: AsyncSession, actor: Actor, classes: list[Class]) 
                 select(ClassStudent.class_id, func.count()).where(ClassStudent.class_id.in_(ids), ClassStudent.status == "active")
                 .group_by(ClassStudent.class_id)):
             counts[cid] = n
+        for cid, n in await session.execute(
+                select(ClassStudent.class_id, func.count()).where(ClassStudent.class_id.in_(ids), ClassStudent.status == "pending")
+                .group_by(ClassStudent.class_id)):
+            pending[cid] = n
     can_roster_counts = actor.is_admin or "teacher" in actor.roles or "coordinator" in actor.roles
     return [ClassOut(id=c.id, name=c.name, grade=c.grade, subject=c.subject, archived=c.archived_at is not None,
                      teachers=teachers[c.id], student_count=counts[c.id] if can_roster_counts else 0,
-                     can_edit=actor.is_admin or c.id in mine) for c in classes]
+                     can_edit=actor.is_admin or c.id in mine,
+                     pending_count=pending.get(c.id, 0) if (actor.is_admin or c.id in mine) else 0) for c in classes]
 
 
 async def roster(session: AsyncSession, actor: Actor, acc: ClassAccess) -> list[RosterRowOut]:

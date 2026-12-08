@@ -37,6 +37,35 @@ export interface ClassRow {
   teachers: ChildRow[];
   student_count: number;
   can_edit: boolean;
+  /** Join requests waiting for a decision (only for people who may decide). */
+  pending_count?: number;
+}
+
+export interface CodeRow {
+  id: string;
+  code: string;
+  expires_at: string;
+  max_uses: number | null;
+  uses: number;
+  state: "active" | "expired" | "used_up" | "revoked";
+}
+
+export interface MyJoin {
+  class_id: string;
+  class_name: string;
+  school_id: string;
+  school_name: string;
+  status: "waiting" | "refused" | "approved" | "added";
+  requested_at: string | null;
+}
+
+export interface JoinRequest {
+  student_id: string;
+  display_name: string;
+  username: string | null;
+  class_id: string;
+  class_name: string;
+  requested_at: string | null;
 }
 
 export interface ClassDetail extends ClassRow {
@@ -308,6 +337,25 @@ export const api = {
     resetPassword: (schoolId: string, id: string, studentId: string, pw?: string) =>
       request<{ temporary_password: string }>("POST", `/api/schools/${schoolId}/classes/${id}/students/${studentId}/reset-password`,
         pw ? { new_password: pw } : {}),
+  },
+  /** Join codes and requests (group 4b). The code is only ever sent in the request body, never in an address. */
+  joins: {
+    codes: (schoolId: string, classId: string) => request<CodeRow[]>("GET", `/api/schools/${schoolId}/classes/${classId}/codes`),
+    makeCode: (schoolId: string, classId: string, body: { expires_in_days: number; max_uses: number | null }) =>
+      request<CodeRow>("POST", `/api/schools/${schoolId}/classes/${classId}/codes`, body),
+    revokeCode: (schoolId: string, classId: string, codeId: string) =>
+      request<CodeRow>("DELETE", `/api/schools/${schoolId}/classes/${classId}/codes/${codeId}`),
+    requests: (schoolId: string, classId: string) =>
+      request<JoinRequest[]>("GET", `/api/schools/${schoolId}/classes/${classId}/requests`),
+    decide: (schoolId: string, classId: string, studentId: string, approve: boolean) =>
+      request<{ result: string; class_name: string }>("POST",
+        `/api/schools/${schoolId}/classes/${classId}/requests/${studentId}/${approve ? "approve" : "refuse"}`),
+    /** Not school-scoped: the CODE decides the school (the student must be a student there). */
+    redeem: (code: string) =>
+      request<{ result: "waiting" | "already_asked" | "already_in"; class_name: string }>("POST", "/api/join", { code }),
+    /** The student's own requests in every school where they are a student. */
+    mine: () => request<MyJoin[]>("GET", "/api/join-requests"),
+    withdraw: (classId: string) => request<MyJoin[]>("DELETE", `/api/join-requests/${classId}`),
   },
   schools: {
     /** Owner: every school. */

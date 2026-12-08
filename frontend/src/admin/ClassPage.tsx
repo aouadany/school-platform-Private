@@ -8,6 +8,7 @@ import { api, peopleApi, type ClassDetail, type StudentChoice, type TeacherRow }
 import { Modal } from "../shared/Modal";
 import { SpBadge, SpButton, SpCard, SpInput } from "../shared/primitives";
 import { classErrorKey } from "./classErrors";
+import { ClassJoins } from "./ClassJoins";
 import { ResetStudentPassword } from "./ResetStudentPassword";
 
 const CELL = { textAlign: "start", verticalAlign: "middle", padding: "8px 12px" } as const;
@@ -214,6 +215,11 @@ export function ClassPage() {
             </ul>
           ))}
         </SpCard>
+      )}
+
+      {cls.can_edit && (
+        <ClassJoins schoolId={sid} classId={id} archived={cls.archived}
+          onChanged={() => void api.classes.get(sid, id).then(show).catch((e) => setError(classErrorKey(e)))} />
       )}
 
       <ResetStudentPassword person={resetting} onClose={() => setResetting(null)}
