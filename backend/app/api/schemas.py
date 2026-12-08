@@ -364,3 +364,31 @@ class MyJoinOut(BaseModel):
     school_name: str
     status: Literal["waiting", "refused", "approved", "added"]  # added = the teacher put the student in by hand
     requested_at: str | None = None
+
+
+class ImportRowOut(BaseModel):
+    """One row of the import preview. Never carries a password."""
+    row: int
+    role: str | None
+    first_name: str
+    last_name: str
+    email: str
+    username: str
+    class_name: str
+    new_class: bool
+    problems: list[str]
+
+
+class ImportWarningOut(BaseModel):
+    code: str
+    count: int
+
+
+class ImportPreviewOut(BaseModel):
+    total: int
+    ok: int
+    errors: int
+    rows: list[ImportRowOut]
+    new_classes: list[str]
+    warnings: list[ImportWarningOut]
+    can_confirm: bool

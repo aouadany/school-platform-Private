@@ -2,7 +2,10 @@
 
 Updated by Claude Code at the end of every task. Newest first inside each section.
 
-## 4b status (2026-12-08) — READ FIRST
+## 4c status (2026-12-08) — READ FIRST
+- 4b is MERGED (PR 6, tester round 2 passed). 4c (Excel / CSV import of students and teachers) is BUILT on branch work/reuse-4c-import (NOT pushed), awaiting the owner's review. NO migration, no new table. New: backend/app/roster_import.py (read file, check rows, create in one transaction, template and logins files), backend/app/api/school_import.py (GET /api/schools/{id}/import/template, POST .../preview, POST .../confirm; school admin and owner only), frontend/src/admin/ImportPage.tsx (+ importErrors.ts), nav "Import", EN/FR strings. Dependencies added: openpyxl 3.1.5 (MIT), defusedxml 0.7.1 (PSF); rules and the one difference from the plan (logins file uses explicit text cells instead of an apostrophe prefix) are the last entry in docs/DECISIONS.md. Backend 146, frontend 183 tests pass; tsc and eslint clean. PR text: docs/pr/reuse-4c-import.md; test list: docs/test-lists/2026-12-08-import.md; sample files: docs/samples/. Dev api rebuilt and restarted on the new build (old api log scanned first: clean); not clicked through in a browser by me. NEXT after the owner's OK: owner pushes and merges 4c; then group 5 (content grants) per the reuse order, after a plan for the owner.
+
+## 4b status (2026-12-08) — earlier
 - 4a is merged (PR 5). 4b (join codes, requests, approval) is BUILT on branch work/reuse-4b-join-codes (NOT pushed), awaiting the owner's review. New migration **0004** (docs/migrations-sql/0004_join_codes.sql: class_codes, join_events). APPLIED to the dev DB (owner approved the SQL with two changes: exact-alphabet CHECK, index on (school_id, student_id)); re-seeded (code JNQP9C22 on 9C History, waiting request from Sam on 8B Science). The code decides the school (POST /api/join). Backend 124, frontend 173 tests pass. 4b tester round 1 (all items pass) fixes done 2026-12-08: exact "already asked / already in" messages, "Added by your teacher" status, one use per student per code (no migration change). PR text: docs/pr/reuse-4b-join-codes.md; test list: docs/test-lists/2026-12-08-join-codes.md; rules I chose: last entry in docs/DECISIONS.md. NEXT after the owner's OK: owner pushes and merges 4b, then 4c (Excel/CSV import, openpyxl).
 
 ## Current state

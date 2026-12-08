@@ -9,6 +9,7 @@ import { ChangePasswordPage } from "./account/ChangePasswordPage";
 import { MyAccountPage } from "./account/MyAccountPage";
 import { ClassPage } from "./admin/ClassPage";
 import { ClassesPage } from "./admin/ClassesPage";
+import { ImportPage } from "./admin/ImportPage";
 import { MyTeachersPage } from "./admin/MyTeachersPage";
 import { SchoolSettingsPage } from "./admin/SchoolSettingsPage";
 import { SchoolsPage } from "./admin/SchoolsPage";
@@ -89,6 +90,7 @@ function Shell() {
           {people && <Link to="/people">{t("admin.users.title")}</Link>}
           {coordinator && <Link to="/my-teachers">{t("nav.myTeachers")}</Link>}
           {classesNav && <Link to="/classes">{t("nav.classes")}</Link>}
+          {admin && <Link to="/import">{t("nav.import")}</Link>}
           {studentNav && <Link to="/my-classes">{t("nav.myClasses")}</Link>}
           {studentNav && <Link to="/join">{t("nav.join")}</Link>}
           {admin && <Link to="/school/settings">{t("admin.school.title")}</Link>}
@@ -150,6 +152,14 @@ export default function App() {
             element={
               <RequireRole roles={["owner", "school_admin"]} inSchool={["school_admin"]}>
                 <SchoolScoped><PeoplePage /></SchoolScoped>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/import"
+            element={
+              <RequireRole roles={["owner", "school_admin"]} inSchool={["school_admin"]}>
+                <SchoolScoped><ImportPage /></SchoolScoped>
               </RequireRole>
             }
           />

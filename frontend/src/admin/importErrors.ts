@@ -1,0 +1,28 @@
+import { authErrorKey } from "../auth/errors";
+import { ApiError } from "../shared/api";
+
+const BY_CODE: Record<string, string> = {
+  import_missing_columns: "import.error.missingColumns",
+  import_csv_encoding: "import.error.csvEncoding",
+  import_too_many_rows: "import.error.tooManyRows",
+  import_too_big: "import.error.tooBig",
+  import_file_type: "import.error.fileType",
+  import_empty: "import.error.empty",
+  import_unreadable: "import.error.unreadable",
+  import_has_errors: "import.error.hasErrors",
+  import_conflict: "import.error.conflict",
+};
+
+/** Plain-language key for an import error (never the server's own text). */
+export function importErrorKey(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.code && BY_CODE[err.code]) return BY_CODE[err.code];
+    if (err.status === 403 || err.status === 404) return "admin.users.notAllowed";
+  }
+  return authErrorKey(err);
+}
+
+/** The columns named by `import_missing_columns` (the server's detail is a comma list of column ids). */
+export function missingColumns(err: unknown): string {
+  return err instanceof ApiError && err.code === "import_missing_columns" ? err.detail : "";
+}
