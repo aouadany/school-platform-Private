@@ -50,3 +50,13 @@ classes, people, content and data. The owner is also the publisher of ready-made
    Gate: teachers build and assign their own activities.
 4. Live and games — live quiz with teams, card quiz, serious games. Gate: a full class plays live.
 5. Open up — LTI 1.3 + Deep Linking, Google Classroom, Teams, exports. Gate: content works inside other platforms.
+
+## Mobile (plan only, recorded 2026-12-08; nothing built yet)
+One app for all roles: the person signs in, sees the screens of their role, and the school's branding shows inside.
+- **Step 1: installable web app (PWA).** Manifest, icons, full-screen, works at phone width. Same code as the website.
+- **Step 2: the same code wrapped for the App Store and Google Play** (for example with Capacitor), when we need push notifications, the camera or a store presence.
+- **Student:** My classes, assignments and due dates, open a course, own progress, join a class, notifications.
+- **Teacher:** My classes, approve join requests, class progress at a glance, reset a student's password, notifications.
+- **School admin (limited):** search people, reset passwords, turn accounts off and on, approve join requests, a few school numbers. NOT in the app: branding, import, roles, school settings (website only).
+- **Parent:** later (child progress).
+- **To decide later:** student session rule (one web session plus one app session), secure token storage on the phone, store accounts, timing (after phase 2; the camera comes with phase 4).
