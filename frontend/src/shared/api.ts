@@ -68,6 +68,69 @@ export interface JoinRequest {
   requested_at: string | null;
 }
 
+export interface PackageIssue {
+  code: string;
+  count: number;
+  names: string[];
+  extension?: string;
+  hosts?: string[];
+  ids?: string[];
+}
+
+export interface PackageFacts {
+  cmi5_course_id: string;
+  title: string;
+  language: string | null;
+  au_ids: string[];
+  au_count: number;
+  launch_path: string;
+  launch_method: string;
+  move_on: string;
+  mastery_score: number | null;
+  has_scorm: boolean;
+  scorm_version: string | null;
+  file_count: number;
+  size_bytes: number;
+  zip_bytes: number;
+}
+
+/** The result of checking an uploaded course package; `upload_id` is set only when there are no errors. */
+export interface PackageReport {
+  upload_id: string | null;
+  ok: boolean;
+  errors: PackageIssue[];
+  warnings: PackageIssue[];
+  facts: PackageFacts | null;
+  existing_course: { course_id: string; title: string; next_number: number } | null;
+}
+
+export interface ContentVersion {
+  id: string;
+  number: number;
+  status: "draft" | "published" | "withdrawn";
+  au_count: number;
+  size_bytes: number;
+  file_count: number;
+  has_scorm: boolean;
+  scorm_version: string | null;
+  warnings: PackageIssue[];
+  created_at: string;
+  published_at: string | null;
+}
+
+export interface ContentCourse {
+  id: string;
+  cmi5_course_id: string;
+  title: string;
+  language: string | null;
+  subject: string | null;
+  grade: string | null;
+  chapter: string | null;
+  status: string;
+  created_at: string;
+  versions: ContentVersion[];
+}
+
 export interface ImportRow {
   row: number;
   role: "student" | "teacher" | null;
@@ -392,6 +455,20 @@ export const api = {
     /** The student's own requests in every school where they are a student. */
     mine: () => request<MyJoin[]>("GET", "/api/join-requests"),
     withdraw: (classId: string) => request<MyJoin[]>("DELETE", `/api/join-requests/${classId}`),
+  },
+  /** Course packages (group 5a, platform owner only). Nothing is published by `upload`: the package waits for `publish`. */
+  content: {
+    upload: async (file: File) => {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      return (await (await send("POST", "/api/admin/content/uploads", undefined, form)).json()) as PackageReport;
+    },
+    publish: (uploadId: string, publish: boolean) =>
+      request<ContentVersion>("POST", `/api/admin/content/uploads/${uploadId}/publish`, { publish }),
+    discard: async (uploadId: string) => {
+      await send("DELETE", `/api/admin/content/uploads/${uploadId}`);
+    },
+    courses: () => request<ContentCourse[]>("GET", "/api/admin/content/courses"),
   },
   /** Excel / CSV import (group 4c, school admin and owner). Nothing is written by `preview`. */
   importer: {

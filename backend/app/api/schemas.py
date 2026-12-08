@@ -3,6 +3,7 @@ auth and user-management shapes; that file was shared by every router)."""
 
 import re
 import uuid
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -401,3 +402,61 @@ class ImportPreviewOut(BaseModel):
     warnings: list[ImportWarningOut]
     duplicates: int
     can_confirm: bool
+
+
+class PackageFactsOut(BaseModel):
+    cmi5_course_id: str
+    title: str
+    language: str | None = None
+    au_ids: list[str]
+    au_count: int
+    launch_path: str
+    launch_method: str
+    move_on: str
+    mastery_score: float | None = None
+    has_scorm: bool
+    scorm_version: str | None = None
+    file_count: int
+    size_bytes: int
+    zip_bytes: int
+
+
+class PackageReportOut(BaseModel):
+    """The result of checking an uploaded package. ``upload_id`` is set only when there are no errors."""
+    upload_id: str | None
+    ok: bool
+    errors: list[dict]
+    warnings: list[dict]
+    facts: PackageFactsOut | None
+    existing_course: dict | None
+
+
+class PublishIn(BaseModel):
+    publish: bool = True  # False: keep it as a draft
+
+
+class VersionOut(BaseModel):
+    id: uuid.UUID
+    number: int
+    status: str
+    au_count: int
+    size_bytes: int
+    file_count: int
+    has_scorm: bool
+    scorm_version: str | None
+    warnings: list[dict]
+    created_at: datetime
+    published_at: datetime | None
+
+
+class CourseOut(BaseModel):
+    id: uuid.UUID
+    cmi5_course_id: str
+    title: str
+    language: str | None
+    subject: str | None
+    grade: str | None
+    chapter: str | None
+    status: str
+    created_at: datetime
+    versions: list[VersionOut]

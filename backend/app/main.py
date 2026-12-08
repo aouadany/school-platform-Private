@@ -6,7 +6,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import admin, auth, school_classes, school_import, school_joins, school_people, schools
+from app.api import admin, admin_content, auth, school_classes, school_import, school_joins, school_people, schools
 from app.api.errors import CodedError
 from app.api.security import enforce_password_change_required
 
@@ -30,6 +30,7 @@ def create_app() -> FastAPI:
 
     app.include_router(auth.router)
     app.include_router(admin.router)
+    app.include_router(admin_content.router)
     app.include_router(admin.parent_router)
     app.include_router(schools.owner_router)
     app.include_router(schools.router)
