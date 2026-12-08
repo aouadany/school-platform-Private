@@ -1,0 +1,7 @@
+role,first name,last name,email,username,class,grade,password
+student,Karim,Mansour,,,Import 7A,7,
+student,Léa,Fontaine,,,Import 7A,,
+student,ليلى,الحسن,,,Import 7B,7,
+student,Omar,Bakri,omar.bakri@seed.example.test,,Import 7B,,
+teacher,Hana,Sabbagh,hana.sabbagh@seed.example.test,,Import 7A,,
+teacher,Paul,Lemoine,paul.lemoine@seed.example.test,,,,

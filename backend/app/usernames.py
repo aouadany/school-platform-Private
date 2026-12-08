@@ -8,7 +8,9 @@ an email or a username on every account.
 
 from __future__ import annotations
 
+import hashlib
 import re
+import secrets
 import unicodedata
 
 from sqlalchemy import func, select
@@ -48,15 +50,34 @@ async def sign_in_taken(session: AsyncSession, name: str, exclude_id=None) -> bo
     return (await session.execute(stmt.limit(1))).first() is not None
 
 
+# Arabic letters to Latin (a simple table, no short vowels: ليلى -> lyla, الحسن -> alhsn). Marks (fatha, kasra, shadda...)
+# and the tatweel are dropped. Other scripts are not transliterated.
+_ARABIC = {
+    "ا": "a", "أ": "a", "إ": "i", "آ": "a", "ٱ": "a", "ء": "", "ب": "b", "ت": "t", "ث": "th", "ج": "j", "ح": "h",
+    "خ": "kh", "د": "d", "ذ": "dh", "ر": "r", "ز": "z", "س": "s", "ش": "sh", "ص": "s", "ض": "d", "ط": "t", "ظ": "z",
+    "ع": "a", "غ": "gh", "ف": "f", "ق": "q", "ك": "k", "ل": "l", "م": "m", "ن": "n", "ه": "h", "و": "w", "ي": "y",
+    "ى": "a", "ة": "a", "ئ": "y", "ؤ": "w", "پ": "p", "چ": "ch", "ڤ": "v", "گ": "g",
+}
+# Latin letters that do not break down into a letter and an accent.
+_LATIN = {"œ": "oe", "æ": "ae", "ø": "o", "ß": "ss", "đ": "d", "ł": "l", "ð": "d", "þ": "th"}
+
+
 def _slug(text: str) -> str:
-    text = unicodedata.normalize("NFKD", text.lower())
-    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    text = "".join(_ARABIC.get(ch, ch) for ch in text.lower())
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(_LATIN.get(ch, ch) for ch in text if not unicodedata.combining(ch))
     return re.sub(r"[^a-z0-9]+", "", text)
 
 
-def base_username(first: str, last: str) -> str:
+def base_username(first: str, last: str, salt: str | None = None) -> str:
+    """first.last in plain lowercase Latin letters (accents dropped, Arabic transliterated). When nothing usable is left
+    (a name in another script) it is "student" plus 4 digits, never plain "student": random, or, given a ``salt``, fixed
+    by it (so a preview and the later import make the same name)."""
     parts = [p for p in (_slug(first), _slug(last)) if p]
-    return (".".join(parts) or "student")[: MAX_LEN - 4]
+    if not parts:
+        digits = int(hashlib.sha256((salt or "").encode()).hexdigest(), 16) % 10000 if salt is not None else secrets.randbelow(10000)
+        return f"student{digits:04d}"
+    return ".".join(parts)[: MAX_LEN - 4]
 
 
 async def taken_like(session: AsyncSession, base: str) -> set[str]:
@@ -75,7 +96,8 @@ def first_free(base: str, taken: set[str]) -> str:
     return f"{base}{n}"
 
 
-async def new_username(session: AsyncSession, first: str, last: str, reserved: set[str] | None = None) -> str:
+async def new_username(session: AsyncSession, first: str, last: str, reserved: set[str] | None = None,
+                       salt: str | None = None) -> str:
     """A free username for this name; ``reserved`` holds the ones already given in the same batch."""
-    base = base_username(first, last)
+    base = base_username(first, last, salt)
     return first_free(base, await taken_like(session, base) | (reserved or set()))

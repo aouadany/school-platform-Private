@@ -68,6 +68,42 @@ export interface JoinRequest {
   requested_at: string | null;
 }
 
+export interface ImportRow {
+  row: number;
+  role: "student" | "teacher" | null;
+  first_name: string;
+  last_name: string;
+  email: string;
+  username: string;
+  class_name: string;
+  new_class: boolean;
+  /** The username that will be made for a student with no email and no username. */
+  generated_username: string;
+  /** A student with the same name is already there (or earlier in the file): the person must confirm. */
+  duplicate: { name: string; class_name: string | null; row: number | null } | null;
+  /** Problem codes; the screen turns each into words. */
+  problems: string[];
+}
+
+export interface ImportPreview {
+  total: number;
+  ok: number;
+  errors: number;
+  rows: ImportRow[];
+  new_classes: string[];
+  warnings: { code: string; count: number }[];
+  duplicates: number;
+  can_confirm: boolean;
+}
+
+export interface ImportDone {
+  /** The logins file, returned once and kept nowhere on the server. */
+  file: Blob;
+  students: number;
+  teachers: number;
+  classes: number;
+}
+
 export interface ClassDetail extends ClassRow {
   /** null for a student: they never see the other students. */
   students: RosterRow[] | null;
@@ -211,7 +247,7 @@ export async function refreshSession(): Promise<boolean> {
 const NO_REFRESH = ["/api/auth/login", "/api/auth/refresh", "/api/auth/logout"];
 
 /** `raw` sends the bytes as they are (an image upload) instead of JSON. */
-async function send(method: string, path: string, body?: unknown, raw?: Blob, retry = true): Promise<Response> {
+async function send(method: string, path: string, body?: unknown, raw?: Blob | FormData, retry = true): Promise<Response> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
@@ -356,6 +392,23 @@ export const api = {
     /** The student's own requests in every school where they are a student. */
     mine: () => request<MyJoin[]>("GET", "/api/join-requests"),
     withdraw: (classId: string) => request<MyJoin[]>("DELETE", `/api/join-requests/${classId}`),
+  },
+  /** Excel / CSV import (group 4c, school admin and owner). Nothing is written by `preview`. */
+  importer: {
+    template: async (schoolId: string, lang: "en" | "fr") =>
+      (await send("GET", `/api/schools/${schoolId}/import/template?lang=${lang}`)).blob(),
+    preview: async (schoolId: string, file: File) => {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      return (await (await send("POST", `/api/schools/${schoolId}/import/preview`, undefined, form)).json()) as ImportPreview;
+    },
+    confirm: async (schoolId: string, file: File, lang: "en" | "fr", duplicatesOk = false): Promise<ImportDone> => {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      const res = await send("POST", `/api/schools/${schoolId}/import/confirm?lang=${lang}${duplicatesOk ? "&duplicates_ok=true" : ""}`, undefined, form);
+      const n = (h: string) => Number(res.headers.get(h) ?? 0);
+      return { file: await res.blob(), students: n("X-Import-Students"), teachers: n("X-Import-Teachers"), classes: n("X-Import-Classes") };
+    },
   },
   schools: {
     /** Owner: every school. */

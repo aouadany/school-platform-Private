@@ -364,3 +364,40 @@ class MyJoinOut(BaseModel):
     school_name: str
     status: Literal["waiting", "refused", "approved", "added"]  # added = the teacher put the student in by hand
     requested_at: str | None = None
+
+
+class ImportDuplicateOut(BaseModel):
+    name: str
+    class_name: str | None  # where the existing student is (None: in the school, in no class)
+    row: int | None  # set when the match is an earlier row of the same file
+
+
+class ImportRowOut(BaseModel):
+    """One row of the import preview. Never carries a password."""
+    row: int
+    role: str | None
+    first_name: str
+    last_name: str
+    email: str
+    username: str
+    class_name: str
+    new_class: bool
+    generated_username: str
+    duplicate: ImportDuplicateOut | None
+    problems: list[str]
+
+
+class ImportWarningOut(BaseModel):
+    code: str
+    count: int
+
+
+class ImportPreviewOut(BaseModel):
+    total: int
+    ok: int
+    errors: int
+    rows: list[ImportRowOut]
+    new_classes: list[str]
+    warnings: list[ImportWarningOut]
+    duplicates: int
+    can_confirm: bool
