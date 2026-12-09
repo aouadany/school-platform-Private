@@ -56,6 +56,7 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 - Product name and domain.
 
 ## Backlog (not started)
+- Staging cleanup on a timer (5c): abandoned checked uploads are only purged by the next upload today; add an hourly purge and one at api start.
 - Content protection layer, LRS choice, H5P integration, live quiz, card quiz, exports.
 
 ## Group 3, tester round 1 fixes (2026-12-06, work/reuse-3-schools)
