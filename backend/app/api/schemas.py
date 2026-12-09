@@ -1,5 +1,5 @@
-"""Request and response shapes for the accounts API. Source: learnstick e820849e backend/app/api/schemas.py (only the
-auth and user-management shapes; that file was shared by every router)."""
+"""Request and response shapes for the accounts API. Adapted from the reuse source (only the
+auth and user-management shapes; provenance table in docs/)."""
 
 import re
 import uuid
@@ -404,16 +404,24 @@ class ImportPreviewOut(BaseModel):
     can_confirm: bool
 
 
+class PackageAuOut(BaseModel):
+    """One activity (AU) of the package: launch file, launch method, moveOn and masteryScore are the AU's own."""
+    au_id: str
+    title: str
+    launch_path: str
+    launch_method: str
+    move_on: str
+    mastery_score: float | None = None
+    position: int
+
+
 class PackageFactsOut(BaseModel):
     cmi5_course_id: str
     title: str
     language: str | None = None
     au_ids: list[str]
     au_count: int
-    launch_path: str
-    launch_method: str
-    move_on: str
-    mastery_score: float | None = None
+    aus: list[PackageAuOut]
     has_scorm: bool
     scorm_version: str | None = None
     file_count: int

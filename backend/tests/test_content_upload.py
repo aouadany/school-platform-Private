@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import package_check
 from app.content_store import LocalContentStore, StoreError, get_store
 from app.db import AsyncSessionLocal
-from app.models import ContentCourse, ContentEvent, ContentGrant, ContentVersion
+from app.models import ContentAu, ContentCourse, ContentEvent, ContentGrant, ContentVersion
 
 from .conftest import bearer, make_school, make_user, token_for
 
@@ -116,8 +116,9 @@ async def test_a_good_package_is_checked_then_published_as_version_1(client):
     owner, *_ = await owner_and_schools()
     rep = await staged_ok(client, make_zip(package()))
     f = rep["facts"]
-    assert (f["cmi5_course_id"], f["title"], f["au_count"], f["launch_path"], f["move_on"], f["launch_method"]) == (
-        CID, "Invented lesson", 1, "index.html", "Completed", "AnyWindow")
+    assert (f["cmi5_course_id"], f["title"], f["au_count"]) == (CID, "Invented lesson", 1)
+    assert [(a["au_id"], a["launch_path"], a["move_on"], a["launch_method"], a["position"]) for a in f["aus"]] == [
+        (AU1, "index.html", "Completed", "AnyWindow", 1)]
     assert f["has_scorm"] is False and f["file_count"] == 2 and rep["errors"] == [] and rep["existing_course"] is None
     assert "sha256" not in f
     # checked only: nothing in the database, files waiting in staging
@@ -150,7 +151,7 @@ async def test_french_and_arabic_titles_and_launch_query_and_encoded_path(client
     xml = cmi5_xml(title="Les condensateurs — chapitre 13", lang="fr", aus=[(AU1, "my%20page.html?mode=a#x", {})])
     rep = await staged_ok(client, make_zip({"cmi5.xml": xml, "my page.html": b"<p>x</p>"}))
     assert rep["facts"]["title"] == "Les condensateurs — chapitre 13" and rep["facts"]["language"] == "fr"
-    assert rep["facts"]["launch_path"] == "my page.html"
+    assert rep["facts"]["aus"][0]["launch_path"] == "my page.html"
     xml = cmi5_xml(course=CID + "ar", title="المكثفات", lang="ar")
     rep = await staged_ok(client, make_zip({"cmi5.xml": xml, "index.html": b"<p>x</p>"}))
     assert rep["facts"]["title"] == "المكثفات"
@@ -163,7 +164,26 @@ async def test_nested_blocks_and_several_aus_are_read(client):
            f'<au id="{CID}:a2"><title><langstring lang="en">A2</langstring></title><url>index.html</url></au></block>')
     rep = await staged_ok(client, make_zip({"cmi5.xml": cmi5_xml(raw_au=raw), "index.html": b"x"}))
     f = rep["facts"]
-    assert f["au_count"] == 2 and f["move_on"] == "Passed" and f["mastery_score"] == 0.8
+    assert f["au_count"] == 2 and [(a["move_on"], a["mastery_score"]) for a in f["aus"]] == [("Passed", 0.8), ("NotApplicable", None)]
+
+
+async def test_every_au_keeps_its_own_launch_file_method_move_on_and_mastery(client):
+    """In cmi5 these belong to each AU, not to the package: nothing of the second AU may be lost or replaced by the first."""
+    await owner_and_schools()
+    a2 = CID + ":au2"
+    raw = (f'<au id="{AU1}" moveOn="Completed" launchMethod="AnyWindow"><title><langstring lang="en">Intro</langstring></title><url>index.html</url></au>'
+           f'<au id="{a2}" moveOn="Passed" masteryScore="0.8" launchMethod="OwnWindow"><title><langstring lang="en">Quiz</langstring></title><url>quiz/q.html?x=1</url></au>')
+    rep = await staged_ok(client, make_zip({"cmi5.xml": cmi5_xml(raw_au=raw), "index.html": b"a", "quiz/q.html": b"b"}))
+    assert rep["facts"]["au_count"] == 2 and [a["position"] for a in rep["facts"]["aus"]] == [1, 2]
+    r = await publish(client, rep["upload_id"])
+    assert r.status_code == 201
+    async with AsyncSessionLocal() as s:
+        rows = (await s.execute(select(ContentAu).order_by(ContentAu.position))).scalars().all()
+        v = (await s.execute(select(ContentVersion))).scalar_one()
+    assert [(a.au_id, a.title, a.launch_path, a.launch_method, a.move_on, float(a.mastery_score) if a.mastery_score is not None else None, a.position)
+            for a in rows] == [(AU1, "Intro", "index.html", "AnyWindow", "Completed", None, 1),
+                               (a2, "Quiz", "quiz/q.html", "OwnWindow", "Passed", 0.8, 2)]
+    assert v.au_count == 2 and v.au_ids == [AU1, a2] and all(a.version_id == v.id for a in rows)
 
 
 # --- refusals: the zip itself -----------------------------------------------------------------------------------------
@@ -558,9 +578,13 @@ async def _course(s):
     return c
 
 
-def _version(course_id, number, status="draft", sha="a" * 64):
-    return ContentVersion(course_id=course_id, number=number, status=status, storage_prefix="p", sha256=sha, size_bytes=1, file_count=1,
-                          au_count=1, au_ids=["urn:x:1"], launch_path="index.html", launch_method="AnyWindow", move_on="Completed")
+def _version(course_id, number, status="draft", sha="a" * 64, **kw):
+    from datetime import datetime, timezone
+    values = dict(course_id=course_id, number=number, status=status, storage_prefix="p/" + os.urandom(6).hex(), sha256=sha, size_bytes=1,
+                  file_count=1, au_count=1, au_ids=["urn:x:1"],
+                  published_at=datetime.now(timezone.utc) if status in ("published", "withdrawn") else None)
+    values.update(kw)
+    return ContentVersion(**values)
 
 
 async def test_database_keeps_one_published_version_per_course_and_checks_values(client):
@@ -594,4 +618,107 @@ async def test_database_keeps_one_published_version_per_course_and_checks_values
             await s.commit()
     async with AsyncSessionLocal() as s:
         s.add(ContentGrant(course_id=cid, school_id=school.id, starts_at=now, status="revoked", revoked_at=now))  # history rows are fine
+        await s.commit()
+
+
+async def _must_fail(obj):
+    async with AsyncSessionLocal() as s:
+        s.add(obj)
+        with pytest.raises(IntegrityError):
+            await s.commit()
+
+
+async def test_database_checks_on_versions_and_aus(client):
+    from datetime import datetime, timezone
+    async with AsyncSessionLocal() as s:
+        c = await _course(s)
+        first = _version(c.id, 1, storage_prefix="courses/x/v1")
+        s.add(first)
+        await s.commit()
+        cid, vid = c.id, first.id
+    await _must_fail(_version(cid, 2, storage_prefix="courses/x/v1"))                      # one folder, one version
+    await _must_fail(_version(cid, 2, au_count=2))                                        # au_ids and au_count must agree
+    await _must_fail(_version(cid, 2, au_count=1, au_ids=[]))
+    await _must_fail(_version(cid, 2, has_scorm=False, scorm_version="1.2"))             # a SCORM version needs the flag
+    await _must_fail(_version(cid, 2, status="draft", published_at=datetime.now(timezone.utc)))
+    await _must_fail(_version(cid, 2, status="published", published_at=None))
+    async with AsyncSessionLocal() as s:  # the good ones still go in
+        s.add_all([_version(cid, 2, has_scorm=True, scorm_version="2004"), _version(cid, 3, status="withdrawn")])
+        await s.commit()
+    ok = dict(version_id=vid, au_id="urn:x:1", title="T", launch_path="index.html", launch_method="AnyWindow", move_on="Completed", position=1)
+    async with AsyncSessionLocal() as s:
+        s.add(ContentAu(**ok))
+        await s.commit()
+    await _must_fail(ContentAu(**{**ok, "position": 2}))                                   # same AU id twice in a version
+    await _must_fail(ContentAu(**{**ok, "au_id": "urn:x:2"}))                              # same position twice
+    await _must_fail(ContentAu(**{**ok, "au_id": "urn:x:2", "position": 2, "move_on": "Maybe"}))
+    await _must_fail(ContentAu(**{**ok, "au_id": "urn:x:2", "position": 2, "mastery_score": 1.5}))
+    await _must_fail(ContentAu(**{**ok, "au_id": "urn:x:2", "position": 2, "launch_method": "Popup"}))
+
+
+# --- discarding, and publishing a new version over the old one --------------------------------------------------------
+
+async def test_discarding_a_checked_upload_writes_no_row_and_no_audit_event(client):
+    """A checked upload exists only in staging; the database hears about it when it is saved or published. So discarding never
+    has a row to delete (the audit trail's version link is RESTRICT)."""
+    await owner_and_schools()
+    rep = await staged_ok(client, make_zip(package()))
+    assert (await count(ContentCourse), await count(ContentVersion), await count(ContentAu), await count(ContentEvent)) == (0, 0, 0, 0)
+    assert (await client.delete(f"/api/admin/content/uploads/{rep['upload_id']}", headers=await hdr(client))).status_code == 204
+    assert (await count(ContentCourse), await count(ContentVersion), await count(ContentAu), await count(ContentEvent)) == (0, 0, 0, 0)
+    assert staging_ids() == []
+
+
+async def test_publishing_withdraws_the_old_version_in_the_same_transaction(client, monkeypatch):
+    await owner_and_schools()
+    await publish(client, (await staged_ok(client, make_zip(package())))["upload_id"])
+    rep = await staged_ok(client, make_zip(package(extra_dot_txt=b"2")))
+    store = get_store()
+    real = store.move_prefix
+
+    def boom(*a, **k):
+        raise RuntimeError("disk full")
+    monkeypatch.setattr(store, "move_prefix", boom)
+    with pytest.raises(RuntimeError):  # fails AFTER the old version was marked withdrawn in the session
+        await publish(client, rep["upload_id"])
+    async with AsyncSessionLocal() as s:  # ...so the old one must still be published, and the new one not there
+        st = {v.number: v.status for v in (await s.execute(select(ContentVersion))).scalars()}
+    assert st == {1: "published"}
+    monkeypatch.setattr(store, "move_prefix", real)
+    r = await publish(client, rep["upload_id"])  # the unique-published index never fails: old withdrawn first, then the new one
+    assert r.status_code == 201 and r.json()["status"] == "published"
+    async with AsyncSessionLocal() as s:
+        st = {v.number: v.status for v in (await s.execute(select(ContentVersion))).scalars()}
+        withdrawn = (await s.execute(select(func.count()).select_from(ContentEvent).where(ContentEvent.action == "withdrawn"))).scalar_one()
+    assert st == {1: "withdrawn", 2: "published"} and withdrawn == 1
+
+
+async def test_an_expired_but_active_grant_still_blocks_a_new_grant_and_dates_are_changed_instead(client):
+    """The database allows one ACTIVE grant per course and school, whatever its dates. An expired one that nobody revoked still
+    occupies the place, so a new grant is refused; the way forward is to change its dates (audit action grant_changed)
+    or revoke it. (The screens and routes for grants come in 5b; this pins the rule they rely on.)"""
+    from datetime import datetime, timedelta, timezone
+    school = await make_school("S")
+    now = datetime.now(timezone.utc)
+    async with AsyncSessionLocal() as s:
+        c = await _course(s)
+        g = ContentGrant(course_id=c.id, school_id=school.id, starts_at=now - timedelta(days=30), ends_at=now - timedelta(days=1))
+        s.add(g)
+        await s.commit()
+        cid, gid = c.id, g.id
+    await _must_fail(ContentGrant(course_id=cid, school_id=school.id, starts_at=now))
+    async with AsyncSessionLocal() as s:  # change the dates of the same grant
+        g = await s.get(ContentGrant, gid)
+        g.ends_at = now + timedelta(days=30)
+        s.add(ContentEvent(course_id=cid, school_id=school.id, action="grant_changed"))
+        await s.commit()
+    async with AsyncSessionLocal() as s:
+        assert (await s.get(ContentGrant, gid)).ends_at > now
+        assert (await s.execute(select(ContentEvent.action))).scalars().all() == ["grant_changed"]
+    async with AsyncSessionLocal() as s:  # revoking frees the place for a fresh grant
+        g = await s.get(ContentGrant, gid)
+        g.status, g.revoked_at = "revoked", now
+        await s.commit()
+    async with AsyncSessionLocal() as s:
+        s.add(ContentGrant(course_id=cid, school_id=school.id, starts_at=now))
         await s.commit()

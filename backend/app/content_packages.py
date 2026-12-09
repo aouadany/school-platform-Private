@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import package_check
 from app.api.errors import CodedError
 from app.content_store import ContentStore, get_store
-from app.models import ContentCourse, ContentEvent, ContentVersion, User
+from app.models import ContentAu, ContentCourse, ContentEvent, ContentVersion, User
 
 STAGING_TTL_SECONDS = 24 * 60 * 60
 
@@ -152,11 +152,13 @@ async def publish_staged(session: AsyncSession, owner: User, upload_id: str, pub
         version = ContentVersion(
             course_id=course.id, number=number, status="published" if publish else "draft", storage_prefix=prefix,
             sha256=facts["sha256"], size_bytes=facts["size_bytes"], file_count=facts["file_count"], has_scorm=facts["has_scorm"],
-            scorm_version=facts.get("scorm_version"), au_count=facts["au_count"], au_ids=facts["au_ids"], launch_path=facts["launch_path"],
-            launch_method=facts["launch_method"], move_on=facts["move_on"], mastery_score=facts.get("mastery_score"),
+            scorm_version=facts.get("scorm_version"), au_count=facts["au_count"], au_ids=facts["au_ids"],
             warnings=report["warnings"], uploaded_by=owner.id, published_at=now if publish else None)
         session.add(version)
         await session.flush()
+        session.add_all(ContentAu(version_id=version.id, au_id=a["au_id"], title=a["title"], launch_path=a["launch_path"],
+                                  launch_method=a["launch_method"], move_on=a["move_on"], mastery_score=a["mastery_score"],
+                                  position=a["position"]) for a in facts["aus"])
         session.add(ContentEvent(course_id=course.id, version_id=version.id, actor_id=owner.id, action="uploaded"))
         if publish:
             session.add(ContentEvent(course_id=course.id, version_id=version.id, actor_id=owner.id, action="published"))

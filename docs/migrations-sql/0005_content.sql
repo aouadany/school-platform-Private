@@ -38,10 +38,6 @@ CREATE TABLE content_versions (
     scorm_version TEXT, 
     au_count INTEGER NOT NULL, 
     au_ids TEXT[] NOT NULL, 
-    launch_path TEXT NOT NULL, 
-    launch_method TEXT NOT NULL, 
-    move_on TEXT NOT NULL, 
-    mastery_score NUMERIC(4, 3), 
     warnings JSONB DEFAULT '[]'::jsonb NOT NULL, 
     uploaded_by UUID, 
     created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
@@ -54,17 +50,41 @@ CREATE TABLE content_versions (
     CONSTRAINT ck_content_versions_file_count CHECK (file_count >= 1), 
     CONSTRAINT ck_content_versions_au_count CHECK (au_count >= 1), 
     CONSTRAINT ck_content_versions_scorm_version CHECK (scorm_version IS NULL OR scorm_version IN ('1.2', '2004')), 
-    CONSTRAINT ck_content_versions_launch_method CHECK (launch_method IN ('AnyWindow', 'OwnWindow')), 
-    CONSTRAINT ck_content_versions_move_on CHECK (move_on IN ('NotApplicable', 'Passed', 'Completed', 'CompletedAndPassed', 'CompletedOrPassed')), 
-    CONSTRAINT ck_content_versions_mastery_score CHECK (mastery_score IS NULL OR mastery_score BETWEEN 0 AND 1), 
+    CONSTRAINT ck_content_versions_au_ids_count CHECK (cardinality(au_ids) = au_count), 
+    CONSTRAINT ck_content_versions_scorm_flag CHECK (has_scorm OR scorm_version IS NULL), 
+    CONSTRAINT ck_content_versions_published_at CHECK ((published_at IS NULL OR status IN ('published', 'withdrawn')) AND (status <> 'published' OR published_at IS NOT NULL)), 
     CONSTRAINT fk_content_versions_course_id_content_courses FOREIGN KEY(course_id) REFERENCES content_courses (id) ON DELETE RESTRICT, 
     CONSTRAINT fk_content_versions_uploaded_by_users FOREIGN KEY(uploaded_by) REFERENCES users (id) ON DELETE SET NULL, 
-    CONSTRAINT uq_content_versions_course_number UNIQUE (course_id, number)
+    CONSTRAINT uq_content_versions_course_number UNIQUE (course_id, number), 
+    CONSTRAINT uq_content_versions_storage_prefix UNIQUE (storage_prefix)
 );
 
 CREATE INDEX ix_content_versions_course ON content_versions (course_id);
 
 CREATE UNIQUE INDEX uq_content_versions_one_published ON content_versions (course_id) WHERE status = 'published';
+
+CREATE TABLE content_aus (
+    id UUID DEFAULT gen_random_uuid() NOT NULL, 
+    version_id UUID NOT NULL, 
+    au_id TEXT NOT NULL, 
+    title TEXT NOT NULL, 
+    launch_path TEXT NOT NULL, 
+    launch_method TEXT NOT NULL, 
+    move_on TEXT NOT NULL, 
+    mastery_score NUMERIC(4, 3), 
+    position INTEGER NOT NULL, 
+    CONSTRAINT pk_content_aus PRIMARY KEY (id), 
+    CONSTRAINT ck_content_aus_position CHECK (position >= 1), 
+    CONSTRAINT ck_content_aus_au_id CHECK (length(au_id) BETWEEN 1 AND 1000), 
+    CONSTRAINT ck_content_aus_title CHECK (length(btrim(title)) BETWEEN 1 AND 300), 
+    CONSTRAINT ck_content_aus_launch_path CHECK (length(launch_path) BETWEEN 1 AND 1000), 
+    CONSTRAINT ck_content_aus_launch_method CHECK (launch_method IN ('AnyWindow', 'OwnWindow')), 
+    CONSTRAINT ck_content_aus_move_on CHECK (move_on IN ('NotApplicable', 'Passed', 'Completed', 'CompletedAndPassed', 'CompletedOrPassed')), 
+    CONSTRAINT ck_content_aus_mastery_score CHECK (mastery_score IS NULL OR mastery_score BETWEEN 0 AND 1), 
+    CONSTRAINT fk_content_aus_version_id_content_versions FOREIGN KEY(version_id) REFERENCES content_versions (id) ON DELETE RESTRICT, 
+    CONSTRAINT uq_content_aus_version_au UNIQUE (version_id, au_id), 
+    CONSTRAINT uq_content_aus_version_position UNIQUE (version_id, position)
+);
 
 CREATE TABLE content_grants (
     id UUID DEFAULT gen_random_uuid() NOT NULL, 

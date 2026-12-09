@@ -1,5 +1,5 @@
 /** Typed API client. The access token lives in memory only (never localStorage); persistence is the HttpOnly refresh
- *  cookie. Source idea: learnstick e820849e frontend/src/shared/api.ts (rewritten, accounts endpoints only).
+ *  cookie. Adapted from the reuse source (rewritten, accounts endpoints only; provenance table in docs/).
  *
  *  The API is called SAME-ORIGIN (/api/...): in development Vite proxies /api to the backend, in production the web
  *  server does. That is what lets the host-only refresh cookie work identically in both. */
@@ -77,16 +77,24 @@ export interface PackageIssue {
   ids?: string[];
 }
 
+/** One activity (AU) of a package: launch file, method, moveOn and masteryScore belong to the AU. */
+export interface PackageAu {
+  au_id: string;
+  title: string;
+  launch_path: string;
+  launch_method: string;
+  move_on: string;
+  mastery_score: number | null;
+  position: number;
+}
+
 export interface PackageFacts {
   cmi5_course_id: string;
   title: string;
   language: string | null;
   au_ids: string[];
   au_count: number;
-  launch_path: string;
-  launch_method: string;
-  move_on: string;
-  mastery_score: number | null;
+  aus: PackageAu[];
   has_scorm: boolean;
   scorm_version: string | null;
   file_count: number;

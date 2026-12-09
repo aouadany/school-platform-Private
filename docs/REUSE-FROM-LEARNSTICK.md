@@ -89,3 +89,38 @@ Group 2, change of 2026-12-06: LearnStick keeps one role per user (users.role); 
 
 ### Group 3 - schools, roles per school, branding (branch work/reuse-3-schools)
 No LearnStick source was copied for group 3. LearnStick scopes people by institution inside one shared router; this project uses one dependency (backend/app/school_access.py, school_actor) in front of every /api/schools/{school_id} route instead, plus a test that fails if a route forgets it. Image header parsing (backend/app/branding.py), brand colour to accent tokens (frontend/src/shared/branding.ts) and the audit trail of roles are new.
+
+## Provenance table (added 2026-12-09 for the 5a review)
+Code comments no longer name the source: they say "adapted from the reuse source" and point here. Every file below was adapted
+or rewritten from the source file shown, at source commit **e820849e** (paths relative to learnstick-export-e820849e/).
+
+| Our file | Source file | Source commit | How |
+| --- | --- | --- | --- |
+| backend/app/accounts.py | backend/app/accounts.py | e820849e | rewritten smaller |
+| backend/app/api/admin.py | backend/app/api/admin.py | e820849e | reset-password and password-history parts only |
+| backend/app/api/auth.py | backend/app/api/auth.py | e820849e | adapted (no SSO, no role switching) |
+| backend/app/api/schemas.py | backend/app/api/schemas.py | e820849e | auth and user shapes only; the rest is new |
+| backend/app/api/security.py | backend/app/api/security.py | e820849e | our six roles, SECRET_KEY |
+| backend/app/db.py | backend/app/db.py | e820849e | simplified |
+| backend/app/main.py | backend/app/main.py | e820849e | our routers only |
+| backend/app/models/auth_rate_limits.py | backend/app/models/auth_rate_limits.py | e820849e | adapted |
+| backend/app/models/password_events.py | backend/app/models/password_events.py | e820849e | adapted |
+| backend/app/models/sessions.py | backend/app/models/sessions.py | e820849e | adapted |
+| backend/app/models/users.py | backend/app/models/users.py | e820849e | roles per school, no publisher |
+| backend/app/roster_import.py | imports/roster_v2.py | e820849e | rewritten for memberships, classes, temporary passwords |
+| backend/tests/conftest.py | backend/tests/conftest.py | e820849e | rewritten |
+| backend/tests/test_admin.py | tests: test_admin_users, test_accounts_fix_2026_12_04, test_must_change_password_mint_sites | e820849e | rewritten |
+| backend/tests/test_auth.py | tests: test_auth_sessions, test_change_password, test_password_change_gate, test_single_active_session, test_auth_rate_limits, test_empty_password_guard | e820849e | rewritten |
+| backend/tests/test_structure.py | tests: test_migration_single_head, test_route_guard_coverage, test_permission_matrix, test_seed_production_guard | e820849e | rewritten |
+| frontend/src/account/ChangePasswordPage.tsx | frontend/src/account/ChangePasswordPage.tsx | e820849e | rewritten (idea only) |
+| frontend/src/account/MyAccountPage.tsx | frontend/src/account/MyAccountPage.tsx | e820849e | rewritten (idea only) |
+| frontend/src/admin/UsersPage.tsx | frontend/src/admin/UsersPage.tsx + ResetPasswordModal.tsx | e820849e | rewritten, much smaller |
+| frontend/src/auth/AuthContext.tsx | frontend/src/auth/AuthContext.tsx | e820849e | rewritten |
+| frontend/src/auth/errors.ts | frontend/src/auth/joinErrors.ts | e820849e | same idea |
+| frontend/src/auth/LoginPage.tsx | frontend/src/auth/LoginPage.tsx | e820849e | rewritten |
+| frontend/src/auth/RequireRole.tsx | frontend/src/auth/RequireRole.tsx | e820849e | rewritten |
+| frontend/src/shared/api.ts | frontend/src/shared/api.ts | e820849e | rewritten, accounts then school endpoints |
+| frontend/src/shared/PasswordField.tsx | frontend/src/shared/PasswordField.tsx | e820849e | rewritten |
+
+The brand scan test (backend/tests/test_structure.py) now has no exemption: a comment naming the source would fail it. The test
+file itself holds the banned words in its pattern and is the only file under backend/ or frontend/src/ that does.

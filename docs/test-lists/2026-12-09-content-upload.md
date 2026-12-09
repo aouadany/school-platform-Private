@@ -3,6 +3,7 @@
 Migration 0005 (docs/migrations-sql/0005_content.sql) must be applied to the dev DB first (the owner approves the SQL; the api applies it at its next start). Use http://127.0.0.1:5173. Packages are never committed: use your own real package for item 1; the rest are checked by the automatic tests.
 Only the platform owner sees "Content" in the header.
 
+0. A package with two activities (the automatic test builds one): the report lists each activity with its own launch file and moveOn.
 1. As the owner open **Content**. Choose your real package zip (the dual SCORM 1.2 + cmi5 Physics G11 one, about 9.7 MB, 81 files, one activity, "Completed") and click **Check the package**. Expected: "The package is ready", title, course id, 1 activity, launch file, 81 files, about 9.7 MB, "SCORM files: kept (version 1.2)", "This is a new course." No outside-address warning.
 2. Click **Discard**. The report goes away. Check again, then **Save as a draft**: "Saved as draft version 1." The course list shows the course, Version 1, Draft.
 3. Upload the same package again, **Publish now**: "Published as version 2" (the draft stays, a draft never blocks). List: Version 2 Published.

@@ -15,8 +15,8 @@ async function applySavedLanguage(me: Me): Promise<void> {
 }
 
 /** Auth state. The access token is in memory only; persistence is the HttpOnly refresh cookie. On load the app asks the
- *  server for a session (refresh), and while signed in it keeps the access token fresh. Source idea: learnstick e820849e
- *  frontend/src/auth/AuthContext.tsx (rewritten). */
+ *  server for a session (refresh), and while signed in it keeps the access token fresh. Adapted from the reuse source
+ *  (rewritten; provenance table in docs/). */
 type Status = "loading" | "anonymous" | "signedIn";
 
 interface AuthValue {

@@ -156,7 +156,7 @@ def parse_cmi5(data: bytes, files: set[str], res: Result) -> None:
         res.error("no_au", "cmi5.xml")
     seen: set[str] = set()
     au_ids: list[str] = []
-    first = None
+    au_rows: list[dict] = []
     for au in aus:
         aid = (au.get("id") or "").strip()
         if not aid or len(aid) > 1000 or not _IRI.match(aid):
@@ -185,14 +185,16 @@ def parse_cmi5(data: bytes, files: set[str], res: Result) -> None:
         url_el = (_children(au, "url") or [None])[0]
         url = (url_el.text or "").strip() if url_el is not None else ""
         path = _launch_path(url, files, aid, res)
-        if first is None:
-            first = {"launch_path": path, "launch_method": method, "move_on": move_on, "mastery_score": mastery}
-    if first is None or res.errors:
+        au_title = next((" ".join((ls.text or "").split()) for t in _children(au, "title") for ls in _children(t, "langstring")
+                         if (ls.text or "").strip()), "")
+        au_rows.append({"au_id": aid, "title": (au_title or aid)[:300], "launch_path": path, "launch_method": method,
+                        "move_on": move_on, "mastery_score": mastery, "position": len(au_rows) + 1})
+    if not au_rows or res.errors:
         return
     lang, title = next(((l, t) for l, t in titles if l.lower().startswith("en")), titles[0])
     res.facts.update(cmi5_course_id=cid, title=title[:300], language=lang[:35] if lang else None, au_ids=au_ids,
-                     au_count=len(au_ids), **first)
-    if first["move_on"] in ("Passed", "CompletedAndPassed", "CompletedOrPassed") and first["mastery_score"] is None:
+                     au_count=len(au_ids), aus=au_rows)
+    if any(a["move_on"] in ("Passed", "CompletedAndPassed", "CompletedOrPassed") and a["mastery_score"] is None for a in au_rows):
         res.warn("no_mastery_score")
 
 

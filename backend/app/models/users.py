@@ -1,4 +1,4 @@
-"""The user account. Source: learnstick e820849e backend/app/models/users.py, adapted: roles are this project's six
+"""The user account. Adapted from the reuse source (provenance table in docs/): roles are this project's six
 (no publisher tier), no institution/publisher columns yet (schools arrive in group 3)."""
 import uuid
 from datetime import datetime

@@ -1,6 +1,5 @@
 """Sign-in, sessions, change-password, the temporary-password rules and the throttle.
-Adapted from learnstick e820849e tests: test_auth_sessions, test_change_password, test_password_change_gate,
-test_single_active_session, test_auth_rate_limits, test_empty_password_guard (rewritten for this project)."""
+Adapted from the reuse source's tests (rewritten for this project; provenance table in docs/)."""
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select, update

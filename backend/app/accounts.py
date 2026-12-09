@@ -1,4 +1,4 @@
-"""Creating an account: ONE rule set for every path that makes one. Source: learnstick e820849e backend/app/accounts.py.
+"""Creating an account: ONE rule set for every path that makes one. Adapted from the reuse source (provenance table in docs/).
 
 - Email: stored trimmed and in lower case; one account per email ignoring capitals (checked here and by the database:
   uq_users_email_lower).

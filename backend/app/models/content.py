@@ -60,10 +60,12 @@ class ContentVersion(Base):
         CheckConstraint("file_count >= 1", name="file_count"),
         CheckConstraint("au_count >= 1", name="au_count"),
         CheckConstraint("scorm_version IS NULL OR scorm_version IN ('1.2', '2004')", name="scorm_version"),
-        CheckConstraint("launch_method IN ('AnyWindow', 'OwnWindow')", name="launch_method"),
-        CheckConstraint("move_on IN ('NotApplicable', 'Passed', 'Completed', 'CompletedAndPassed', 'CompletedOrPassed')",
-                        name="move_on"),
-        CheckConstraint("mastery_score IS NULL OR mastery_score BETWEEN 0 AND 1", name="mastery_score"),
+        CheckConstraint("cardinality(au_ids) = au_count", name="au_ids_count"),
+        CheckConstraint("has_scorm OR scorm_version IS NULL", name="scorm_flag"),
+        # published_at only for a version that was published; a published version always has it.
+        CheckConstraint("(published_at IS NULL OR status IN ('published', 'withdrawn')) AND (status <> 'published' OR published_at IS NOT NULL)",
+                        name="published_at"),
+        UniqueConstraint("storage_prefix", name="uq_content_versions_storage_prefix"),
         # At most ONE published version per course: publishing one withdraws the other in the same transaction.
         Index("uq_content_versions_one_published", "course_id", unique=True, postgresql_where=text("status = 'published'")),
         Index("ix_content_versions_course", "course_id"),
@@ -81,14 +83,38 @@ class ContentVersion(Base):
     scorm_version: Mapped[str | None] = mapped_column(Text)
     au_count: Mapped[int] = mapped_column(Integer, nullable=False)
     au_ids: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
-    launch_path: Mapped[str] = mapped_column(Text, nullable=False)
-    launch_method: Mapped[str] = mapped_column(Text, nullable=False)
-    move_on: Mapped[str] = mapped_column(Text, nullable=False)
-    mastery_score: Mapped[float | None] = mapped_column(Numeric(4, 3))
     warnings: Mapped[list] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
     uploaded_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = created_at_column()
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ContentAu(Base):
+    """One assignable unit of a version, as the cmi5 course structure lists it: its own launch file, launch method, moveOn and
+    masteryScore (these belong to the AU in cmi5, not to the package). ``position`` is the order in cmi5.xml."""
+    __tablename__ = "content_aus"
+    __table_args__ = (
+        UniqueConstraint("version_id", "au_id", name="uq_content_aus_version_au"),
+        UniqueConstraint("version_id", "position", name="uq_content_aus_version_position"),
+        CheckConstraint("position >= 1", name="position"),
+        CheckConstraint("length(au_id) BETWEEN 1 AND 1000", name="au_id"),
+        CheckConstraint("length(btrim(title)) BETWEEN 1 AND 300", name="title"),
+        CheckConstraint("length(launch_path) BETWEEN 1 AND 1000", name="launch_path"),
+        CheckConstraint("launch_method IN ('AnyWindow', 'OwnWindow')", name="launch_method"),
+        CheckConstraint("move_on IN ('NotApplicable', 'Passed', 'Completed', 'CompletedAndPassed', 'CompletedOrPassed')",
+                        name="move_on"),
+        CheckConstraint("mastery_score IS NULL OR mastery_score BETWEEN 0 AND 1", name="mastery_score"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    version_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("content_versions.id", ondelete="RESTRICT"), nullable=False)
+    au_id: Mapped[str] = mapped_column(Text, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    launch_path: Mapped[str] = mapped_column(Text, nullable=False)
+    launch_method: Mapped[str] = mapped_column(Text, nullable=False)
+    move_on: Mapped[str] = mapped_column(Text, nullable=False)
+    mastery_score: Mapped[float | None] = mapped_column(Numeric(4, 3))
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 class ContentGrant(Base):

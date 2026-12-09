@@ -1,4 +1,4 @@
-"""FastAPI app factory and router wiring. Source: learnstick e820849e backend/app/main.py (this project wires only the
+"""FastAPI app factory and router wiring. Adapted from the reuse source (this project wires only the
 accounts routers; the password-change gate is registered on the app so a new route cannot forget it)."""
 import os
 

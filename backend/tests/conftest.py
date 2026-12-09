@@ -1,5 +1,5 @@
 """Test isolation: a dedicated test database, built by the REAL migrations (so every run proves the migration), emptied
-between tests. Source idea: learnstick e820849e backend/tests/conftest.py (rewritten: no vector search, no book fixtures).
+between tests. Adapted from the reuse source (rewritten; provenance table in docs/).
 
 The test database is never the development database: its name is fixed here and the URL is rewritten before the app
 imports. Test secrets are generated per run; nothing secret is written in this file."""

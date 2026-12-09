@@ -150,8 +150,6 @@ export function ContentPage() {
               <tr><th scope="row" style={CELL}>{t("content.fTitle")}</th><td style={CELL}>{f.title}</td></tr>
               <tr><th scope="row" style={CELL}>{t("content.fCourse")}</th><td style={CELL}><code>{f.cmi5_course_id}</code></td></tr>
               <tr><th scope="row" style={CELL}>{t("content.fAus")}</th><td style={CELL}>{f.au_count}</td></tr>
-              <tr><th scope="row" style={CELL}>{t("content.fLaunch")}</th><td style={CELL}><code>{f.launch_path}</code></td></tr>
-              <tr><th scope="row" style={CELL}>{t("content.fMoveOn")}</th><td style={CELL}>{f.move_on}</td></tr>
               <tr><th scope="row" style={CELL}>{t("content.fFiles")}</th><td style={CELL}>{f.file_count}</td></tr>
               <tr><th scope="row" style={CELL}>{t("content.fSize")}</th><td style={CELL}>{mb(f.size_bytes)}</td></tr>
               <tr>
@@ -164,6 +162,25 @@ export function ContentPage() {
                     : t("content.noScorm")}
                 </td>
               </tr>
+            </tbody>
+          </table>
+          <h3>{t("content.fAus")}</h3>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col" style={CELL}>{t("content.fTitle")}</th>
+                <th scope="col" style={CELL}>{t("content.fLaunch")}</th>
+                <th scope="col" style={CELL}>{t("content.fMoveOn")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {f.aus.map((a) => (
+                <tr key={a.au_id}>
+                  <td style={CELL}>{a.title}</td>
+                  <td style={CELL}><code>{a.launch_path}</code></td>
+                  <td style={CELL}>{a.move_on}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
           {report.warnings.length > 0 && (

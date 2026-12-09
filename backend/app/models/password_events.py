@@ -1,5 +1,4 @@
-"""Password history: one row each time a password is set, never the password. Source: learnstick e820849e
-backend/app/models/password_events.py.
+"""Password history: one row each time a password is set, never the password. Adapted from the reuse source (provenance table in docs/).
 
 kind: account_created (an admin made the account with a temporary password), admin_reset (someone else set a temporary
 password), staff_reset (a teacher or coordinator did, from a class roster; added in 0003), own_change (My account), first_sign_in_change (the person replaced a temporary password). actor_id is who did it."""

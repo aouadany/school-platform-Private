@@ -1,5 +1,4 @@
-"""Owner-only, platform-wide views of people (the "All people" screen), plus what a parent sees. Source: learnstick
-e820849e backend/app/api/admin.py (the user reset-password / password-history parts only), adapted.
+"""Owner-only, platform-wide views of people (the "All people" screen), plus what a parent sees. Adapted from the reuse source (only the user reset-password / password-history parts; provenance table in docs/).
 
 Group 3: creating people, roles and parent links now live in the school routes (app/api/school_people.py), where a school
 admin or coordinator is limited to their school. The owner uses those too, in any school. What stays here is what only

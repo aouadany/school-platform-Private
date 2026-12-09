@@ -1,7 +1,7 @@
 import { ApiError } from "../shared/api";
 
-/** Maps a failed request to a translation key (never shows raw server text). Same idea as learnstick e820849e
- *  frontend/src/auth/joinErrors.ts. */
+/** Maps a failed request to a translation key (never shows raw server text). Adapted from the reuse source
+ *  (provenance table in docs/). */
 export function authErrorKey(e: unknown): string {
   if (!(e instanceof ApiError)) return "auth.errors.network";
   if (e.code === "temporary_password_expired") return "auth.errors.tempExpired";
