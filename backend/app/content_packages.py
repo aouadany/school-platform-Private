@@ -158,6 +158,7 @@ async def publish_staged(session: AsyncSession, owner: User, upload_id: str, pub
         await session.flush()
         session.add_all(ContentAu(version_id=version.id, au_id=a["au_id"], title=a["title"], launch_path=a["launch_path"],
                                   launch_method=a["launch_method"], move_on=a["move_on"], mastery_score=a["mastery_score"],
+                                  launch_parameters=a.get("launch_parameters"), entitlement_key=a.get("entitlement_key"),
                                   position=a["position"]) for a in facts["aus"])
         session.add(ContentEvent(course_id=course.id, version_id=version.id, actor_id=owner.id, action="uploaded"))
         if publish:

@@ -72,6 +72,8 @@ CREATE TABLE content_aus (
     launch_method TEXT NOT NULL, 
     move_on TEXT NOT NULL, 
     mastery_score NUMERIC(4, 3), 
+    launch_parameters TEXT, 
+    entitlement_key TEXT, 
     position INTEGER NOT NULL, 
     CONSTRAINT pk_content_aus PRIMARY KEY (id), 
     CONSTRAINT ck_content_aus_position CHECK (position >= 1), 
@@ -81,6 +83,8 @@ CREATE TABLE content_aus (
     CONSTRAINT ck_content_aus_launch_method CHECK (launch_method IN ('AnyWindow', 'OwnWindow')), 
     CONSTRAINT ck_content_aus_move_on CHECK (move_on IN ('NotApplicable', 'Passed', 'Completed', 'CompletedAndPassed', 'CompletedOrPassed')), 
     CONSTRAINT ck_content_aus_mastery_score CHECK (mastery_score IS NULL OR mastery_score BETWEEN 0 AND 1), 
+    CONSTRAINT ck_content_aus_launch_parameters CHECK (launch_parameters IS NULL OR length(launch_parameters) BETWEEN 1 AND 4000), 
+    CONSTRAINT ck_content_aus_entitlement_key CHECK (entitlement_key IS NULL OR length(entitlement_key) BETWEEN 1 AND 1000), 
     CONSTRAINT fk_content_aus_version_id_content_versions FOREIGN KEY(version_id) REFERENCES content_versions (id) ON DELETE RESTRICT, 
     CONSTRAINT uq_content_aus_version_au UNIQUE (version_id, au_id), 
     CONSTRAINT uq_content_aus_version_position UNIQUE (version_id, position)

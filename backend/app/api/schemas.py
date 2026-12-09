@@ -412,6 +412,8 @@ class PackageAuOut(BaseModel):
     launch_method: str
     move_on: str
     mastery_score: float | None = None
+    launch_parameters: str | None = None
+    entitlement_key: str | None = None
     position: int
 
 

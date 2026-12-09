@@ -104,6 +104,8 @@ class ContentAu(Base):
         CheckConstraint("move_on IN ('NotApplicable', 'Passed', 'Completed', 'CompletedAndPassed', 'CompletedOrPassed')",
                         name="move_on"),
         CheckConstraint("mastery_score IS NULL OR mastery_score BETWEEN 0 AND 1", name="mastery_score"),
+        CheckConstraint("launch_parameters IS NULL OR length(launch_parameters) BETWEEN 1 AND 4000", name="launch_parameters"),
+        CheckConstraint("entitlement_key IS NULL OR length(entitlement_key) BETWEEN 1 AND 1000", name="entitlement_key"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -114,6 +116,8 @@ class ContentAu(Base):
     launch_method: Mapped[str] = mapped_column(Text, nullable=False)
     move_on: Mapped[str] = mapped_column(Text, nullable=False)
     mastery_score: Mapped[float | None] = mapped_column(Numeric(4, 3))
+    launch_parameters: Mapped[str | None] = mapped_column(Text)  # cmi5 launchParameters, stored only (used by the launch group)
+    entitlement_key: Mapped[str | None] = mapped_column(Text)  # cmi5 entitlementKey, stored only
     position: Mapped[int] = mapped_column(Integer, nullable=False)
 
 

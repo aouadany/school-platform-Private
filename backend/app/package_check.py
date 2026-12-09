@@ -59,6 +59,8 @@ EXTERNAL_OK_HOSTS = frozenset((
     "ns.adobe.com", "schemas.microsoft.com", "xmlpull.org", "www.ieee.org", "localhost", "127.0.0.1"))
 MOVE_ON = ("NotApplicable", "Passed", "Completed", "CompletedAndPassed", "CompletedOrPassed")
 LAUNCH_METHODS = ("AnyWindow", "OwnWindow")
+MAX_LAUNCH_PARAMETERS = 4000
+MAX_ENTITLEMENT_KEY = 1000
 
 _IRI = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*:\S+$")
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*:")
@@ -187,8 +189,17 @@ def parse_cmi5(data: bytes, files: set[str], res: Result) -> None:
         path = _launch_path(url, files, aid, res)
         au_title = next((" ".join((ls.text or "").split()) for t in _children(au, "title") for ls in _children(t, "langstring")
                          if (ls.text or "").strip()), "")
+        extras = {}
+        for tag, key, limit, code in (("launchParameters", "launch_parameters", MAX_LAUNCH_PARAMETERS, "bad_launch_parameters"),
+                                      ("entitlementKey", "entitlement_key", MAX_ENTITLEMENT_KEY, "bad_entitlement_key")):
+            el = (_children(au, tag) or [None])[0]
+            text = (el.text or "").strip() if el is not None else ""
+            if len(text) > limit:
+                res.error(code, aid[:80])
+                text = ""
+            extras[key] = text or None  # stored only; nothing reads them before the launch group
         au_rows.append({"au_id": aid, "title": (au_title or aid)[:300], "launch_path": path, "launch_method": method,
-                        "move_on": move_on, "mastery_score": mastery, "position": len(au_rows) + 1})
+                        "move_on": move_on, "mastery_score": mastery, "position": len(au_rows) + 1, **extras})
     if not au_rows or res.errors:
         return
     lang, title = next(((l, t) for l, t in titles if l.lower().startswith("en")), titles[0])

@@ -85,6 +85,8 @@ export interface PackageAu {
   launch_method: string;
   move_on: string;
   mastery_score: number | null;
+  launch_parameters: string | null;
+  entitlement_key: string | null;
   position: number;
 }
 

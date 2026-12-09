@@ -290,8 +290,8 @@ async def test_a_zip_bomb_too_many_files_and_size_limits_are_refused(client, mon
 
 # --- refusals: cmi5.xml -----------------------------------------------------------------------------------------------
 
-def bad_au(url="index.html", attrs=""):
-    return (f'<au id="{AU1}" {attrs}><title><langstring lang="en">A</langstring></title><url>{url}</url></au>')
+def bad_au(url="index.html", attrs="", extra=""):
+    return (f'<au id="{AU1}" {attrs}><title><langstring lang="en">A</langstring></title><url>{url}</url>{extra}</au>')
 
 
 CMI5_CASES = [
@@ -308,6 +308,8 @@ CMI5_CASES = [
     ("mastery over 1", dict(raw_au=bad_au(attrs='masteryScore="1.5"')), "bad_mastery_score"),
     ("mastery text", dict(raw_au=bad_au(attrs='masteryScore="high"')), "bad_mastery_score"),
     ("mastery nan", dict(raw_au=bad_au(attrs='masteryScore="nan"')), "bad_mastery_score"),
+    ("launch parameters too long", dict(raw_au=bad_au(extra="<launchParameters>" + "p" * 4001 + "</launchParameters>")), "bad_launch_parameters"),
+    ("entitlement key too long", dict(raw_au=bad_au(extra="<entitlementKey>" + "k" * 1001 + "</entitlementKey>")), "bad_entitlement_key"),
     ("no AU", dict(raw_au=""), "no_au"),
     ("bad AU id", dict(raw_au=bad_au().replace(AU1, "not an iri")), "bad_au_id"),
     ("duplicate AU id", dict(raw_au=bad_au() + bad_au()), "duplicate_au_id"),
@@ -721,4 +723,39 @@ async def test_an_expired_but_active_grant_still_blocks_a_new_grant_and_dates_ar
         await s.commit()
     async with AsyncSessionLocal() as s:
         s.add(ContentGrant(course_id=cid, school_id=school.id, starts_at=now))
+        await s.commit()
+
+
+async def test_launch_parameters_and_entitlement_key_are_stored_per_au_and_otherwise_null(client):
+    """Stored only (the launch group uses them): an AU with both keeps them exactly, an AU with neither (or empty elements) has NULL."""
+    await owner_and_schools()
+    a2, a3 = CID + ":au2", CID + ":au3"
+    params = '{"level": 2, "lang": "fr", "note": "é & <b>"}'
+    raw = (f'<au id="{AU1}"><title><langstring lang="en">One</langstring></title><url>index.html</url></au>'
+           f'<au id="{a2}"><title><langstring lang="en">Two</langstring></title><url>index.html</url>'
+           f'<launchParameters>{params.replace("&", "&amp;").replace("<", "&lt;")}</launchParameters><entitlementKey>key-123</entitlementKey></au>'
+           f'<au id="{a3}"><title><langstring lang="en">Three</langstring></title><url>index.html</url>'
+           f'<launchParameters>  </launchParameters><entitlementKey/></au>')
+    rep = await staged_ok(client, make_zip({"cmi5.xml": cmi5_xml(raw_au=raw), "index.html": b"x"}))
+    assert [(a["launch_parameters"], a["entitlement_key"]) for a in rep["facts"]["aus"]] == [(None, None), (params, "key-123"), (None, None)]
+    assert (await publish(client, rep["upload_id"])).status_code == 201
+    async with AsyncSessionLocal() as s:
+        rows = (await s.execute(select(ContentAu).order_by(ContentAu.position))).scalars().all()
+    assert [(a.launch_parameters, a.entitlement_key) for a in rows] == [(None, None), (params, "key-123"), (None, None)]
+
+
+async def test_database_limits_on_launch_parameters_and_entitlement_key(client):
+    async with AsyncSessionLocal() as s:
+        c = await _course(s)
+        v = _version(c.id, 1)
+        s.add(v)
+        await s.commit()
+        vid = v.id
+    base = dict(version_id=vid, title="T", launch_path="index.html", launch_method="AnyWindow", move_on="Completed")
+    await _must_fail(ContentAu(**base, au_id="u:1", position=1, launch_parameters=""))
+    await _must_fail(ContentAu(**base, au_id="u:1", position=1, launch_parameters="x" * 4001))
+    await _must_fail(ContentAu(**base, au_id="u:1", position=1, entitlement_key=""))
+    await _must_fail(ContentAu(**base, au_id="u:1", position=1, entitlement_key="x" * 1001))
+    async with AsyncSessionLocal() as s:
+        s.add(ContentAu(**base, au_id="u:1", position=1, launch_parameters="x" * 4000, entitlement_key="y" * 1000))
         await s.commit()

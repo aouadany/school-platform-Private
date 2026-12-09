@@ -17,8 +17,8 @@ function json(status: number, body: unknown, code?: string): Response {
 const FACTS = {
   cmi5_course_id: "urn:example:course:demo", title: "Demo course", language: "en", au_ids: ["a1", "a2"], au_count: 2,
   aus: [
-    { au_id: "a1", title: "Intro activity", launch_path: "index.html", launch_method: "AnyWindow", move_on: "Completed", mastery_score: null, position: 1 },
-    { au_id: "a2", title: "Quiz activity", launch_path: "quiz/q.html", launch_method: "OwnWindow", move_on: "Passed", mastery_score: 0.8, position: 2 },
+    { au_id: "a1", title: "Intro activity", launch_path: "index.html", launch_method: "AnyWindow", move_on: "Completed", mastery_score: null, launch_parameters: null, entitlement_key: null, position: 1 },
+    { au_id: "a2", title: "Quiz activity", launch_path: "quiz/q.html", launch_method: "OwnWindow", move_on: "Passed", mastery_score: 0.8, launch_parameters: "{\"a\":1}", entitlement_key: "k", position: 2 },
   ],
   has_scorm: true, scorm_version: "1.2", file_count: 5, size_bytes: 2 * 1024 * 1024, zip_bytes: 1024,
 };

@@ -96,6 +96,8 @@ export const en = {
       bad_move_on: "An activity has an invalid moveOn value: {{names}}.",
       bad_launch_method: "An activity has an invalid launchMethod: {{names}}.",
       bad_mastery_score: "An activity has an invalid masteryScore (it must be between 0 and 1): {{names}}.",
+      bad_launch_parameters: "An activity has launch parameters that are too long (the limit is 4000 characters): {{names}}.",
+      bad_entitlement_key: "An activity has an entitlement key that is too long (the limit is 1000 characters): {{names}}.",
       au_ids_missing: "A new version must keep every activity id of the published versions. Missing: {{ids}}.",
       uploadNotFound: "This upload is no longer waiting. Upload the package again.",
       packageTooBig: "The package is too big (300 MB at most).",

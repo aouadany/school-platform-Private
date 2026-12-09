@@ -96,6 +96,8 @@ export const fr = {
       bad_move_on: "Une activité a une valeur moveOn invalide : {{names}}.",
       bad_launch_method: "Une activité a un launchMethod invalide : {{names}}.",
       bad_mastery_score: "Une activité a un masteryScore invalide (entre 0 et 1) : {{names}}.",
+      bad_launch_parameters: "Une activité a des paramètres de lancement trop longs (limite : 4000 caractères) : {{names}}.",
+      bad_entitlement_key: "Une activité a une clé d'autorisation trop longue (limite : 1000 caractères) : {{names}}.",
       au_ids_missing: "Une nouvelle version doit garder tous les identifiants d'activité des versions publiées. Manquants : {{ids}}.",
       uploadNotFound: "Cet envoi n'est plus en attente. Envoyez à nouveau le paquet.",
       packageTooBig: "Le paquet est trop gros (300 Mo au maximum).",
