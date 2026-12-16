@@ -22,7 +22,7 @@ Branch: `work/reuse-5b-grants` (on top of `work/reuse-5-content`, 5a). Plan: doc
 3. Retire can be undone ("Make it active again"). The plan only said "retire".
 4. Dates are whole days on screen: the first day starts at midnight, the last day counts fully (it is stored as the next midnight). Times are in the owner's browser time zone.
 5. A course can be granted to a school that is turned off; that school sees nothing while it is off (as for every school page).
-6. Title/tag edits and retire/activate are NOT in the history: the history's list of actions is fixed by a CHECK in 0005, and changing it needs a migration change. Say if you want them; it is a small edit of 0005 while it is unmerged.
+6. Title/tag edits and retire/activate are NOT in the history (owner decision 2026-12-16: keep as is; 0005 unchanged).
 
 ## Tests
 - Backend: 248 pass (26 new in tests/test_content_grants.py: live rule at its edges and SQL = Python, nothing granted by default, one school only, who may read (teacher/admin yes; coordinator, student, parent 403; another school 404; signed out 401), school users never reach owner routes, one active grant per course and school (API and database), period rules (API and database CHECK, time zone required), future and ended grants hidden, revoke keeps history and allows a new grant, errors by code, switched-off school, drafts/retired hidden, edit title and tags, publish withdraws the other in one step, going back, draft must keep activity ids, withdraw hides, course detail with grants and history, upload to grant end to end, seed reset with grants).
