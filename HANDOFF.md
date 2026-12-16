@@ -2,8 +2,13 @@
 
 Updated by Claude Code at the end of every task. Newest first inside each section.
 
-## 5a status (2026-12-09) — READ FIRST
-- 5a (owner uploads and checks a cmi5 package) is BUILT on branch work/reuse-5-content (NOT pushed), awaiting the owner's review. New migration **0005** (docs/migrations-sql/0005_content.sql: content_courses, content_versions, content_aus, content_grants, content_events; EDITED after the owner's review of 2026-12-09) is NOT applied to the dev DB yet; the api applies it at its next start, so the owner approves the SQL first. Backend: package_check.py, content_store.py, content_packages.py, api/admin_content.py, models/content.py. Frontend: admin/ContentPage.tsx, route /admin/content, owner nav "Content". Tests: backend 213, frontend 195. Test list docs/test-lists/2026-12-09-content-upload.md, PR text docs/pr/reuse-5a-content-upload.md. Next: owner review, then 5b (grants, "Our content"), then 5c (content server, signed links, preview).
+## 2026-12-16 status — READ FIRST
+- Dev stack checked: Docker up, migration **0005 IS APPLIED** on the dev DB (alembic 0005, five content_* tables, content_aus has launch_parameters and entitlement_key with their length CHECKs), api healthy, web app started with `npm run dev`. The owner is testing 5a with a real package.
+- CLEANUP done on its own branch **work/cleanup-reset-dialog** (from main, NOT pushed), made in a separate git worktree (`..\school-platform-cleanup`, its frontend\node_modules is a junction to this folder's) so the running web app was not touched: one `ResetPasswordDialog` (and `TempPasswordDialog`) for People and class pages, old `ResetStudentPassword.tsx` removed; typed temporary password trimmed on both pages (People did not trim before). Frontend 191 tests (4 new), tsc, eslint, build clean. No backend change, no migration. PR text docs/pr/cleanup-reset-dialog.md, test list docs/test-lists/2026-12-16-reset-dialog.md (both on that branch). After merge, FIRST unlink the junction (`cmd /c rmdir ..\school-platform-cleanup\frontend\node_modules`, removes only the link), THEN `git worktree remove ..\school-platform-cleanup`; never delete that folder while the junction is in it.
+- Owner answers 2026-12-16 (DECISIONS.md): first integration = LTI 1.3 + Deep Linking as a generic tool for ANY LTI 1.3 LMS, not only Moodle; product name not decided yet.
+
+## 5a status (2026-12-09)
+- 5a (owner uploads and checks a cmi5 package) is BUILT on branch work/reuse-5-content (NOT pushed), awaiting the owner's review. New migration **0005** (docs/migrations-sql/0005_content.sql: content_courses, content_versions, content_aus, content_grants, content_events; EDITED after the owner's review of 2026-12-09) is APPLIED to the dev DB (checked 2026-12-16). Backend: package_check.py, content_store.py, content_packages.py, api/admin_content.py, models/content.py. Frontend: admin/ContentPage.tsx, route /admin/content, owner nav "Content". Tests: backend 213, frontend 195. Test list docs/test-lists/2026-12-09-content-upload.md, PR text docs/pr/reuse-5a-content-upload.md. Next: owner review, then 5b (grants, "Our content"), then 5c (content server, signed links, preview).
 
 ## Group 5 plan (2026-12-09)
 - 4c is MERGED (PR 7): phase 1 is complete. The plan for group 5 (content: owner uploads a cmi5 package, validation, storage, grants to schools, protected serving) is written in docs/GROUP-5-PLAN.md on branch work/reuse-5-content (plan only, NOT pushed, nothing built). It has 12 questions for the owner (section 2); build starts only after the answers. Suggested: 5a upload/validation/storage, 5b grants and "Our content", 5c content server and signed links; tracking (LRS, cmi5 launch) becomes its own group before assignments.
@@ -27,7 +32,7 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
   - 4a: migration 0003 (docs/migrations-sql/0003_classes.sql: classes, class_teachers, class_students; additive). APPLIED to the dev DB (owner approved the SQL 2026-12-07), dev data re-seeded. Backend 95 tests, frontend 122 pass. Owner rule added: removing the Student role asks first (class places count); a leaving student is turned off instead.
   - Rules: teacher creates own class; admin any; coordinator read-only on classes of THEIR teachers; teacher and coordinator may reset passwords of students ACTIVE in a class they reach (class not archived, Student role only, no other school); power recomputed per request. Student picker needs 2 letters, max 20, no email.
   - 4a tester round 1 (all items passed) fixes done 2026-12-07: student's back link -> My classes; `can_reset` per roster row and `can_manage` per People row (server decides, button hidden otherwise); "Type at least 2 letters" message. Backend 97, frontend 126 tests (before round 2). Log scan clean, dev data re-seeded. Items 29-33 added to the test list. Round 2 (owner's two fixes, resent) done: every school-scoped page keyed by the selected school + tests; users.language added to 0003 (re-applied on dev: down to 0002, up, re-seeded), saved/applied/remembered with Arabic fallback. Backend 102, frontend 147. Test list items 34-45. Round 3 (2026-12-08, tester: all pass except two): focus returns to the row's More button after a More dialog (test per dialog); People, More, Password history (date, kind, who; EN/FR; new kind staff_reset in 0003, re-applied on dev, SQL regenerated); dev re-seeded; log scan clean. Backend 104, frontend 156. Test list items 46-49. After the owner's OK: owner pushes and merges 4a, then 4b.
-  - Known cleanup: the reset dialog is duplicated (admin/ResetStudentPassword.tsx vs UsersPage.tsx); merge them later.
+  - Known cleanup (reset dialog duplicated): DONE on branch work/cleanup-reset-dialog (2026-12-16), awaiting merge.
 - Use http://127.0.0.1:5173 (an older Vite on localhost/IPv6 has no API proxy).
 - Owner must fill SECRET_KEY, OWNER_EMAIL, OWNER_PASSWORD in the git-ignored .env; seed with `python -m app.seed_owner` (never prints the password). Owner is seeded in the dev DB.
 - Production: none. Online dev server: none yet (laptop only).
@@ -44,16 +49,16 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 - Backlog: two-step sign-in for owner and school admins before the first real school; Google/Microsoft sign-in with the Classroom/Teams phase.
 
 ## Next steps
-1. Owner: review the changed lines of docs/migrations-sql/0002_schools.sql (already applied to dev) and run docs/test-lists/2026-12-06-schools.md.
-2. Owner: push work/reuse-3-schools and merge on GitHub after the test list.
-3. Group 4 (classes, rosters, join codes) next, one group at a time; then 5 (content grants) and 6 (assignments).
-4. Before prompt 4: verify the Yet Analytics LRS supports xAPI 1.0.3, State API and a cmi5 token flow. FIRST-PROMPTS prompt 4 still mentions a SCORM zip: adjust it to cmi5 first.
+1. Owner: test 5a with a real package (docs/test-lists/2026-12-09-content-upload.md), then push and merge work/reuse-5-content.
+2. Owner: run docs/test-lists/2026-12-16-reset-dialog.md on work/cleanup-reset-dialog, push and merge it (independent of 5a; it touches UsersPage.tsx, which 5a also changes by 2 lines: whichever merges second may need a small conflict fix).
+3. Then 5b (courses and versions screens, grants, audit, "Our content"), then 5c (content server, signed links, preview, staging cleanup timer).
+4. Group 6: LRS + cmi5 launch + progress (choose the LRS with the owner first; check xAPI 1.0.3, State API, cmi5 token flow). Group 7: assignments.
 5. At going live: subdomains, optional own domains, Host-based tenant resolution (see ARCHITECTURE.md).
 
 ## Open questions for the owner
 - Hosting provider and data location for the school.
-- First integration: LTI with Moodle, Google Classroom, or Teams?
-- Product name and domain.
+- Product name and domain (not decided, 2026-12-16).
+- Which LMSs to test LTI 1.3 with in phase 5 (the tool is generic; at least two different ones is a good check).
 
 ## Backlog (not started)
 - Staging cleanup on a timer (5c): abandoned checked uploads are only purged by the next upload today; add an hourly purge and one at api start.
