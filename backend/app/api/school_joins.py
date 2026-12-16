@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import classes as rules
-from app import join_codes
+from app import join_codes, licences
 from app.api.request_meta import client_ip
 from app.api.schemas import CodeCreateIn, CodeOut, JoinIn, JoinOut, JoinRequestOut, MyJoinOut
 from app.api.security import get_current_user
@@ -96,6 +96,8 @@ async def _decide(session: AsyncSession, actor: Actor, class_id: uuid.UUID, stud
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no waiting request from this student")
     row.status, row.decided_by, row.decided_at = ("active" if approve else "refused"), actor.user.id, datetime.now(timezone.utc)
     join_codes.event(session, acc.cls, student_id, "approved" if approve else "refused", actor.user.id)
+    if approve:  # 5d: a licensed class gives a licence (or a waiting place)
+        await licences.sync_student(session, acc.cls.school_id, student_id, actor.user.id)
     await session.commit()
 
 

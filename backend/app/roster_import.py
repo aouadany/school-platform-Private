@@ -30,7 +30,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import accounts, password_history, usernames
+from app import accounts, licences, password_history, usernames
 from app.api.errors import CodedError
 from app.api.security import MIN_PASSWORD_LENGTH, generate_temp_password
 from app.models import Class, ClassStudent, ClassTeacher, Membership, MembershipEvent, User
@@ -457,6 +457,9 @@ async def create_people(session: AsyncSession, actor: Actor, result: Result) -> 
                                          decided_by=actor.user.id, decided_at=now, added_by=actor.user.id))
             else:
                 session.add(ClassTeacher(class_id=cls.id, school_id=school_id, teacher_id=user.id, created_by=actor.user.id))
+        for (r, *_), user in zip(plan, users):  # 5d: licensed classes give licences (or waiting places)
+            if r.role == "student" and r.class_name:
+                await licences.sync_student(session, school_id, user.id, actor.user.id)
         await session.commit()
     except IntegrityError:  # someone took a name or an email between the preview and now
         await session.rollback()

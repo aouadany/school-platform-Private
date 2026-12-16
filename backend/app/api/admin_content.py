@@ -11,6 +11,7 @@ from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import content_grants as grants
+from app import licences
 from app import content_preview as preview
 from app import content_packages as packages
 from app.api.schemas import (
@@ -87,9 +88,12 @@ async def _detail(session: AsyncSession, course_id: uuid.UUID) -> CourseDetailOu
         .outerjoin(revoker, revoker.id == ContentGrant.revoked_by)
         .where(ContentGrant.course_id == course.id)
         .order_by((ContentGrant.status == "active").desc(), School.name, ContentGrant.created_at.desc()))).all()
+    n = await licences.counts(session, [g.id for g, *_ in grant_rows])
     grant_outs = [GrantOut(id=g.id, school_id=g.school_id, school_name=name, school_active=active, starts_at=g.starts_at, ends_at=g.ends_at,
                            status=g.status, live=grants.is_live(g, now), created_at=g.created_at, revoked_at=g.revoked_at,
-                           granted_by_name=by, revoked_by_name=rby)
+                           granted_by_name=by, revoked_by_name=rby, student_seats=g.student_seats, teacher_seats=g.teacher_seats,
+                           students_used=n.get((g.id, "student", "live"), 0), students_waiting=n.get((g.id, "student", "waiting"), 0),
+                           teachers_used=n.get((g.id, "teacher", "live"), 0))
                   for g, name, active, by, rby in grant_rows]
     event_rows = (await session.execute(
         select(ContentEvent.action, ContentEvent.created_at, User.display_name, School.name, ContentVersion.number)
@@ -133,14 +137,17 @@ async def withdraw_version(version_id: uuid.UUID, owner: User = Depends(require_
 async def give_grant(course_id: uuid.UUID, body: GrantIn, owner: User = Depends(require_owner),
                      session: AsyncSession = Depends(get_session)) -> CourseDetailOut:
     course = await grants.get_course(session, course_id)
-    await grants.grant(session, owner, course, body.school_id, body.starts_at, body.ends_at)
+    await grants.grant(session, owner, course, body.school_id, body.starts_at, body.ends_at, body.student_seats, body.teacher_seats)
     return await _detail(session, course_id)
 
 
 @router.patch("/grants/{grant_id}", response_model=CourseDetailOut)
 async def change_grant(grant_id: uuid.UUID, body: GrantPatchIn, owner: User = Depends(require_owner),
                        session: AsyncSession = Depends(get_session)) -> CourseDetailOut:
-    g = await grants.change_grant(session, owner, grant_id, body.starts_at, body.ends_at)
+    sent = body.model_fields_set
+    dates = (body.starts_at, body.ends_at) if body.starts_at is not None else None
+    seats = {k: getattr(body, k) for k in ("student_seats", "teacher_seats") if k in sent}
+    g = await grants.change_grant(session, owner, grant_id, dates, seats)
     return await _detail(session, g.course_id)
 
 

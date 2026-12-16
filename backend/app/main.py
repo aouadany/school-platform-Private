@@ -11,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from app import content_packages
-from app.api import admin, admin_content, auth, school_classes, school_content, school_import, school_joins, school_people, schools
+from app.api import admin, admin_content, auth, school_classes, school_content, school_import, school_joins, school_licences, school_people, schools
 from app.api.errors import CodedError
 from app.api.security import enforce_password_change_required
 
@@ -73,6 +73,7 @@ def create_app() -> FastAPI:
     app.include_router(school_joins.router)
     app.include_router(school_import.router)
     app.include_router(school_content.router)
+    app.include_router(school_licences.router)
     app.include_router(school_joins.student_router)
     return app
 

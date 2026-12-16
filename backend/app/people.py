@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app import accounts, password_history, sessions, usernames
+from app import accounts, licences, password_history, sessions, usernames
 from app.api.schemas import ChildOut, MembershipOut, TeacherOut, UserCreateIn, UserOut
 from app.api.security import generate_temp_password, hash_password, temp_password_fields
 from app.models import ClassStudent, CoordinatorTeacher, Membership, MembershipEvent, ParentLink, School, User
@@ -190,6 +190,8 @@ async def remove_role(session: AsyncSession, actor: Actor, person: User, members
     # it (coordinator_teachers cascades from the membership).
     _record(session, actor_id=actor.user.id, user_id=person.id, school_id=m.school_id, role=m.role, action="removed")
     await session.delete(m)
+    if m.role in ("student", "teacher"):  # 5d: the database removed their licences; the freed seats go to the waiting line
+        await licences.refill_school(session, m.school_id)
     await session.commit()
 
 

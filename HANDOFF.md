@@ -4,8 +4,11 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 
 ## 5d status (2026-12-17) — READ FIRST
 - 5d (seats and licences) plan: docs/GROUP-5-PLAN.md section 12, with the owner's answers A-D (12.6). Branch **work/reuse-5d-seats** (from 5c, NOT pushed).
-- Step 1 DONE (waiting for owner review): migration **0006** (models app/models/licences.py + seat columns on content_grants + 2 history actions). Offline SQL: docs/migrations-sql/0006_seats_licences.sql. NOT applied on the dev database yet (apply after the owner's OK: `docker compose -f docker-compose.dev.yml run --rm api alembic upgrade head`). Tests: tests/test_licences_schema.py (6, database rules + down/up); backend 276 pass.
-- Next: step 2 rules + api + tests (seat counts with the grant row locked, class licences, waiting line, seat reduction notices, hooks in class add/remove/approve/import/archive), then screens.
+- Step 1 DONE: migration **0006** (app/models/licences.py, seat columns on content_grants, 2 history actions); offline SQL docs/migrations-sql/0006_seats_licences.sql. **APPLIED on the dev database 2026-12-17** (owner OK). The dev api now mounts backend/migrations.
+- Step 2 DONE (rules + api, no screens yet): app/licences.py (one place for every licence change; grant row locked), hooks in class add/remove, join approve, roster import, class archive, role removal, grant revoke; owner seats on POST/PATCH grants (numbers only in GrantOut); school admin routes in app/api/school_licences.py (view, give, end, class on/off, notices, dismiss; the owner is refused there); teachers see/preview only with a teacher licence. Rules I chose: DECISIONS "5d step 2". Tests: tests/test_licences.py (15) + 6 schema tests; backend 291 pass.
+- NOTE for testing now: a teacher (Tom) sees NOTHING in Our content until a teacher licence is given, and there is no screen for it yet (steps 3-4).
+- Next: step 3 owner screens (seat fields in grant dialog, used/bought columns), step 4 school admin Licences page + class page lines + notices banner, step 5 test list, PR text.
+- 5c tester run 2026-12-17: all passed except item 7 (500 caused by the 5d branch on the laptop, not a 5c bug: retest). Fixed on 5c: wrong "package could not be checked" message on a failed page load.
 
 ## 5c status (2026-12-16)
 - Owner chose: 5c BEFORE seats. Seat and licence rules (step 5d) are recorded in docs/GROUP-5-PLAN.md section 11 and DECISIONS (open points listed there, to settle in the 5d plan).
