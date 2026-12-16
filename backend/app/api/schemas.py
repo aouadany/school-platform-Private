@@ -533,3 +533,18 @@ class SchoolCourseOut(BaseModel):
     au_count: int
     available_from: datetime
     available_until: datetime | None
+
+
+class PreviewAuOut(BaseModel):
+    position: int
+    title: str
+
+
+class PreviewLinkOut(BaseModel):
+    """A one-time address on the content server (``expires_in`` seconds to start it). Nothing is tracked in a preview."""
+    url: str
+    expires_in: int
+    position: int
+    au_title: str
+    version_number: int
+    aus: list[PreviewAuOut]

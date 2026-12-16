@@ -1,18 +1,52 @@
 """FastAPI app factory and router wiring. Adapted from the reuse source (this project wires only the
 accounts routers; the password-change gate is registered on the app so a new route cannot forget it)."""
+import asyncio
+import logging
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
+from app import content_packages
 from app.api import admin, admin_content, auth, school_classes, school_content, school_import, school_joins, school_people, schools
 from app.api.errors import CodedError
 from app.api.security import enforce_password_change_required
 
 
+log = logging.getLogger("app")
+STAGING_CLEANUP_SECONDS = 60 * 60
+
+
+async def staging_cleanup_once() -> int:
+    """Delete checked uploads nobody saved or discarded for 24 hours (group 5c: at api start, then every hour)."""
+    try:
+        return await run_in_threadpool(content_packages.purge_staging)
+    except Exception:  # noqa: BLE001 - a cleanup problem must never stop the api; logged without any content
+        log.exception("staging cleanup failed")
+        return 0
+
+
+async def _staging_cleanup_loop() -> None:
+    while True:
+        await staging_cleanup_once()
+        await asyncio.sleep(STAGING_CLEANUP_SECONDS)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    task = None if os.environ.get("APP_ENV") == "test" else asyncio.create_task(_staging_cleanup_loop())
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+
+
 def create_app() -> FastAPI:
-    app = FastAPI(title="School Platform API", dependencies=[Depends(enforce_password_change_required)])
+    app = FastAPI(title="School Platform API", dependencies=[Depends(enforce_password_change_required)], lifespan=lifespan)
 
     origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
     if origins:

@@ -1,4 +1,4 @@
-# Local development only. Claude Code adds the worker, lrs and storage services later; the web app runs with
+# Local development only. Claude Code adds the worker, lrs and storage services later (the content server is here since 5c); the web app runs with
 # `npm run dev` in frontend/ (no web service here for now).
 #
 # Secrets are NOT written here: SECRET_KEY, OWNER_EMAIL and OWNER_PASSWORD come from your git-ignored .env file
@@ -34,8 +34,24 @@ services:
       # Plain http on this laptop: the refresh cookie cannot be "Secure" here (it is, in production).
       SESSION_COOKIE_SECURE: "false"
       CORS_ORIGINS: http://localhost:5173
+      # Group 5c: preview links are signed with this key (from .env, never written here) and point to the content server.
+      CONTENT_SIGNING_KEY: ${CONTENT_SIGNING_KEY:-}
+      CONTENT_ORIGIN: http://127.0.0.1:8100
     ports: ["8000:8000"]
-    volumes: ["./backend/app:/app/app", "./.local:/app/.local"]
+    volumes: ["./backend/app:/app/app", "./backend/content_server:/app/content_server", "./.local:/app/.local"]
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+  # Group 5c: the content server, on its OWN origin (another port is another origin). No database, no login, no
+  # cookies; it reads the stored packages READ-ONLY and checks the signed tokens the api hands out.
+  content:
+    build: ./backend
+    depends_on: [redis]
+    environment:
+      CONTENT_SIGNING_KEY: ${CONTENT_SIGNING_KEY:-}
+      CONTENT_STORE_DIR: /store
+      REDIS_URL: redis://redis:6379/0
+      CONTENT_FRAME_ANCESTORS: http://127.0.0.1:5173 http://localhost:5173
+    ports: ["8100:8100"]
+    volumes: ["./backend/content_server:/app/content_server:ro", "./.local/content-store:/store:ro"]
+    command: uvicorn content_server.main:app --host 0.0.0.0 --port 8100 --reload --no-access-log
 volumes:
   dbdata:

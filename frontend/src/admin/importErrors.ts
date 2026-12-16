@@ -38,6 +38,8 @@ const BY_CONTENT_CODE: Record<string, string> = {
   grant_bad_period: "content.course.error.badPeriod",
   grant_not_found: "content.course.error.notFound",
   grant_revoked: "content.course.error.grantRevoked",
+  school_off: "preview.error.schoolOff",
+  au_not_found: "content.course.error.notFound",
 };
 
 /** Plain-language key for a failed content request (never the server's own text). */

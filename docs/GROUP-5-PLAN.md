@@ -1,6 +1,6 @@
 # Group 5 plan: content (owner uploads a cmi5 package, validation, storage, granting a course to a school, protected serving)
 
-Status: APPROVED 2026-12-09, all 12 decisions as recommended with the changes listed under "Approved answers" at the end. Build 5a first, stop for review. Branch when approved: `work/reuse-5-content`.
+Status (2026-12-16): 5a, 5b, 5c BUILT on their branches (see HANDOFF); 5d (seats, section 11) to plan. APPROVED 2026-12-09, all 12 decisions as recommended with the changes listed under "Approved answers" at the end. Build 5a first, stop for review. Branch when approved: `work/reuse-5-content`.
 Builds on groups 1-4 (merged): owner account, schools, school roles, classes. Decisions already recorded and followed here (DECISIONS.md, ARCHITECTURE.md "Package upload"):
 cmi5 first; a dual cmi5 + SCORM 1.2 package is accepted, its cmi5 part is used and the SCORM files are kept untouched with a "has SCORM" flag; SCORM-only is refused for now with a clear message; protected content runs on its own domain, in a sandboxed frame, served by short-lived signed links; schools get ACCESS (a grant), never a copy; an update reaches every granted school; access ends with the grant.
 Source to reuse (reference only, rewritten): LearnStick `entitlements_admin.py` (the grant rules: dated rows, revoke keeps history, "nothing is granted by default", a school never learns what exists elsewhere). Books, seats per book and publisher roles are NOT taken (the owner is the publisher here).
