@@ -6,6 +6,10 @@ from .content import (
     ContentAu, ContentGrant, ContentVersion,
 )
 from .coordinator_teachers import CoordinatorTeacher
+from .licences import (
+    LICENCE_END_REASONS, LICENCE_ROLES, LICENCE_SOURCES, LICENCE_STATES, NOTICE_KINDS, ContentClassLicence, ContentLicence,
+    ContentLicenceNotice,
+)
 from .join_codes import CODE_STATUSES, JOIN_ACTIONS, ClassCode, JoinEvent
 from .memberships import SCHOOL_ROLES, Membership
 from .parent_links import ParentLink
@@ -15,7 +19,8 @@ from .sessions import Session
 from .users import PLATFORM_ROLES, User
 
 __all__ = ["ASSET_KINDS", "AuthRateLimit", "Base", "CLASS_STUDENT_STATUSES", "CONTENT_ACTIONS", "COURSE_STATUSES", "Class", "ClassStudent",
-           "ClassTeacher", "ContentAu", "ContentCourse", "ContentEvent", "ContentGrant", "ContentVersion", "GRANT_STATUSES", "LAUNCH_METHODS", "MOVE_ON",
+           "ClassTeacher", "ContentAu", "ContentClassLicence", "ContentCourse", "ContentLicence", "ContentLicenceNotice", "LICENCE_END_REASONS",
+           "LICENCE_ROLES", "LICENCE_SOURCES", "LICENCE_STATES", "NOTICE_KINDS", "ContentEvent", "ContentGrant", "ContentVersion", "GRANT_STATUSES", "LAUNCH_METHODS", "MOVE_ON",
            "VERSION_STATUSES",
            "CODE_STATUSES", "ClassCode", "CoordinatorTeacher", "JOIN_ACTIONS", "JoinEvent", "Membership", "MembershipEvent", "ParentLink",
            "PASSWORD_EVENT_KINDS", "PLATFORM_ROLES", "PasswordEvent", "SCHOOL_ROLES", "School", "SchoolAsset",

@@ -67,7 +67,7 @@ async def _clean():
     for entry in os.scandir(os.environ["CONTENT_STORE_DIR"]):  # the package store starts empty in every test
         shutil.rmtree(entry.path, ignore_errors=True)
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE content_events, content_grants, content_versions, content_courses, auth_rate_limits, password_events, parent_links, class_students, class_teachers, classes, coordinator_teachers, membership_events, memberships, "
+        await conn.execute(text("TRUNCATE content_licences, content_licence_notices, content_class_licences, content_events, content_grants, content_versions, content_courses, auth_rate_limits, password_events, parent_links, class_students, class_teachers, classes, coordinator_teachers, membership_events, memberships, "
                                 "school_assets, schools, sessions, users CASCADE"))
 
 
