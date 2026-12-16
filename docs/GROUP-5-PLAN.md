@@ -98,3 +98,20 @@ Launching with tracking, the LRS, the State API, progress and reports (GROUP 6, 
 3. **CSP and authoring tools:** `'unsafe-eval'` is NOT added globally. The check scans scripts for `eval(` and `new Function(` and shows the warning "this package may need eval; it may not run under our protection". The 5c tests run the CSP against the real-world patterns of authoring tools (inline scripts and event handlers, inline styles, data: and blob: URIs, web fonts, audio/video with Range, workers from blob:, eval / new Function showing the warning).
 4. **Groups:** decision 2 is approved. **Group 6 = LRS + cmi5 launch + progress** (testable by a teacher's tracked test launch). **Group 7 = assignments.** The reuse order in DECISIONS.md is updated.
 5. **Decision 9 risks, accepted:** a viewing session URL that leaks works until its 3 hours end (accepted risk; the token only reads the static files of one version). Revoking a grant stops NEW links at once; a viewing in progress ends at its expiry.
+
+## 11. Seats and licences (step 5d, AFTER 5c) — owner answers 2026-12-16, to be planned in detail before building
+What the owner decided:
+1. A grant has TWO seat numbers: **student seats** and **teacher seats**. Each is optional; empty = unlimited (trials, demos).
+2. A seat is a **licence the school pays for**, whether or not anyone opens the course (example: the school orders 30, pays a down payment).
+3. The **owner** can increase or reduce the seats of a grant at any time (the school asked for 30, then needs only 28), revoke licences, and revoke the whole grant.
+4. The **school admin** assigns licences and revokes them: to one student, to a teacher, or to a **whole class**.
+5. When every seat is used, **no new licence** can be given; a person without a licence cannot use the course.
+6. **Whole-class licensing stays active**: a student ADDED to that class later gets a licence automatically; a student REMOVED from the class loses it (the seat is freed).
+7. **Tracking history is never deleted** with a licence: a student who comes back continues their history; a student who moves from class A to class B, both licensed, keeps their history (it belongs to the student and the course, not to the class).
+8. **Order:** 5c (content server, preview) first, then 5d.
+
+Open points to settle in the 5d plan (my recommendations):
+- Reducing seats below the number of licences already given: refused, with the number to revoke first (recommended), or the newest licences are revoked automatically.
+- A student added to a licensed class when no seat is left: the student is added to the class without a licence and the school admin sees "no seats left" (recommended).
+- Teachers: a teacher needs a teacher licence to open a course (preview included) and to see it in "Our content"; school admins see every granted course and manage licences without using a seat (recommended).
+- Migration: a NEW migration 0006 (seat columns on content_grants, a licences table, class licensing), never an edit of 0005 (undoing 0005 on dev would delete the uploaded course).
