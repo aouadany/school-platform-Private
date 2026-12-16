@@ -470,3 +470,66 @@ class CourseOut(BaseModel):
     status: str
     created_at: datetime
     versions: list[VersionOut]
+    live_schools: int = 0  # schools that may use the course now (live grants); group 5b
+
+
+class CoursePatchIn(BaseModel):
+    """Only the fields sent are changed. An empty tag clears it."""
+    title: str | None = Field(default=None, max_length=300)
+    subject: str | None = Field(default=None, max_length=120)
+    grade: str | None = Field(default=None, max_length=120)
+    chapter: str | None = Field(default=None, max_length=120)
+    status: Literal["active", "retired"] | None = None
+
+
+class GrantIn(BaseModel):
+    school_id: uuid.UUID
+    starts_at: datetime | None = None  # omitted = now
+    ends_at: datetime | None = None  # omitted = no end
+
+
+class GrantPatchIn(BaseModel):
+    starts_at: datetime
+    ends_at: datetime | None = None
+
+
+class GrantOut(BaseModel):
+    id: uuid.UUID
+    school_id: uuid.UUID
+    school_name: str
+    school_active: bool
+    starts_at: datetime
+    ends_at: datetime | None
+    status: str
+    live: bool
+    created_at: datetime
+    revoked_at: datetime | None
+    granted_by_name: str | None
+    revoked_by_name: str | None
+
+
+class ContentEventOut(BaseModel):
+    action: str
+    created_at: datetime
+    actor_name: str | None
+    school_name: str | None
+    version_number: int | None
+
+
+class CourseDetailOut(CourseOut):
+    grants: list[GrantOut]
+    events: list[ContentEventOut]
+
+
+class SchoolCourseOut(BaseModel):
+    """A course as a school sees it ("Our content"): no course id IRI, no versions, nothing about other schools."""
+    id: uuid.UUID
+    title: str
+    language: str | None
+    subject: str | None
+    grade: str | None
+    chapter: str | None
+    version_number: int
+    au_count: int
+    available_from: datetime
+    available_until: datetime | None

@@ -1,17 +1,32 @@
-"""Content for the platform OWNER (group 5a): upload a course package, read the check report, publish it. Behind the owner
-guard like /api/admin/schools. Schools never reach these routes (they get /api/schools/{id}/content in 5b)."""
+"""Content for the platform OWNER, behind the owner guard like /api/admin/schools. Group 5a: upload a course package, read
+the check report, publish it. Group 5b: one course (title, tags, retire), its versions (publish, withdraw), its grants to
+schools (give, change the dates, revoke) and its history. Schools never reach these routes (they have
+/api/schools/{id}/content, app/api/school_content.py). Rules: app/content_grants.py."""
 
 import uuid
 
 from fastapi import APIRouter, Depends, File, Response, UploadFile, status
 from sqlalchemy import select
+from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import content_grants as grants
 from app import content_packages as packages
-from app.api.schemas import CourseOut, PackageReportOut, PublishIn, VersionOut
+from app.api.schemas import (
+    ContentEventOut,
+    CourseDetailOut,
+    CourseOut,
+    CoursePatchIn,
+    GrantIn,
+    GrantOut,
+    GrantPatchIn,
+    PackageReportOut,
+    PublishIn,
+    VersionOut,
+)
 from app.api.security import require_owner
 from app.db import get_session
-from app.models import ContentCourse, ContentVersion, User
+from app.models import ContentCourse, ContentEvent, ContentGrant, ContentVersion, School, User
 
 router = APIRouter(prefix="/api/admin/content", tags=["content"], dependencies=[Depends(require_owner)])
 NO_STORE = {"Cache-Control": "no-store"}
@@ -42,12 +57,93 @@ async def discard(upload_id: str) -> Response:
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+def _course(c: ContentCourse, versions: list[ContentVersion], live: int) -> dict:
+    return dict(id=c.id, cmi5_course_id=c.cmi5_course_id, title=c.title, language=c.language, subject=c.subject, grade=c.grade,
+                chapter=c.chapter, status=c.status, created_at=c.created_at, versions=[_version(v) for v in versions], live_schools=live)
+
+
 @router.get("/courses", response_model=list[CourseOut])
 async def courses(session: AsyncSession = Depends(get_session)) -> list[CourseOut]:
     rows = list((await session.execute(select(ContentCourse).order_by(ContentCourse.title, ContentCourse.id))).scalars())
     versions: dict[uuid.UUID, list[ContentVersion]] = {c.id: [] for c in rows}
     for v in (await session.execute(select(ContentVersion).order_by(ContentVersion.number.desc()))).scalars():
         versions.setdefault(v.course_id, []).append(v)
-    return [CourseOut(id=c.id, cmi5_course_id=c.cmi5_course_id, title=c.title, language=c.language, subject=c.subject, grade=c.grade,
-                      chapter=c.chapter, status=c.status, created_at=c.created_at, versions=[_version(v) for v in versions[c.id]])
-            for c in rows]
+    live = await grants.live_school_counts(session)
+    return [CourseOut(**_course(c, versions[c.id], live.get(c.id, 0))) for c in rows]
+
+
+async def _detail(session: AsyncSession, course_id: uuid.UUID) -> CourseDetailOut:
+    course = await grants.get_course(session, course_id)
+    versions = list((await session.execute(select(ContentVersion).where(ContentVersion.course_id == course.id)
+                                           .order_by(ContentVersion.number.desc()))).scalars())
+    now = grants.now_utc()
+    giver, revoker = aliased(User), aliased(User)
+    grant_rows = (await session.execute(
+        select(ContentGrant, School.name, School.active, giver.display_name, revoker.display_name)
+        .join(School, School.id == ContentGrant.school_id)
+        .outerjoin(giver, giver.id == ContentGrant.granted_by)
+        .outerjoin(revoker, revoker.id == ContentGrant.revoked_by)
+        .where(ContentGrant.course_id == course.id)
+        .order_by((ContentGrant.status == "active").desc(), School.name, ContentGrant.created_at.desc()))).all()
+    grant_outs = [GrantOut(id=g.id, school_id=g.school_id, school_name=name, school_active=active, starts_at=g.starts_at, ends_at=g.ends_at,
+                           status=g.status, live=grants.is_live(g, now), created_at=g.created_at, revoked_at=g.revoked_at,
+                           granted_by_name=by, revoked_by_name=rby)
+                  for g, name, active, by, rby in grant_rows]
+    event_rows = (await session.execute(
+        select(ContentEvent.action, ContentEvent.created_at, User.display_name, School.name, ContentVersion.number)
+        .outerjoin(User, User.id == ContentEvent.actor_id)
+        .outerjoin(School, School.id == ContentEvent.school_id)
+        .outerjoin(ContentVersion, ContentVersion.id == ContentEvent.version_id)
+        .where(ContentEvent.course_id == course.id)
+        .order_by(ContentEvent.created_at.desc(), ContentEvent.id).limit(100))).all()
+    events = [ContentEventOut(action=a, created_at=at, actor_name=who, school_name=sn, version_number=vn) for a, at, who, sn, vn in event_rows]
+    live = sum(1 for g in grant_outs if g.live)
+    return CourseDetailOut(**_course(course, versions, live), grants=grant_outs, events=events)
+
+
+@router.get("/courses/{course_id}", response_model=CourseDetailOut)
+async def course_detail(course_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> CourseDetailOut:
+    return await _detail(session, course_id)
+
+
+@router.patch("/courses/{course_id}", response_model=CourseDetailOut)
+async def edit_course(course_id: uuid.UUID, body: CoursePatchIn, session: AsyncSession = Depends(get_session)) -> CourseDetailOut:
+    course = await grants.get_course(session, course_id)
+    await grants.edit_course(session, course, {k: getattr(body, k) for k in body.model_fields_set})
+    return await _detail(session, course_id)
+
+
+@router.post("/versions/{version_id}/publish", response_model=CourseDetailOut)
+async def publish_version(version_id: uuid.UUID, owner: User = Depends(require_owner),
+                          session: AsyncSession = Depends(get_session)) -> CourseDetailOut:
+    v = await grants.publish_version(session, owner, version_id)
+    return await _detail(session, v.course_id)
+
+
+@router.post("/versions/{version_id}/withdraw", response_model=CourseDetailOut)
+async def withdraw_version(version_id: uuid.UUID, owner: User = Depends(require_owner),
+                           session: AsyncSession = Depends(get_session)) -> CourseDetailOut:
+    v = await grants.withdraw_version(session, owner, version_id)
+    return await _detail(session, v.course_id)
+
+
+@router.post("/courses/{course_id}/grants", response_model=CourseDetailOut, status_code=status.HTTP_201_CREATED)
+async def give_grant(course_id: uuid.UUID, body: GrantIn, owner: User = Depends(require_owner),
+                     session: AsyncSession = Depends(get_session)) -> CourseDetailOut:
+    course = await grants.get_course(session, course_id)
+    await grants.grant(session, owner, course, body.school_id, body.starts_at, body.ends_at)
+    return await _detail(session, course_id)
+
+
+@router.patch("/grants/{grant_id}", response_model=CourseDetailOut)
+async def change_grant(grant_id: uuid.UUID, body: GrantPatchIn, owner: User = Depends(require_owner),
+                       session: AsyncSession = Depends(get_session)) -> CourseDetailOut:
+    g = await grants.change_grant(session, owner, grant_id, body.starts_at, body.ends_at)
+    return await _detail(session, g.course_id)
+
+
+@router.post("/grants/{grant_id}/revoke", response_model=CourseDetailOut)
+async def revoke_grant(grant_id: uuid.UUID, owner: User = Depends(require_owner),
+                       session: AsyncSession = Depends(get_session)) -> CourseDetailOut:
+    g = await grants.revoke_grant(session, owner, grant_id)
+    return await _detail(session, g.course_id)

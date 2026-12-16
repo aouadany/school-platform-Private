@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 
 import { api, type ContentCourse, type PackageIssue, type PackageReport } from "../shared/api";
 import { SpButton, SpCard } from "../shared/primitives";
@@ -215,12 +216,16 @@ export function ContentPage() {
                 <th scope="col" style={CELL}>{t("content.fTitle")}</th>
                 <th scope="col" style={CELL}>{t("content.fCourse")}</th>
                 <th scope="col" style={CELL}>{t("content.versions")}</th>
+                <th scope="col" style={CELL}>{t("content.schools")}</th>
               </tr>
             </thead>
             <tbody>
               {courses.map((c) => (
                 <tr key={c.id}>
-                  <td style={CELL}>{c.title}</td>
+                  <td style={CELL}>
+                    <Link to={`/admin/content/${c.id}`}>{c.title}</Link>
+                    {c.status === "retired" && <> ({t("content.course.retired")})</>}
+                  </td>
                   <td style={CELL}><code>{c.cmi5_course_id}</code></td>
                   <td style={CELL}>
                     <ul style={{ margin: 0, paddingInlineStart: 18 }}>
@@ -234,6 +239,7 @@ export function ContentPage() {
                       ))}
                     </ul>
                   </td>
+                  <td style={CELL}>{t("content.liveSchools", { count: c.live_schools })}</td>
                 </tr>
               ))}
             </tbody>

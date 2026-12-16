@@ -2,7 +2,12 @@
 
 Updated by Claude Code at the end of every task. Newest first inside each section.
 
-## 2026-12-16 status — READ FIRST
+## 5b status (2026-12-16) — READ FIRST
+- Owner: 5a test PASSED (2026-12-16; real course published as version 1 on dev). 5a is ready to push and merge (work/reuse-5-content).
+- 5b (course page, versions, grants, "Our content") is BUILT on branch **work/reuse-5b-grants** (from work/reuse-5-content, NOT pushed), awaiting the owner's review. **No migration.** Backend: app/content_grants.py (rules, ONE live-now function `live_condition` / `is_live`), owner routes added to api/admin_content.py (course detail, edit, publish/withdraw version, grant, change dates, revoke), new api/school_content.py (`GET /api/schools/{id}/content`, school admin + teacher). Frontend: admin/CoursePage.tsx (`/admin/content/:id`), admin/OurContentPage.tsx (`/our-content`, nav "Our content"), admin/contentDates.ts, Content list links + "Schools" column; EN/FR strings. Seed --reset removes demo schools' grants first. eslint ignores `.vite/`. Tests: backend 248 (26 new), frontend 208 (13 new); tsc, eslint, build clean; dev api serves the new routes (log clean). NOT clicked through in a browser by me. Test list docs/test-lists/2026-12-16-content-grants.md, PR text docs/pr/reuse-5b-grants.md, rules I applied: last DECISIONS entry (open point: title/tag edits and retire are not in the history; adding them = small 0005 CHECK edit).
+- Merge order: 5a first (work/reuse-5-content), then 5b. The PR for 5b should be opened after 5a is merged so it shows only 5b's changes.
+
+## 2026-12-16 status
 - Dev stack checked: Docker up, migration **0005 IS APPLIED** on the dev DB (alembic 0005, five content_* tables, content_aus has launch_parameters and entitlement_key with their length CHECKs), api healthy, web app started with `npm run dev`. The owner is testing 5a with a real package.
 - CLEANUP done on its own branch **work/cleanup-reset-dialog** (from main, NOT pushed), made in a separate git worktree (`..\school-platform-cleanup`, its frontend\node_modules is a junction to this folder's) so the running web app was not touched: one `ResetPasswordDialog` (and `TempPasswordDialog`) for People and class pages, old `ResetStudentPassword.tsx` removed; typed temporary password trimmed on both pages (People did not trim before). Frontend 191 tests (4 new), tsc, eslint, build clean. No backend change, no migration. PR text docs/pr/cleanup-reset-dialog.md, test list docs/test-lists/2026-12-16-reset-dialog.md (both on that branch). After merge, FIRST unlink the junction (`cmd /c rmdir ..\school-platform-cleanup\frontend\node_modules`, removes only the link), THEN `git worktree remove ..\school-platform-cleanup`; never delete that folder while the junction is in it.
 - Owner answers 2026-12-16 (DECISIONS.md): first integration = LTI 1.3 + Deep Linking as a generic tool for ANY LTI 1.3 LMS, not only Moodle; product name not decided yet.
@@ -51,7 +56,7 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 ## Next steps
 1. Owner: test 5a with a real package (docs/test-lists/2026-12-09-content-upload.md), then push and merge work/reuse-5-content.
 2. Owner: run docs/test-lists/2026-12-16-reset-dialog.md on work/cleanup-reset-dialog, push and merge it (independent of 5a; it touches UsersPage.tsx, which 5a also changes by 2 lines: whichever merges second may need a small conflict fix).
-3. Then 5b (courses and versions screens, grants, audit, "Our content"), then 5c (content server, signed links, preview, staging cleanup timer).
+3. Owner: review and test 5b (docs/test-lists/2026-12-16-content-grants.md), then merge after 5a. Then 5c (content server, signed links, preview, staging cleanup timer, a demo course in the seed).
 4. Group 6: LRS + cmi5 launch + progress (choose the LRS with the owner first; check xAPI 1.0.3, State API, cmi5 token flow). Group 7: assignments.
 5. At going live: subdomains, optional own domains, Host-based tenant resolution (see ARCHITECTURE.md).
 
