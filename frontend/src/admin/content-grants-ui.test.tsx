@@ -259,6 +259,15 @@ const LINK = (position = 1, aus = [{ position: 1, title: "Lesson one" }]) => ({
   version_number: 1, aus,
 });
 
+describe("A server failure on the course page", () => {
+  it("says something went wrong, not that the package could not be checked", async () => {
+    who = me("owner");
+    answer = (m, u) => (m === "GET" && u === "/api/admin/content/courses/c1" ? json(500, { detail: "x" }) : null);
+    open("/admin/content/c1");
+    expect((await screen.findByRole("alert")).textContent).toBe("Something went wrong. Try again.");
+  });
+});
+
 describe("Preview (5c)", () => {
   it("a teacher opens a course in a sandboxed frame from the content server; nothing is recorded", async () => {
     who = me("user", ["teacher"]);

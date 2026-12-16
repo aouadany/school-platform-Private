@@ -24,3 +24,8 @@ Your real course must be granted to School A for items 4-7 (5b test list item 4)
 ## Note
 - The demo course comes from the dev seed: `docker compose -f docker-compose.dev.yml run --rm api python -m app.seed_dev --reset`. Careful: --reset makes School A and School B again, so grants you gave to School A in the 5b test are removed (your uploaded course stays; grant it again).
 - Found while checking your real package (for the content developer, not a platform problem): two texts are stored with broken characters in `lesson.js`: the intro "use â–¶ / â¸" (should be ▶ / ⏸) and "plasticâ€¦" (should be "plastic…"). The files were saved in the wrong encoding.
+
+## Tester run 2026-12-17 (results)
+Passed: 1, 2, 3, 4, 5, 8 (student), 9, 10, 12; the package's encoding mistakes were seen on screen. Not run: 6 (needs the seed reset), 11 (3 hours), 8 for Carla (her account has a temporary password).
+Item 7 failed with "500" errors: NOT a 5c bug. While the tester worked, the laptop's code had been switched to the 5d branch, whose code expects migration 0006, which was not applied yet; the revoke did not happen (no data changed). Fixed by switching back to 5c. **Run item 7 again.**
+Found and fixed: a page that failed to load said "The package could not be checked"; it now says "Something went wrong. Try again." (the package message stays for upload and save only).

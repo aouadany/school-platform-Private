@@ -42,13 +42,14 @@ const BY_CONTENT_CODE: Record<string, string> = {
   au_not_found: "content.course.error.notFound",
 };
 
-/** Plain-language key for a failed content request (never the server's own text). */
-export function contentErrorKey(err: unknown): string {
+/** Plain-language key for a failed content request (never the server's own text). An unknown failure says "Something
+ *  went wrong"; only the upload and save of a package say "The package could not be checked" (`fallback`). */
+export function contentErrorKey(err: unknown, fallback = "auth.errors.generic"): string {
   if (err instanceof ApiError) {
     if (err.code && BY_CONTENT_CODE[err.code]) return BY_CONTENT_CODE[err.code];
     if (err.status === 403 || err.status === 404) return "admin.users.notAllowed";
   }
-  return "content.error.generic";
+  return fallback;
 }
 
 /** The columns named by `import_missing_columns` (the server's detail is a comma list of column ids). */
