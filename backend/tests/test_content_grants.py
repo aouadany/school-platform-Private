@@ -131,7 +131,8 @@ async def test_grant_shows_the_course_to_that_school_only(client):
     g = grant_of(r.json(), a.id)
     assert g["live"] and g["school_name"] == "School A" and g["granted_by_name"]
     assert r.json()["live_schools"] == 1
-    for who in ("admin.a@example.test", "teacher.a@example.test"):
+    assert (await ours(client, a, "teacher.a@example.test")).json() == []  # 5d: a teacher needs a teacher licence
+    for who in ("admin.a@example.test",):
         rows = (await ours(client, a, who)).json()
         assert [x["title"] for x in rows] == ["Waves"]
         assert rows[0]["version_number"] == 1 and rows[0]["available_until"] is not None
@@ -202,16 +203,16 @@ async def test_future_and_ended_grants_are_not_shown_to_the_school(client):
     c, _ = await make_course()
     r = await give(client, c.id, a.id, starts=NOW + timedelta(days=3))
     assert r.status_code == 201 and grant_of(r.json(), a.id)["live"] is False
-    assert (await ours(client, a, "teacher.a@example.test")).json() == []
+    assert (await ours(client, a, "admin.a@example.test")).json() == []
     gid = grant_of(r.json(), a.id)["id"]
     r = await client.patch(f"/api/admin/content/grants/{gid}", headers=await h(client),
                            json={"starts_at": iso(NOW - timedelta(days=10)), "ends_at": iso(NOW - timedelta(days=1))})
     assert r.status_code == 200 and grant_of(r.json(), a.id)["live"] is False
-    assert (await ours(client, a, "teacher.a@example.test")).json() == []
+    assert (await ours(client, a, "admin.a@example.test")).json() == []
     r = await client.patch(f"/api/admin/content/grants/{gid}", headers=await h(client),
                            json={"starts_at": iso(NOW - timedelta(days=10)), "ends_at": None})
     assert grant_of(r.json(), a.id)["live"] is True
-    assert len((await ours(client, a, "teacher.a@example.test")).json()) == 1
+    assert len((await ours(client, a, "admin.a@example.test")).json()) == 1
     assert await events(c.id) == ["granted", "grant_changed", "grant_changed"]
 
 
@@ -271,10 +272,10 @@ async def test_a_school_sees_only_active_courses_with_a_published_version(client
         assert (await give(client, c.id, a.id)).status_code == 201
     r = await client.patch(f"/api/admin/content/courses/{retired.id}", headers=await h(client), json={"status": "retired"})
     assert r.status_code == 200 and r.json()["status"] == "retired"
-    assert [x["title"] for x in (await ours(client, a, "teacher.a@example.test")).json()] == ["Shown"]
+    assert [x["title"] for x in (await ours(client, a, "admin.a@example.test")).json()] == ["Shown"]
     # making it active again brings it back (the grant was kept)
     await client.patch(f"/api/admin/content/courses/{retired.id}", headers=await h(client), json={"status": "active"})
-    assert [x["title"] for x in (await ours(client, a, "teacher.a@example.test")).json()] == ["Retired", "Shown"]
+    assert [x["title"] for x in (await ours(client, a, "admin.a@example.test")).json()] == ["Retired", "Shown"]
 
 
 async def test_edit_title_and_tags(client):
@@ -304,7 +305,7 @@ async def test_publish_a_draft_withdraws_the_published_one_in_one_step(client):
     assert r.status_code == 200
     by_number = {v["number"]: v["status"] for v in r.json()["versions"]}
     assert by_number == {1: "withdrawn", 2: "published"}
-    assert (await ours(client, a, "teacher.a@example.test")).json()[0]["version_number"] == 2
+    assert (await ours(client, a, "admin.a@example.test")).json()[0]["version_number"] == 2
     # going back: the withdrawn version 1 may be published again (it was published before)
     r = await client.post(f"/api/admin/content/versions/{v1.id}/publish", headers=await h(client))
     assert {v["number"]: v["status"] for v in r.json()["versions"]} == {1: "published", 2: "withdrawn"}
@@ -357,7 +358,7 @@ async def test_uploaded_package_then_grant_end_to_end(client):
     assert (await publish(client, up["upload_id"])).status_code == 201
     course = (await client.get("/api/admin/content/courses", headers=await h(client))).json()[0]
     assert (await give(client, course["id"], a.id)).status_code == 201
-    rows = (await ours(client, a, "teacher.a@example.test")).json()
+    rows = (await ours(client, a, "admin.a@example.test")).json()
     assert [x["title"] for x in rows] == ["Invented lesson"] and rows[0]["au_count"] == 1
 
 

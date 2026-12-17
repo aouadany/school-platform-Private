@@ -40,6 +40,21 @@ const BY_CONTENT_CODE: Record<string, string> = {
   grant_revoked: "content.course.error.grantRevoked",
   school_off: "preview.error.schoolOff",
   au_not_found: "content.course.error.notFound",
+  // 5d licences
+  no_seat_left: "licences.error.noSeat",
+  licence_exists: "licences.error.exists",
+  licence_from_class: "licences.error.fromClass",
+  licence_ended: "licences.error.ended",
+  licence_not_found: "licences.error.notFound",
+  licence_person_not_found: "licences.error.personNotFound",
+  licence_bad_role: "licences.error.personNotFound",
+  class_not_found: "licences.error.notFound",
+  class_archived: "licences.error.classArchived",
+  class_licence_exists: "licences.error.classExists",
+  class_licence_not_found: "licences.error.notFound",
+  class_licence_ended: "licences.error.notFound",
+  notice_not_found: "licences.error.notFound",
+  owner_numbers_only: "licences.error.ownerNumbers",
 };
 
 /** Plain-language key for a failed content request (never the server's own text). An unknown failure says "Something

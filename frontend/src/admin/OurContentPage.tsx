@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 
+import { useAuth } from "../auth/AuthContext";
 import { useSchool } from "../schools/SchoolContext";
 import { NoSchool } from "../schools/SchoolScoped";
-import { api, type SchoolCourse } from "../shared/api";
+import { api, type LicenceNotice, type SchoolCourse } from "../shared/api";
 import { SpButton, SpCard } from "../shared/primitives";
 import { lastDay } from "./contentDates";
+import { LicenceNotices } from "./LicenceNotices";
 import { PreviewDialog } from "./PreviewDialog";
 import { contentErrorKey } from "./importErrors";
 
@@ -13,12 +16,20 @@ const CELL = { textAlign: "start", verticalAlign: "top", padding: "6px 10px" } a
 
 /** "Our content" (group 5b): the courses the selected school may use now, for its school admins and teachers (the owner
  *  sees it for the school chosen in the header). The server decides what is live; a course whose grant ended is simply
- *  not in the list. Preview (5c) opens the published version without recording anything. */
+ *  not in the list. Preview (5c) opens the published version without recording anything.
+ *  5d: a teacher sees only the courses they have a teacher licence for. School admins (and the owner) see the seat
+ *  numbers; school admins also open each course's Licences page and see the notices left when seats were reduced. */
 export function OurContentPage() {
   const { t, i18n } = useTranslation();
-  const { current } = useSchool();
+  const { current, myRoles } = useSchool();
+  const { user } = useAuth();
   const schoolId = current?.id ?? "";
+  const owner = user?.role === "owner";
+  const schoolAdmin = !owner && myRoles.includes("school_admin"); // the owner sees numbers only, never names
+  const seatsShown = owner || schoolAdmin;
   const [rows, setRows] = useState<SchoolCourse[] | null>(null);
+  const [notices, setNotices] = useState<LicenceNotice[]>([]);
+  const [noticeError, setNoticeError] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState<SchoolCourse | null>(null);
 
@@ -26,10 +37,19 @@ export function OurContentPage() {
     if (!schoolId) return;
     let live = true;
     api.content.ours(schoolId).then((r) => live && setRows(r)).catch((e) => live && setError(contentErrorKey(e)));
+    if (schoolAdmin) api.licences.notices(schoolId).then((n) => live && setNotices(n)).catch(() => live && setNotices([]));
     return () => {
       live = false;
     };
-  }, [schoolId]);
+  }, [schoolId, schoolAdmin]);
+
+  function dismiss(n: LicenceNotice) {
+    setNoticeError(false);
+    api.licences.dismiss(schoolId, n.id).then(setNotices).catch(() => setNoticeError(true));
+  }
+
+  const of = (used: number, seats: number | null) =>
+    seats === null ? t("content.grants.usedUnlimited", { used }) : t("content.grants.usedOf", { used, seats });
 
   const day = (d: Date | string) => new Date(d).toLocaleDateString(i18n.language);
   const tags = (c: SchoolCourse) => [c.subject, c.grade, c.chapter].filter(Boolean).join(" · ");
@@ -39,12 +59,14 @@ export function OurContentPage() {
     <main style={{ padding: 24, maxInlineSize: 1000, marginInline: "auto" }}>
       <h1>{t("ourContent.title")}</h1>
       <p>{t("ourContent.intro")}</p>
+      <LicenceNotices notices={notices} onDismiss={dismiss} />
+      {noticeError && <p role="alert">{t("auth.errors.generic")}</p>}
       {error && <p role="alert">{t(error)}</p>}
       {!error && rows === null && <p role="status">{t("common.loading")}</p>}
       {rows !== null && (
         <SpCard>
           {rows.length === 0 ? (
-            <p>{t("ourContent.none")}</p>
+            <p>{t(owner || schoolAdmin || !myRoles.includes("teacher") ? "ourContent.none" : "ourContent.noneTeacher")}</p>
           ) : (
             <table>
               <thead>
@@ -53,6 +75,7 @@ export function OurContentPage() {
                   <th scope="col" style={CELL}>{t("ourContent.tags")}</th>
                   <th scope="col" style={CELL}>{t("content.fAus")}</th>
                   <th scope="col" style={CELL}>{t("ourContent.available")}</th>
+                  {seatsShown && <th scope="col" style={CELL}>{t("content.grants.seats")}</th>}
                   <th scope="col" style={CELL}>{t("content.course.actions")}</th>
                 </tr>
               </thead>
@@ -65,10 +88,27 @@ export function OurContentPage() {
                     <td style={CELL}>
                       {c.available_until ? t("ourContent.until", { date: day(lastDay(c.available_until)) }) : t("ourContent.noEnd")}
                     </td>
+                    {seatsShown && (
+                      <td style={CELL}>
+                        <span style={{ display: "grid", gap: 2 }}>
+                          <span>{t("content.grants.studentsLine", { numbers: of(c.students_used, c.student_seats) })}</span>
+                          {c.students_waiting > 0 && <span>{t("content.grants.waiting", { count: c.students_waiting })}</span>}
+                          <span>{t("content.grants.teachersLine", { numbers: of(c.teachers_used, c.teacher_seats) })}</span>
+                        </span>
+                      </td>
+                    )}
                     <td style={CELL}>
                       <SpButton variant="tertiary" onClick={() => setPreviewing(c)} aria-label={t("preview.openNamed", { title: c.title })}>
                         {t("preview.open")}
                       </SpButton>
+                      {schoolAdmin && (
+                        <>
+                          {" "}
+                          <Link to={`/our-content/${c.id}/licences`} aria-label={t("licences.openNamed", { title: c.title })}>
+                            {t("licences.open")}
+                          </Link>
+                        </>
+                      )}
                     </td>
                   </tr>
                 ))}

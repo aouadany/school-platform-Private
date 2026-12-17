@@ -157,10 +157,23 @@ export interface ContentGrant {
   revoked_at: string | null;
   granted_by_name: string | null;
   revoked_by_name: string | null;
+  /** 5d seats: null = unlimited. The owner sees numbers only, never names. */
+  student_seats: number | null;
+  teacher_seats: number | null;
+  students_used: number;
+  students_waiting: number;
+  teachers_used: number;
+}
+
+/** What the owner sends for a grant's seats (null = unlimited). */
+export interface SeatsBody {
+  student_seats: number | null;
+  teacher_seats: number | null;
 }
 
 export interface ContentHistoryRow {
-  action: "uploaded" | "published" | "withdrawn" | "granted" | "grant_changed" | "revoked" | "preview_opened";
+  action: "uploaded" | "published" | "withdrawn" | "granted" | "grant_changed" | "revoked" | "preview_opened"
+    | "seats_changed" | "licences_changed";
   created_at: string;
   actor_name: string | null;
   school_name: string | null;
@@ -202,6 +215,62 @@ export interface SchoolCourse {
   au_count: number;
   available_from: string;
   available_until: string | null;
+  student_seats: number | null;
+  teacher_seats: number | null;
+  students_used: number;
+  students_waiting: number;
+  teachers_used: number;
+}
+
+/** 5d: one licence in a school (school admins only). */
+export interface Licence {
+  id: string;
+  user_id: string;
+  name: string;
+  role: "student" | "teacher";
+  source: "person" | "class";
+  class_name: string | null;
+  state: "live" | "waiting" | "ended";
+  created_at: string;
+  started_at: string | null;
+  ended_at: string | null;
+  ended_reason: "revoked" | "left_class" | "class_licence_off" | "grant_revoked" | "seats_reduced" | "replaced" | null;
+  /** 1 = next to get a seat. */
+  waiting_position: number | null;
+}
+
+export interface ClassLicence {
+  id: string;
+  class_id: string;
+  class_name: string;
+  started_at: string;
+  students: number;
+}
+
+/** Left for the school admin when the owner reduced seats and the newest licences ended. */
+export interface LicenceNotice {
+  id: string;
+  course_id: string;
+  course_title: string;
+  student_count: number;
+  teacher_count: number;
+  created_at: string;
+  names: string[];
+}
+
+export interface CourseLicences {
+  course_id: string;
+  title: string;
+  grant_live: boolean;
+  student_seats: number | null;
+  teacher_seats: number | null;
+  students_used: number;
+  students_waiting: number;
+  teachers_used: number;
+  people: Licence[];
+  ended: Licence[];
+  classes: ClassLicence[];
+  notices: LicenceNotice[];
 }
 
 export interface ImportRow {
@@ -243,6 +312,8 @@ export interface ImportDone {
 export interface ClassDetail extends ClassRow {
   /** null for a student: they never see the other students. */
   students: RosterRow[] | null;
+  /** 5d: courses this class is licensed for (null for a student); `waiting` = its students waiting for a seat. */
+  licensed_for?: { course_id: string; title: string; waiting: number }[] | null;
 }
 
 /** A student in a class roster; `can_reset` is the server's answer for the person looking (same rule as the reset route). */
@@ -547,9 +618,10 @@ export const api = {
     editCourse: (id: string, patch: CoursePatch) => request<ContentCourseDetail>("PATCH", `/api/admin/content/courses/${id}`, patch),
     publishVersion: (versionId: string) => request<ContentCourseDetail>("POST", `/api/admin/content/versions/${versionId}/publish`),
     withdrawVersion: (versionId: string) => request<ContentCourseDetail>("POST", `/api/admin/content/versions/${versionId}/withdraw`),
-    grant: (courseId: string, body: { school_id: string; starts_at: string; ends_at: string | null }) =>
+    grant: (courseId: string, body: { school_id: string; starts_at: string; ends_at: string | null } & SeatsBody) =>
       request<ContentCourseDetail>("POST", `/api/admin/content/courses/${courseId}/grants`, body),
-    changeGrant: (grantId: string, body: { starts_at: string; ends_at: string | null }) =>
+    /** Send the dates, the seats, or both (a seat number that is sent replaces the old one; null = unlimited). */
+    changeGrant: (grantId: string, body: { starts_at: string; ends_at: string | null } | SeatsBody) =>
       request<ContentCourseDetail>("PATCH", `/api/admin/content/grants/${grantId}`, body),
     revokeGrant: (grantId: string) => request<ContentCourseDetail>("POST", `/api/admin/content/grants/${grantId}/revoke`),
     /** Group 5c previews: the owner, any version; a school, a course it may use now. `au` = activity position. */
@@ -559,6 +631,22 @@ export const api = {
       request<PreviewLink>("POST", `/api/schools/${schoolId}/content/${courseId}/preview${au ? `?au=${au}` : ""}`),
     /** What one school may use now (school admins and teachers; the owner too). */
     ours: (schoolId: string) => request<SchoolCourse[]>("GET", `/api/schools/${schoolId}/content`),
+  },
+  /** Licences of one school (group 5d, school admins only; the owner sees numbers only). Every change returns the course. */
+  licences: {
+    get: (schoolId: string, courseId: string) =>
+      request<CourseLicences>("GET", `/api/schools/${schoolId}/content/${courseId}/licences`),
+    give: (schoolId: string, courseId: string, user_id: string, role: "student" | "teacher") =>
+      request<CourseLicences>("POST", `/api/schools/${schoolId}/content/${courseId}/licences`, { user_id, role }),
+    end: (schoolId: string, licenceId: string) =>
+      request<CourseLicences>("POST", `/api/schools/${schoolId}/licences/${licenceId}/end`),
+    classOn: (schoolId: string, courseId: string, class_id: string) =>
+      request<CourseLicences>("POST", `/api/schools/${schoolId}/content/${courseId}/class-licences`, { class_id }),
+    classOff: (schoolId: string, classLicenceId: string) =>
+      request<CourseLicences>("POST", `/api/schools/${schoolId}/class-licences/${classLicenceId}/end`),
+    notices: (schoolId: string) => request<LicenceNotice[]>("GET", `/api/schools/${schoolId}/licence-notices`),
+    dismiss: (schoolId: string, noticeId: string) =>
+      request<LicenceNotice[]>("POST", `/api/schools/${schoolId}/licence-notices/${noticeId}/dismiss`),
   },
   /** Excel / CSV import (group 4c, school admin and owner). Nothing is written by `preview`. */
   importer: {

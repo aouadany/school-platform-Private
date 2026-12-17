@@ -38,6 +38,7 @@ function course(over: Partial<ContentCourseDetail> = {}): ContentCourseDetail {
       id: "g1", school_id: "sa", school_name: "School A", school_active: true, starts_at: "2026-12-01T00:00:00Z",
       ends_at: "2027-07-01T00:00:00Z", status: "active", live: true, created_at: "2026-12-01T00:00:00Z", revoked_at: null,
       granted_by_name: "Owner", revoked_by_name: null,
+      student_seats: null, teacher_seats: null, students_used: 0, students_waiting: 0, teachers_used: 0,
     }],
     events: [
       { action: "granted", created_at: "2026-12-10T09:00:00Z", actor_name: "Owner", school_name: "School A", version_number: null },
@@ -50,6 +51,7 @@ function course(over: Partial<ContentCourseDetail> = {}): ContentCourseDetail {
 const OURS: SchoolCourse[] = [{
   id: "c1", title: "Waves", language: "en", subject: "Physics", grade: "G11", chapter: "13", version_number: 1, au_count: 1,
   available_from: "2026-12-01T00:00:00Z", available_until: "2027-07-01T00:00:00Z",
+  student_seats: null, teacher_seats: null, students_used: 0, students_waiting: 0, teachers_used: 0,
 }];
 
 function json(status: number, body: unknown): Response {
@@ -161,7 +163,7 @@ describe("owner: one course", () => {
     fireEvent.click(within(d).getByRole("button", { name: "Grant" }));
     await screen.findByText("The course is granted.");
     expect(sent("POST", "/api/admin/content/courses/c1/grants")[0].body).toEqual({
-      school_id: "sb", starts_at: startIso("2027-01-10"), ends_at: endIso("2027-06-30"),
+      school_id: "sb", starts_at: startIso("2027-01-10"), ends_at: endIso("2027-06-30"), student_seats: null, teacher_seats: null,
     });
     expect(screen.queryByRole("dialog")).toBeNull();
   });

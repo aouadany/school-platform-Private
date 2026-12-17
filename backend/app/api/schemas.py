@@ -4,7 +4,7 @@ auth and user-management shapes; provenance table in docs/)."""
 import re
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -311,9 +311,17 @@ class RosterRowOut(TeacherOut):
     can_reset: bool = False  # may the person looking reset THIS student's password (same rule the reset route enforces)
 
 
+class ClassCourseOut(BaseModel):
+    """5d: a course this class is licensed for, and how many of its students wait for a seat."""
+    course_id: uuid.UUID
+    title: str
+    waiting: int
+
+
 class ClassDetailOut(ClassOut):
     # None for a student: a student sees the class and its teachers, never the other students.
     students: list[RosterRowOut] | None = None
+    licensed_for: list[ClassCourseOut] | None = None  # 5d: None for a student
 
 
 class StudentChoiceOut(BaseModel):
@@ -482,15 +490,24 @@ class CoursePatchIn(BaseModel):
     status: Literal["active", "retired"] | None = None
 
 
+Seats = Annotated[int | None, Field(ge=0, le=100000)]  # 5d: None = unlimited
+
+
 class GrantIn(BaseModel):
     school_id: uuid.UUID
     starts_at: datetime | None = None  # omitted = now
     ends_at: datetime | None = None  # omitted = no end
+    student_seats: Seats = None
+    teacher_seats: Seats = None
 
 
 class GrantPatchIn(BaseModel):
-    starts_at: datetime
+    """Dates change only when ``starts_at`` is sent (then a missing ``ends_at`` = no end); each seat number only when sent
+    (null = unlimited). Reducing seats below what is used ends the newest licences (owner answer A)."""
+    starts_at: datetime | None = None
     ends_at: datetime | None = None
+    student_seats: Seats = None
+    teacher_seats: Seats = None
 
 
 class GrantOut(BaseModel):
@@ -506,6 +523,12 @@ class GrantOut(BaseModel):
     revoked_at: datetime | None
     granted_by_name: str | None
     revoked_by_name: str | None
+    # 5d: numbers only, never names (owner answer D)
+    student_seats: int | None
+    teacher_seats: int | None
+    students_used: int
+    students_waiting: int
+    teachers_used: int
 
 
 class ContentEventOut(BaseModel):
@@ -533,6 +556,72 @@ class SchoolCourseOut(BaseModel):
     au_count: int
     available_from: datetime
     available_until: datetime | None
+    # 5d
+    student_seats: int | None
+    teacher_seats: int | None
+    students_used: int
+    students_waiting: int
+    teachers_used: int
+
+
+class LicenceIn(BaseModel):
+    """5d: a licence given by hand by the school admin."""
+    user_id: uuid.UUID
+    role: Literal["student", "teacher"]
+
+
+class ClassLicenceIn(BaseModel):
+    class_id: uuid.UUID
+
+
+class LicenceOut(BaseModel):
+    id: uuid.UUID
+    user_id: uuid.UUID
+    name: str
+    role: str
+    source: str  # person | class
+    class_name: str | None
+    state: str  # live | waiting | ended
+    created_at: datetime
+    started_at: datetime | None
+    ended_at: datetime | None
+    ended_reason: str | None
+    waiting_position: int | None  # 1 = next to get a seat
+
+
+class ClassLicenceOut(BaseModel):
+    id: uuid.UUID
+    class_id: uuid.UUID
+    class_name: str
+    started_at: datetime
+    students: int  # active students in the class now
+
+
+class LicenceNoticeOut(BaseModel):
+    """Told to the school admin when the owner reduced seats and the newest licences ended (owner answer A)."""
+    id: uuid.UUID
+    course_id: uuid.UUID
+    course_title: str
+    student_count: int
+    teacher_count: int
+    created_at: datetime
+    names: list[str]
+
+
+class LicencesOut(BaseModel):
+    """One course's licences in one school (school admins only)."""
+    course_id: uuid.UUID
+    title: str
+    grant_live: bool
+    student_seats: int | None
+    teacher_seats: int | None
+    students_used: int
+    students_waiting: int
+    teachers_used: int
+    people: list[LicenceOut]  # live and waiting
+    ended: list[LicenceOut]  # the last 100 that ended
+    classes: list[ClassLicenceOut]  # class licences that are on
+    notices: list[LicenceNoticeOut]
 
 
 class PreviewAuOut(BaseModel):

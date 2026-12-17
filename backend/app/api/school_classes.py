@@ -17,9 +17,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import classes as rules
-from app import people
+from app import licences, people
 from app.api.schemas import (
     AssignTeachersIn,
+    ClassCourseOut,
     ClassDetailOut,
     ClassIn,
     ClassOut,
@@ -43,7 +44,9 @@ NAME_TAKEN = "a class with this name already exists in this school"
 async def _detail(session: AsyncSession, actor: Actor, acc: rules.ClassAccess) -> ClassDetailOut:
     base = (await rules.class_outs(session, actor, [acc.cls]))[0]
     students = await rules.roster(session, actor, acc) if acc.can_roster else None
-    return ClassDetailOut(**base.model_dump(), students=students)
+    licensed = ([ClassCourseOut(course_id=c, title=t, waiting=n) for c, t, n in await licences.class_courses(session, acc.cls.id)]
+                if acc.can_roster else None)
+    return ClassDetailOut(**base.model_dump(), students=students, licensed_for=licensed)
 
 
 async def _members(session: AsyncSession, actor: Actor, ids: list[uuid.UUID], role: str) -> None:
@@ -108,6 +111,8 @@ async def edit_class(class_id: uuid.UUID, body: ClassPatchIn, actor: Actor = Dep
     if "subject" in fields:
         acc.cls.subject = " ".join(body.subject.split()) or None if body.subject else None
     if body.archived is not None:
+        if body.archived and acc.cls.archived_at is None:
+            await licences.class_archived(session, actor.user.id, acc.cls.id)  # 5d: its class licences go off
         acc.cls.archived_at = datetime.now(timezone.utc) if body.archived else None
     try:
         await session.commit()
@@ -177,6 +182,8 @@ async def add_students(class_id: uuid.UUID, body: ClassStudentsIn, actor: Actor 
                                      decided_by=actor.user.id, decided_at=now, added_by=actor.user.id))
         elif row.status != "active":
             row.status, row.decided_by, row.decided_at, row.added_by = "active", actor.user.id, now, actor.user.id
+    for sid in ids:  # 5d: a licensed class gives them a licence (or a waiting place)
+        await licences.sync_student(session, actor.school.id, sid, actor.user.id)
     await session.commit()
     return await _detail(session, actor, await rules.access(session, actor, class_id))
 
@@ -193,6 +200,7 @@ async def remove_student(class_id: uuid.UUID, student_id: uuid.UUID, actor: Acto
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "this student is not in this class")
     row.status, row.decided_by, row.decided_at = "left", actor.user.id, datetime.now(timezone.utc)
+    await licences.sync_student(session, actor.school.id, student_id, actor.user.id)  # 5d: the class licence ends
     await session.commit()
     return await _detail(session, actor, await rules.access(session, actor, class_id))
 

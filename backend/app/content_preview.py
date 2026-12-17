@@ -51,10 +51,12 @@ async def owner_link(session: AsyncSession, owner: User, version_id: uuid.UUID, 
     return await _link(session, owner, version, position, None)
 
 
-async def school_link(session: AsyncSession, actor: User, school: School, course_id: uuid.UUID, position: int | None) -> dict:
+async def school_link(session: AsyncSession, actor: User, school: School, course_id: uuid.UUID, position: int | None,
+                      teacher_id: uuid.UUID | None = None) -> dict:
+    """``teacher_id``: a teacher (not admin) needs a live teacher licence (5d)."""
     if not school.active:  # the owner passes the school door even for a school that is off; links never do
         raise CodedError(status.HTTP_403_FORBIDDEN, "school_off", "this school is turned off")
-    if not any(course.id == course_id for course, *_ in await grants.school_courses(session, school.id)):
+    if not any(course.id == course_id for course, *_ in await grants.school_courses(session, school.id, teacher_id=teacher_id)):
         raise CodedError(status.HTTP_404_NOT_FOUND, "course_not_found", "course not found")  # also: another school's course
     version = (await session.execute(select(ContentVersion).where(
         ContentVersion.course_id == course_id, ContentVersion.status == "published"))).scalar_one()

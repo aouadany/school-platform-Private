@@ -19,7 +19,8 @@ from .base import Base, created_at_column, uuid_pk
 COURSE_STATUSES = ("active", "retired")
 VERSION_STATUSES = ("draft", "published", "withdrawn")
 GRANT_STATUSES = ("active", "revoked")
-CONTENT_ACTIONS = ("uploaded", "published", "withdrawn", "granted", "grant_changed", "revoked", "preview_opened")
+CONTENT_ACTIONS = ("uploaded", "published", "withdrawn", "granted", "grant_changed", "revoked", "preview_opened", "seats_changed",
+                   "licences_changed")
 LAUNCH_METHODS = ("AnyWindow", "OwnWindow")
 MOVE_ON = ("NotApplicable", "Passed", "Completed", "CompletedAndPassed", "CompletedOrPassed")
 
@@ -131,6 +132,9 @@ class ContentGrant(Base):
         # One ACTIVE grant per course and school (renewing = change the dates, or revoke and grant again).
         Index("uq_content_grants_one_active", "course_id", "school_id", unique=True, postgresql_where=text("status = 'active'")),
         Index("ix_content_grants_school", "school_id"),
+        CheckConstraint("student_seats IS NULL OR student_seats BETWEEN 0 AND 100000", name="student_seats"),
+        CheckConstraint("teacher_seats IS NULL OR teacher_seats BETWEEN 0 AND 100000", name="teacher_seats"),
+        UniqueConstraint("id", "school_id", name="uq_content_grants_id_school"),  # licences point at (grant, school)
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -143,13 +147,16 @@ class ContentGrant(Base):
     revoked_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = created_at_column()
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 5d: seats bought; empty = unlimited.
+    student_seats: Mapped[int | None] = mapped_column(Integer)
+    teacher_seats: Mapped[int | None] = mapped_column(Integer)
 
 
 class ContentEvent(Base):
     __tablename__ = "content_events"
     __table_args__ = (
-        CheckConstraint("action IN ('uploaded', 'published', 'withdrawn', 'granted', 'grant_changed', 'revoked', 'preview_opened')",
-                        name="action"),
+        CheckConstraint("action IN ('uploaded', 'published', 'withdrawn', 'granted', 'grant_changed', 'revoked', 'preview_opened',"
+                        " 'seats_changed', 'licences_changed')", name="action"),
         Index("ix_content_events_course", "course_id", "created_at"),
     )
 

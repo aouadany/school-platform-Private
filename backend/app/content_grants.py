@@ -22,8 +22,9 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import licences
 from app.api.errors import CodedError
-from app.models import ContentCourse, ContentEvent, ContentGrant, ContentVersion, School, User
+from app.models import ContentCourse, ContentEvent, ContentGrant, ContentLicence, ContentVersion, School, User
 
 TAGS = ("subject", "grade", "chapter")
 
@@ -130,14 +131,16 @@ def _check_period(starts_at: datetime, ends_at: datetime | None) -> None:
 
 
 async def grant(session: AsyncSession, actor: User, course: ContentCourse, school_id: uuid.UUID,
-                starts_at: datetime | None, ends_at: datetime | None) -> ContentGrant:
+                starts_at: datetime | None, ends_at: datetime | None, student_seats: int | None = None,
+                teacher_seats: int | None = None) -> ContentGrant:
     if course.status != "active":
         raise CodedError(status.HTTP_409_CONFLICT, "course_retired", "a retired course cannot be granted")
     if await session.get(School, school_id) is None:
         raise CodedError(status.HTTP_404_NOT_FOUND, "school_not_found", "school not found")
     starts_at = starts_at or now_utc()
     _check_period(starts_at, ends_at)
-    row = ContentGrant(course_id=course.id, school_id=school_id, starts_at=starts_at, ends_at=ends_at, granted_by=actor.id)
+    row = ContentGrant(course_id=course.id, school_id=school_id, starts_at=starts_at, ends_at=ends_at, granted_by=actor.id,
+                       student_seats=student_seats, teacher_seats=teacher_seats)
     try:
         session.add(row)
         await session.flush()
@@ -151,7 +154,8 @@ async def grant(session: AsyncSession, actor: User, course: ContentCourse, schoo
 
 
 async def _active_grant(session: AsyncSession, grant_id: uuid.UUID) -> ContentGrant:
-    row = await session.get(ContentGrant, grant_id)
+    """The grant, LOCKED for this transaction (licence counts depend on it, 5d)."""
+    row = (await session.execute(select(ContentGrant).where(ContentGrant.id == grant_id).with_for_update())).scalar_one_or_none()
     if row is None:
         raise CodedError(status.HTTP_404_NOT_FOUND, "grant_not_found", "grant not found")
     if row.status != "active":
@@ -159,12 +163,17 @@ async def _active_grant(session: AsyncSession, grant_id: uuid.UUID) -> ContentGr
     return row
 
 
-async def change_grant(session: AsyncSession, actor: User, grant_id: uuid.UUID, starts_at: datetime,
-                       ends_at: datetime | None) -> ContentGrant:
+async def change_grant(session: AsyncSession, actor: User, grant_id: uuid.UUID, dates: tuple[datetime, datetime | None] | None,
+                       seats: dict | None = None) -> ContentGrant:
+    """``dates`` = (start, end) or None to keep them; ``seats`` = only the seat numbers that were sent (5d)."""
     row = await _active_grant(session, grant_id)
-    _check_period(starts_at, ends_at)
-    row.starts_at, row.ends_at = starts_at, ends_at
-    _event(session, actor, row.course_id, "grant_changed", school_id=row.school_id)
+    if dates is not None:
+        _check_period(*dates)
+        row.starts_at, row.ends_at = dates
+        _event(session, actor, row.course_id, "grant_changed", school_id=row.school_id)
+    seats = {k: v for k, v in (seats or {}).items() if getattr(row, k) != v}
+    if seats:
+        await licences.set_seats(session, actor.id, row, seats)
     await session.commit()
     return row
 
@@ -172,6 +181,7 @@ async def change_grant(session: AsyncSession, actor: User, grant_id: uuid.UUID, 
 async def revoke_grant(session: AsyncSession, actor: User, grant_id: uuid.UUID) -> ContentGrant:
     row = await _active_grant(session, grant_id)
     row.status, row.revoked_at, row.revoked_by = "revoked", now_utc(), actor.id
+    await licences.grant_revoked(session, actor.id, row)  # 5d: every licence of it ends
     _event(session, actor, row.course_id, "revoked", school_id=row.school_id)
     await session.commit()
     return row
@@ -179,17 +189,21 @@ async def revoke_grant(session: AsyncSession, actor: User, grant_id: uuid.UUID) 
 
 # --- What a school sees --------------------------------------------------------------------------------------------
 
-async def school_courses(session: AsyncSession, school_id: uuid.UUID, now: datetime | None = None) -> list[tuple]:
+async def school_courses(session: AsyncSession, school_id: uuid.UUID, now: datetime | None = None,
+                         teacher_id: uuid.UUID | None = None) -> list[tuple]:
     """(course, grant, published version) for every course this school may use NOW: a live grant, the course active, a
-    published version. Nothing about other schools, drafts or withdrawn versions."""
+    published version. Nothing about other schools, drafts or withdrawn versions. ``teacher_id``: only the courses this
+    teacher holds a LIVE teacher licence for (5d, owner answer C); school admins and the owner pass None."""
     now = now or now_utc()
     published = (select(ContentVersion).where(ContentVersion.status == "published")).subquery()
-    rows = await session.execute(
-        select(ContentCourse, ContentGrant, published.c.number, published.c.au_count)
-        .join(ContentGrant, ContentGrant.course_id == ContentCourse.id)
-        .join(published, published.c.course_id == ContentCourse.id)
-        .where(ContentGrant.school_id == school_id, live_condition(now), ContentCourse.status == "active")
-        .order_by(func.lower(ContentCourse.title), ContentCourse.id))
+    q = (select(ContentCourse, ContentGrant, published.c.number, published.c.au_count)
+         .join(ContentGrant, ContentGrant.course_id == ContentCourse.id)
+         .join(published, published.c.course_id == ContentCourse.id)
+         .where(ContentGrant.school_id == school_id, live_condition(now), ContentCourse.status == "active"))
+    if teacher_id is not None:
+        q = q.join(ContentLicence, and_(ContentLicence.grant_id == ContentGrant.id, ContentLicence.user_id == teacher_id,
+                                        ContentLicence.role == "teacher", ContentLicence.state == "live"))
+    rows = await session.execute(q.order_by(func.lower(ContentCourse.title), ContentCourse.id))
     return list(rows.all())
 
 

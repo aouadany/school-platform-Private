@@ -282,6 +282,11 @@ async def test_school_preview_rules(client, content):
     url = f"/api/schools/{a.id}/content/{c.id}/preview"
     assert (await client.post(url, headers=await h(client, "teacher.a@example.test"))).status_code == 404  # not granted
     gid = (await give(client, c.id, a.id)).json()["grants"][0]["id"]
+    assert (await client.post(url, headers=await h(client, "teacher.a@example.test"))).status_code == 404  # 5d: no teacher licence yet
+    teacher = (await client.get("/api/auth/me", headers=await h(client, "teacher.a@example.test"))).json()["id"]
+    r = await client.post(f"/api/schools/{a.id}/content/{c.id}/licences", headers=await h(client, "school_admin.a@example.test"),
+                          json={"user_id": teacher, "role": "teacher"})
+    assert r.status_code == 200, r.text
     for who in ("teacher.a@example.test", "school_admin.a@example.test", "owner@example.test"):
         r = await client.post(url, headers=await h(client, who))
         assert r.status_code == 200, who

@@ -115,3 +115,50 @@ Open points to settle in the 5d plan (my recommendations):
 - A student added to a licensed class when no seat is left: the student is added to the class without a licence and the school admin sees "no seats left" (recommended).
 - Teachers: a teacher needs a teacher licence to open a course (preview included) and to see it in "Our content"; school admins see every granted course and manage licences without using a seat (recommended).
 - Migration: a NEW migration 0006 (seat columns on content_grants, a licences table, class licensing), never an edit of 0005 (undoing 0005 on dev would delete the uploaded course).
+
+## 12. Plan for 5d: seats and licences (2026-12-17, owner answers A-D below; waiting for go-ahead to build)
+Branch `work/reuse-5d-seats` (from 5c). Built only after the owner approves this section.
+
+### 12.1 Words
+- **Seats** = what the school bought for one course (one grant): `student seats` and `teacher seats`. Empty = unlimited.
+- **Licence** = one seat given to one person. A person with a licence may use the course while the grant is live.
+- **Class licence** = the school admin licenses a whole class: every ACTIVE student of that class gets a licence, now and later.
+
+### 12.2 Data: a new migration 0006 (offline SQL shown to the owner before applying; 0005 is never edited)
+1. `content_grants`: two new columns `student_seats`, `teacher_seats` (whole numbers >= 0, empty = unlimited).
+2. `content_class_licences`: one row per (grant, class): who turned it on, when; turned off = row kept with `ended_at` (history).
+3. `content_licences`: one row per (grant, person): kind `student` or `teacher`; source `person` (given by hand) or `class` (came from a class licence; the class is noted); `ended_at` + `ended_reason` (revoked, left class, class licence off, grant revoked, removed from school). Rows are never deleted: an ended licence is history. At most ONE live licence per grant and person (database rule).
+   - Tied to the person's school membership, like classes: a person removed from the school loses the licence automatically.
+4. Seats used = live licences of that kind. The database refuses nothing about counts; the app checks them inside one locked transaction (the grant row is locked) so two admins clicking together cannot pass the limit.
+5. New history actions on the course: `seats_changed`, `licences_given`, `licences_ended` (counts only, never student names in the owner's history).
+
+### 12.3 Rules
+1. **Owner** (Content > course > Grants): sets student and teacher seats when granting; changes them any time (30 -> 28 or 40); sees "28 of 30 student seats used, 2 free". Revoking the grant ends every licence of it.
+2. **Reducing seats below what is used**: see question A.
+3. **School admin** (new "Licences" page per course in Our content): sees seats bought / used / free; gives or ends a licence for one student, one teacher, or a whole class; a list of licensed people with their source (by hand / class X).
+4. **Whole class**: turning it on gives a licence to every active student of the class who has none, as long as seats remain; the rest are listed "no seat left". While it is on: a student who becomes active in the class (added by hand, roster import, join code approved) gets a licence if a seat is free; a student who leaves, is removed, or is refused loses the class licence unless another licensed class or a by-hand licence still covers them. Turning it off ends the class licences (by-hand ones stay). Archiving the class = turning it off.
+5. **Moving class A -> B**, both licensed: the student keeps one licence the whole time (A's ends, B's starts at the same moment, no gap, no extra seat). Progress (group 6) belongs to student + course, never to the class or the licence, so it continues, also when the student comes back later.
+6. **When full**: no new licence; the person is still added to the class (question B).
+7. **Pending join-code students** get a licence only when approved.
+8. **Grant not live** (not started, ended, revoked, school off): licences exist but give no access; seats still count until revoked.
+9. **Who needs a licence**: students (to open content: group 6); teachers (question C); school admins never use a seat and manage everything.
+10. **Privacy**: the owner sees numbers per school, never student names (question D).
+
+### 12.4 Screens (EN/FR, keyboard, labels; no colour alone)
+- Owner: grant dialog + grant table get the two seat fields / "used of bought" columns.
+- School admin: Our content > course > **Licences**: counters, three tabs (Students, Teachers, Classes), add by search or by class, end with confirm, clear message when no seat is left.
+- Class page: a line "Licensed for: <courses>" and, when adding a student to a full licensed class, the warning "added without a licence: no seat left in <course>".
+- Teacher: Our content shows only the courses they hold a licence for (if C = yes).
+
+### 12.5 Tests (main ones)
+Seat counts with two admins at once; unlimited; reduce rule; class on/off; add/remove/approve/import/move A->B without a gap; come back later; full class; removed from school; grant revoked ends all; owner sees no names; other school 404; coordinator/student 403; migration up/down on a copy; history entries.
+
+### 12.6 Owner answers (2026-12-17), they override the text above where they differ
+- **A. Reducing seats below what is used**: allowed. The NEWEST licences of that kind end at once (reason "seats reduced") until used = seats. The school admin is told: a notice at the top of Our content and of the course's Licences page ("2 student licences ended because the seats were reduced: <names>"), kept until the admin dismisses it, and each of those people is marked "ended: seats reduced" in the list. Students who lost a class licence this way go back to the waiting line (B). Nothing is sent outside the platform (no e-mail).
+- **B. Licensed class full**: the student joins the class and enters a **waiting line** for that course (order = when they became active in the class). When a seat frees (a licence ends, the owner adds seats, a class licence is turned off), the first in line gets the licence automatically. The admin sees the line and can still give a by-hand licence to anyone when a seat is free. Leaving the class removes the student from the line.
+- **C. Teachers**: a teacher needs a teacher licence, given by hand by the school admin, to see and preview the course. No automatic teacher licences.
+- **D. Owner view**: numbers only (bought / used / free / waiting per school), never names.
+- Data change from these answers: `content_licences` also stores waiting entries (state `waiting`, from a class licence), and the school gets a `content_licence_notices` table (one notice per seat reduction, with the ended licences, dismissed_at).
+
+### 12.7 Order inside the branch (I stop for review after each)
+1. Migration 0006 + offline SQL to the owner. 2. Rules + api + tests. 3. Owner screens. 4. School admin Licences page + class page lines. 5. Test list, PR text, DECISIONS, HANDOFF.

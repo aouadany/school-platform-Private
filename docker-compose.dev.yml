@@ -38,7 +38,7 @@ services:
       CONTENT_SIGNING_KEY: ${CONTENT_SIGNING_KEY:-}
       CONTENT_ORIGIN: http://127.0.0.1:8100
     ports: ["8000:8000"]
-    volumes: ["./backend/app:/app/app", "./backend/content_server:/app/content_server", "./.local:/app/.local"]
+    volumes: ["./backend/app:/app/app", "./backend/content_server:/app/content_server", "./backend/migrations:/app/migrations", "./.local:/app/.local"]
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
   # Group 5c: the content server, on its OWN origin (another port is another origin). No database, no login, no
   # cookies; it reads the stored packages READ-ONLY and checks the signed tokens the api hands out.
