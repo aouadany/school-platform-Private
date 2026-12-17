@@ -132,13 +132,19 @@ async def test_waiting_ended_and_not_available(client, fake_lrs):
     waiting = s1 if states[s1.display_name][0] == "waiting" else s0
     seated = s0 if waiting is s1 else s1
     assert (await open_(client, w, waiting)).status_code == 404  # waiting: no launch
-    # the seated student leaves the class: their licence ends (kept as "ended"), the waiting one gets the seat
+    assert (await open_(client, w, seated)).status_code == 200  # the seated student opens the course once
+    # ... then leaves the class: their licence ends (listed as "ended": their work is kept), the waiting one gets the seat
     await remove(client, w, w["c7a"], seated)
     [c] = (await mine(client, w, seated)).json()
     assert c["state"] == "ended" and c["waiting_position"] is None
     assert (await open_(client, w, seated)).status_code == 404
     [c] = (await mine(client, w, waiting)).json()
     assert c["state"] == "open"
+    # an ended licence of a course the student never opened is not listed (tester, 2026-12-17: Sally and an old grant)
+    s2 = w["s"][2]
+    await add(client, w, w["c7a"], s2)  # waits (no free seat) ...
+    await remove(client, w, w["c7a"], s2)  # ... and leaves: an ended licence, nothing opened
+    assert (await mine(client, w, s2)).json() == []
     # the grant ends: the course stays listed as not available, and cannot be opened
     async with AsyncSessionLocal() as s:
         await s.execute(update(ContentGrant).where(ContentGrant.id == gid).values(ends_at=NOW - timedelta(minutes=1),

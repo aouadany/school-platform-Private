@@ -4,7 +4,8 @@ What a student sees (GROUP-6-PLAN decision 5 and screens):
 - every course they hold a LIVE student licence for: "open" when the school's grant is live now and the course has a
   published version, else "not_available" (the grant has not started, has ended, or the course is withdrawn);
 - every course they are WAITING for a seat on, with their number in the line;
-- a course whose licence ENDED (and no open one replaced it): "ended", without a button; their work is kept.
+- a course whose licence ENDED (and no open one replaced it) and that they had OPENED: "ended", without a button; their
+  work is kept. An ended licence of a course they never opened is not listed (tester, 2026-12-17).
 Their own progress only (the real registration, never a test). Nothing about other students, seats or grants."""
 
 from __future__ import annotations
@@ -91,6 +92,8 @@ async def my_courses(session: AsyncSession, school: School, user: User, now: dat
     for cid, (lic, grant, course) in chosen.items():
         version = versions.get(cid)
         reg, pc = progress.get(cid, (None, None))
+        if lic.state == "ended" and reg is None:
+            continue  # never opened: nothing to keep or show (e.g. a licence of an old, revoked grant)
         if lic.state == "waiting":
             state = "waiting"
         elif lic.state == "ended":
