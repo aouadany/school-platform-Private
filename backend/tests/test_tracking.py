@@ -49,9 +49,20 @@ class FakeLrs:
         q = dict(request.url.params)
         if path == "/about":
             return httpx.Response(200, json={"version": ["1.0.3"]})
+        if path == "/statements" and request.method == "GET":  # like the real LRS: oldest first, pages with "more"
+            reg, limit, start = q.get("registration"), int(q.get("limit", 0) or 0), int(q.get("from", 0) or 0)
+            mine = [x for x in self.statements if (x.get("context") or {}).get("registration") == reg]
+            page = mine[start:start + limit] if limit else mine[start:]
+            nxt = start + len(page)
+            more = f"/xapi/statements?registration={reg}&limit={limit}&from={nxt}" if limit and nxt < len(mine) else ""
+            return httpx.Response(200, json={"statements": page, "more": more})
         if path == "/statements" and request.method in ("POST", "PUT"):
             data = json.loads(request.content)
             items = data if isinstance(data, list) else [data]
+            stamp = datetime.now(timezone.utc).isoformat()
+            for x in items:
+                x.setdefault("timestamp", stamp)
+                x.setdefault("stored", stamp)
             self.statements.extend(items)
             return httpx.Response(200 if request.method == "POST" else 204, json=[s.get("id") for s in items]
                                   if request.method == "POST" else None)
