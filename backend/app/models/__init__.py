@@ -16,6 +16,7 @@ from .parent_links import ParentLink
 from .password_events import PASSWORD_EVENT_KINDS, PasswordEvent
 from .schools import ASSET_KINDS, MembershipEvent, School, SchoolAsset
 from .sessions import Session
+from .tracking import COURSE_PROGRESS, LAUNCH_MODES, Cmi5Launch, Cmi5Refusal, Cmi5Registration, ProgressAu, ProgressCourse
 from .users import PLATFORM_ROLES, User
 
 __all__ = ["ASSET_KINDS", "AuthRateLimit", "Base", "CLASS_STUDENT_STATUSES", "CONTENT_ACTIONS", "COURSE_STATUSES", "Class", "ClassStudent",
@@ -24,4 +25,5 @@ __all__ = ["ASSET_KINDS", "AuthRateLimit", "Base", "CLASS_STUDENT_STATUSES", "CO
            "VERSION_STATUSES",
            "CODE_STATUSES", "ClassCode", "CoordinatorTeacher", "JOIN_ACTIONS", "JoinEvent", "Membership", "MembershipEvent", "ParentLink",
            "PASSWORD_EVENT_KINDS", "PLATFORM_ROLES", "PasswordEvent", "SCHOOL_ROLES", "School", "SchoolAsset",
-           "Session", "User"]
+           "Session", "User", "COURSE_PROGRESS", "LAUNCH_MODES", "Cmi5Launch", "Cmi5Refusal", "Cmi5Registration", "ProgressAu",
+           "ProgressCourse"]

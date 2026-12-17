@@ -20,7 +20,7 @@ COURSE_STATUSES = ("active", "retired")
 VERSION_STATUSES = ("draft", "published", "withdrawn")
 GRANT_STATUSES = ("active", "revoked")
 CONTENT_ACTIONS = ("uploaded", "published", "withdrawn", "granted", "grant_changed", "revoked", "preview_opened", "seats_changed",
-                   "licences_changed")
+                   "licences_changed", "test_launched")
 LAUNCH_METHODS = ("AnyWindow", "OwnWindow")
 MOVE_ON = ("NotApplicable", "Passed", "Completed", "CompletedAndPassed", "CompletedOrPassed")
 
@@ -156,7 +156,7 @@ class ContentEvent(Base):
     __tablename__ = "content_events"
     __table_args__ = (
         CheckConstraint("action IN ('uploaded', 'published', 'withdrawn', 'granted', 'grant_changed', 'revoked', 'preview_opened',"
-                        " 'seats_changed', 'licences_changed')", name="action"),
+                        " 'seats_changed', 'licences_changed', 'test_launched')", name="action"),
         Index("ix_content_events_course", "course_id", "created_at"),
     )
 

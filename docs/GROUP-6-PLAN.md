@@ -1,6 +1,6 @@
 # Group 6 plan: tracking (LRS, cmi5 launch, progress)
 
-Status (2026-12-17): PLAN, waiting for the owner's answers to section 2. Branch for the plan: `work/group-6-plan`.
+Status (2026-12-17): APPROVED, all decisions as recommended (DECISIONS 2026-12-17). Building 6a on `work/group-6a-launch`.
 Builds on group 5 (merged): courses, versions and AUs (0005), grants, the content server on its own origin with one-time
 launch links and 3-hour viewing sessions (5c), seats and licences (0006, 5d). Decisions already recorded and followed
 here: xAPI 1.0.3 launched with cmi5 (DECISIONS 2026-12-03); LRS = Yet Analytics SQL LRS, Apache 2.0, with three checks
