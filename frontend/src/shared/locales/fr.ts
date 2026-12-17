@@ -267,6 +267,7 @@ export const fr = {
       passed: "Réussi",
       failed: "Échoué",
     },
+    error: { unavailable: "L'enregistrement n'est pas disponible pour le moment : le test ne peut pas démarrer. Réessayez dans une minute, ou utilisez l'aperçu." },
     refusals: {
       title: "Enregistrements refusés par la plateforme",
       help: "Quand une leçon envoie quelque chose que les règles cmi5 n'autorisent pas, c'est refusé et compté ici, pour que vous puissiez le signaler au développeur du contenu. Rien d'autre n'est conservé.",

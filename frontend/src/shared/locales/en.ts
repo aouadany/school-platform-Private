@@ -267,6 +267,7 @@ export const en = {
       passed: "Passed",
       failed: "Failed",
     },
+    error: { unavailable: "Recording is not available right now, so the test cannot start. Try again in a minute, or use Preview." },
     refusals: {
       title: "Records the platform refused",
       help: "When a lesson sends something the cmi5 rules do not allow, it is refused and counted here, so you can tell the content developer. Nothing else is kept.",

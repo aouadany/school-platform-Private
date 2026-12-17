@@ -146,6 +146,16 @@ describe("Tracked test (6a) in Our content", () => {
     expect(sent("POST", "/api/schools/sa/content/c1/my-test/restart")).toHaveLength(1);
   });
 
+  it("says in words when recording is not available", async () => {
+    who = me("user", ["school_admin"]);
+    answer = (m, u) => (m === "POST" && u.endsWith("/test-launch") ? json(503, { detail: "x", error_code: "tracking_unavailable" }) : null);
+    open("/our-content");
+    fireEvent.click(await screen.findByRole("button", { name: "Tracked test of Waves" }));
+    const d = await screen.findByRole("dialog", { name: "Tracked test: Waves" });
+    expect((await within(d).findByRole("alert")).textContent).toContain("Recording is not available right now");
+    expect(d.querySelector("iframe")).toBeNull();
+  });
+
   it("is French", async () => {
     who = me("user", ["teacher"]);
     await i18n.changeLanguage("fr");
