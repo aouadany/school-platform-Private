@@ -3,7 +3,7 @@
     docker compose -f docker-compose.dev.yml run --rm api python -m app.seed_dev          (first time)
     docker compose -f docker-compose.dev.yml run --rm api python -m app.seed_dev --reset  (delete the demo data, make it again)
 
-Makes: School A and School B (with four classes: three in A, one in B); in A an admin, a coordinator (looking after two teachers), teachers, students (with and
+Makes: School A and School B (with four classes: three in A, one in B), an invented demo course granted to School A (5c); in A an admin, a coordinator (looking after two teachers), teachers, students (with and
 without an email), a parent linked to a child; in B an admin, a teacher and a student; one person in both schools.
 All invented, all @seed.example.test.
 
@@ -19,8 +19,9 @@ from pathlib import Path
 from sqlalchemy import delete, or_, select
 
 from app import accounts, password_history, usernames
+from app.content_store import get_store
 from app.db import AsyncSessionLocal, engine
-from app.models import Class, ClassCode, ClassStudent, ClassTeacher, ContentEvent, ContentGrant, CoordinatorTeacher, JoinEvent, Membership, ParentLink, School, User
+from app.models import Class, ClassCode, ClassStudent, ClassTeacher, ContentAu, ContentCourse, ContentEvent, ContentGrant, ContentVersion, CoordinatorTeacher, JoinEvent, Membership, ParentLink, School, User
 
 DOMAIN = "seed.example.test"
 SCHOOLS = ("School A", "School B")
@@ -58,6 +59,40 @@ async def _remove_demo(session) -> None:
     if schools:
         await session.execute(delete(School).where(School.id.in_(schools)))
     await session.commit()
+
+
+DEMO_COURSE_ID = "urn:example:seed:demo-course"
+DEMO_AU_ID = DEMO_COURSE_ID + ":lesson1"
+DEMO_FILES = {
+    "index.html": (b"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Demo lesson</title>"
+                   b"<link rel=\"stylesheet\" href=\"style.css\"></head><body><h1>Demo lesson</h1>"
+                   b"<p>An invented lesson made by the dev seed, to try the preview.</p><p id=\"js\">Script not run.</p>"
+                   b"<script src=\"lesson.js\"></script></body></html>"),
+    "style.css": b"body{font-family:sans-serif;margin:2rem}h1{color:#0e3a5f}",
+    "lesson.js": b"document.getElementById('js').textContent='Script ran: the lesson files load from the content server.';",
+}
+
+
+async def _demo_course(session, school_id) -> None:
+    """One invented, tiny course (group 5c) granted to School A only. Made once; later resets only grant it again. Its
+    files are written to the content store; no real content is ever used."""
+    course = (await session.execute(select(ContentCourse).where(ContentCourse.cmi5_course_id == DEMO_COURSE_ID))).scalar_one_or_none()
+    if course is None:
+        course = ContentCourse(cmi5_course_id=DEMO_COURSE_ID, title="Demo lesson (seed)", language="en", subject="Demo")
+        session.add(course)
+        await session.flush()
+        prefix = f"courses/{course.id}/v1"
+        store = get_store()
+        for name, data in DEMO_FILES.items():
+            store.put(f"{prefix}/files/{name}", data)
+        version = ContentVersion(course_id=course.id, number=1, status="published", storage_prefix=prefix, sha256="0" * 64,
+                                 size_bytes=sum(len(d) for d in DEMO_FILES.values()), file_count=len(DEMO_FILES), au_count=1,
+                                 au_ids=[DEMO_AU_ID], published_at=datetime.now(timezone.utc))
+        session.add(version)
+        await session.flush()
+        session.add(ContentAu(version_id=version.id, au_id=DEMO_AU_ID, title="Demo lesson", launch_path="index.html",
+                              launch_method="AnyWindow", move_on="Completed", position=1))
+    session.add(ContentGrant(course_id=course.id, school_id=school_id, starts_at=datetime.now(timezone.utc)))
 
 
 async def seed(reset: bool = False) -> int:
@@ -121,6 +156,7 @@ async def seed(reset: bool = False) -> int:
         session.add(waiting)
         session.add(JoinEvent(class_id=science.id, school_id=science.school_id, student_id=made["Sam Student"].id,
                               action="requested", actor_id=made["Sam Student"].id))
+        await _demo_course(session, a)
         await session.commit()
 
     LOGINS_FILE.parent.mkdir(parents=True, exist_ok=True)

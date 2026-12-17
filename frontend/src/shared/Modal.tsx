@@ -13,26 +13,30 @@ export function Modal({
   title,
   children,
   footer,
+  wide = false,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
   footer?: ReactNode;
+  /** A large dialog (almost the whole window), for a lesson preview. */
+  wide?: boolean;
 }) {
   if (!open) return null;
   return (
-    <ModalDialog onClose={onClose} title={title} footer={footer}>
+    <ModalDialog onClose={onClose} title={title} footer={footer} wide={wide}>
       {children}
     </ModalDialog>
   );
 }
 
-function ModalDialog({ onClose, title, children, footer }: {
+function ModalDialog({ onClose, title, children, footer, wide }: {
   onClose: () => void;
   title: string;
   children: ReactNode;
   footer?: ReactNode;
+  wide: boolean;
 }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
@@ -40,7 +44,7 @@ function ModalDialog({ onClose, title, children, footer }: {
   useDialog(ref, { onClose });
   return createPortal(
     <div className="modal-overlay" onMouseDown={onClose}>
-      <div ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId}
+      <div ref={ref} className={wide ? "modal modal--wide" : "modal"} role="dialog" aria-modal="true" aria-labelledby={titleId}
         onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h2 id={titleId}>{title}</h2>

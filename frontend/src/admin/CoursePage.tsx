@@ -7,6 +7,7 @@ import { Modal } from "../shared/Modal";
 import { SpBadge, SpButton, SpCard, SpInput, SpSelect } from "../shared/primitives";
 import { endInput, endIso, lastDay, startInput, startIso, todayInput } from "./contentDates";
 import { contentErrorKey } from "./importErrors";
+import { PreviewDialog } from "./PreviewDialog";
 
 const CELL = { textAlign: "start", verticalAlign: "top", padding: "6px 10px" } as const;
 
@@ -29,6 +30,7 @@ export function CoursePage() {
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [granting, setGranting] = useState(false);
   const [editing, setEditing] = useState<ContentGrant | null>(null);
+  const [previewing, setPreviewing] = useState<ContentVersion | null>(null);
 
   const show = useCallback((c: ContentCourseDetail) => {
     setCourse(c);
@@ -167,6 +169,10 @@ export function CoursePage() {
                 <td style={CELL}>{t("content.mb", { size: (v.size_bytes / (1024 * 1024)).toFixed(1) })}</td>
                 <td style={CELL}>{day(v.created_at)}</td>
                 <td style={CELL}>
+                  <SpButton variant="tertiary" onClick={() => setPreviewing(v)}
+                    aria-label={t("preview.openVersion", { number: v.number })}>
+                    {t("preview.open")}
+                  </SpButton>{" "}
                   {v.status === "published" ? (
                     <SpButton variant="tertiary" disabled={busy} onClick={() => setConfirm({ kind: "withdraw", version: v })}
                       aria-label={t("content.course.withdrawNamed", { number: v.number })}>
@@ -272,6 +278,11 @@ export function CoursePage() {
         <SpButton onClick={() => void confirmed()}>{confirm ? confirmTitle(confirm, t) : ""}</SpButton>
       </Modal>
 
+      <PreviewDialog
+        title={previewing ? `${course.title} · ${t("content.version", { number: previewing.number })}` : null}
+        onClose={() => setPreviewing(null)}
+        load={(au) => api.content.previewVersion(previewing!.id, au)}
+      />
       <GrantDialog
         open={granting}
         schoolsToSkip={grantedSchools}

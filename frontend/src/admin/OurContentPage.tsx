@@ -4,21 +4,23 @@ import { useTranslation } from "react-i18next";
 import { useSchool } from "../schools/SchoolContext";
 import { NoSchool } from "../schools/SchoolScoped";
 import { api, type SchoolCourse } from "../shared/api";
-import { SpCard } from "../shared/primitives";
+import { SpButton, SpCard } from "../shared/primitives";
 import { lastDay } from "./contentDates";
+import { PreviewDialog } from "./PreviewDialog";
 import { contentErrorKey } from "./importErrors";
 
 const CELL = { textAlign: "start", verticalAlign: "top", padding: "6px 10px" } as const;
 
 /** "Our content" (group 5b): the courses the selected school may use now, for its school admins and teachers (the owner
  *  sees it for the school chosen in the header). The server decides what is live; a course whose grant ended is simply
- *  not in the list. Opening a course (preview) comes with 5c. */
+ *  not in the list. Preview (5c) opens the published version without recording anything. */
 export function OurContentPage() {
   const { t, i18n } = useTranslation();
   const { current } = useSchool();
   const schoolId = current?.id ?? "";
   const [rows, setRows] = useState<SchoolCourse[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState<SchoolCourse | null>(null);
 
   useEffect(() => {
     if (!schoolId) return;
@@ -51,6 +53,7 @@ export function OurContentPage() {
                   <th scope="col" style={CELL}>{t("ourContent.tags")}</th>
                   <th scope="col" style={CELL}>{t("content.fAus")}</th>
                   <th scope="col" style={CELL}>{t("ourContent.available")}</th>
+                  <th scope="col" style={CELL}>{t("content.course.actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -62,6 +65,11 @@ export function OurContentPage() {
                     <td style={CELL}>
                       {c.available_until ? t("ourContent.until", { date: day(lastDay(c.available_until)) }) : t("ourContent.noEnd")}
                     </td>
+                    <td style={CELL}>
+                      <SpButton variant="tertiary" onClick={() => setPreviewing(c)} aria-label={t("preview.openNamed", { title: c.title })}>
+                        {t("preview.open")}
+                      </SpButton>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -69,6 +77,8 @@ export function OurContentPage() {
           )}
         </SpCard>
       )}
+      <PreviewDialog title={previewing?.title ?? null} onClose={() => setPreviewing(null)}
+        load={(au) => api.content.previewForSchool(schoolId, previewing!.id, au)} />
     </main>
   );
 }

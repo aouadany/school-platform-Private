@@ -253,3 +253,81 @@ describe("Our content", () => {
     }
   });
 });
+
+const LINK = (position = 1, aus = [{ position: 1, title: "Lesson one" }]) => ({
+  url: `http://127.0.0.1:8100/launch?t=tok${position}`, expires_in: 60, position, au_title: aus[position - 1].title,
+  version_number: 1, aus,
+});
+
+describe("A server failure on the course page", () => {
+  it("says something went wrong, not that the package could not be checked", async () => {
+    who = me("owner");
+    answer = (m, u) => (m === "GET" && u === "/api/admin/content/courses/c1" ? json(500, { detail: "x" }) : null);
+    open("/admin/content/c1");
+    expect((await screen.findByRole("alert")).textContent).toBe("Something went wrong. Try again.");
+  });
+});
+
+describe("Preview (5c)", () => {
+  it("a teacher opens a course in a sandboxed frame from the content server; nothing is recorded", async () => {
+    who = me("user", ["teacher"]);
+    answer = (m, u) => (m === "POST" && u === "/api/schools/sa/content/c1/preview" ? json(200, LINK()) : null);
+    open("/our-content");
+    fireEvent.click(await screen.findByRole("button", { name: "Preview Waves" }));
+    const d = await screen.findByRole("dialog", { name: "Preview: Waves" });
+    const frame = await within(d).findByTitle("Lesson: Lesson one");
+    expect(frame.getAttribute("src")).toBe("http://127.0.0.1:8100/launch?t=tok1");
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-same-origin");
+    expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(d.textContent).toContain("Preview: nothing is recorded.");
+    expect(within(d).queryByLabelText("Activity")).toBeNull(); // one activity: no choice
+    fireEvent.click(within(d).getAllByRole("button", { name: "Close" })[0]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("a course with several activities offers a choice; each choice asks for a new link", async () => {
+    who = me("user", ["school_admin"]);
+    const aus = [{ position: 1, title: "Lesson one" }, { position: 2, title: "Quiz" }];
+    answer = (m, u) => {
+      if (m !== "POST") return null;
+      if (u === "/api/schools/sa/content/c1/preview") return json(200, LINK(1, aus));
+      if (u === "/api/schools/sa/content/c1/preview?au=2") return json(200, LINK(2, aus));
+      return null;
+    };
+    open("/our-content");
+    fireEvent.click(await screen.findByRole("button", { name: "Preview Waves" }));
+    const d = await screen.findByRole("dialog", { name: "Preview: Waves" });
+    fireEvent.change(await within(d).findByLabelText("Activity"), { target: { value: "2" } });
+    const frame = await within(d).findByTitle("Lesson: Quiz");
+    expect(frame.getAttribute("src")).toBe("http://127.0.0.1:8100/launch?t=tok2");
+  });
+
+  it("a refusal is said in words and no frame is shown", async () => {
+    who = me("user", ["teacher"]);
+    answer = (m, u) => (m === "POST" && u.endsWith("/preview") ? json(403, { detail: "x", error_code: "school_off" }) : null);
+    open("/our-content");
+    fireEvent.click(await screen.findByRole("button", { name: "Preview Waves" }));
+    const d = await screen.findByRole("dialog", { name: "Preview: Waves" });
+    expect((await within(d).findByRole("alert")).textContent).toBe("This school is turned off, so its courses cannot be opened.");
+    expect(d.querySelector("iframe")).toBeNull();
+  });
+
+  it("the owner previews any version from the course page (a draft too)", async () => {
+    who = me("owner");
+    answer = (m, u) => (m === "POST" && u === "/api/admin/content/versions/v2/preview" ? json(200, LINK()) : null);
+    open("/admin/content/c1");
+    fireEvent.click(await screen.findByRole("button", { name: "Preview version 2" }));
+    const d = await screen.findByRole("dialog", { name: "Preview: Waves · Version 2" });
+    expect(await within(d).findByTitle("Lesson: Lesson one")).toBeTruthy();
+  });
+
+  it("is French", async () => {
+    who = me("user", ["teacher"]);
+    await i18n.changeLanguage("fr");
+    answer = (m, u) => (m === "POST" && u.endsWith("/preview") ? json(200, LINK()) : null);
+    open("/our-content");
+    fireEvent.click(await screen.findByRole("button", { name: "Aperçu de Waves" }));
+    const d = await screen.findByRole("dialog", { name: "Aperçu : Waves" });
+    expect(d.textContent).toContain("Aperçu : rien n'est enregistré.");
+  });
+});

@@ -180,6 +180,16 @@ export interface CoursePatch {
   status?: "active" | "retired";
 }
 
+/** A one-time link to the content server (group 5c). Nothing is recorded in a preview. */
+export interface PreviewLink {
+  url: string;
+  expires_in: number;
+  position: number;
+  au_title: string;
+  version_number: number;
+  aus: { position: number; title: string }[];
+}
+
 /** A course as a school sees it ("Our content"). */
 export interface SchoolCourse {
   id: string;
@@ -542,6 +552,11 @@ export const api = {
     changeGrant: (grantId: string, body: { starts_at: string; ends_at: string | null }) =>
       request<ContentCourseDetail>("PATCH", `/api/admin/content/grants/${grantId}`, body),
     revokeGrant: (grantId: string) => request<ContentCourseDetail>("POST", `/api/admin/content/grants/${grantId}/revoke`),
+    /** Group 5c previews: the owner, any version; a school, a course it may use now. `au` = activity position. */
+    previewVersion: (versionId: string, au?: number) =>
+      request<PreviewLink>("POST", `/api/admin/content/versions/${versionId}/preview${au ? `?au=${au}` : ""}`),
+    previewForSchool: (schoolId: string, courseId: string, au?: number) =>
+      request<PreviewLink>("POST", `/api/schools/${schoolId}/content/${courseId}/preview${au ? `?au=${au}` : ""}`),
     /** What one school may use now (school admins and teachers; the owner too). */
     ours: (schoolId: string) => request<SchoolCourse[]>("GET", `/api/schools/${schoolId}/content`),
   },

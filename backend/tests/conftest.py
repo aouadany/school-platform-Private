@@ -22,6 +22,10 @@ _ADMIN_DSN = urlunsplit(_parts._replace(path="/postgres"))
 if not os.environ.get("SECRET_KEY"):
     os.environ["SECRET_KEY"] = secrets.token_hex(32)
 os.environ.setdefault("SESSION_COOKIE_SECURE", "false")
+# Group 5c: a throw-away signing key per run, and Redis database 15 (never the development one, database 0).
+os.environ["CONTENT_SIGNING_KEY"] = secrets.token_hex(32)
+os.environ["REDIS_URL"] = "redis://redis:6379/15"
+os.environ["CONTENT_ORIGIN"] = "http://content.test"
 os.environ["APP_ENV"] = "test"
 # Packages are stored in a throw-away folder in the tests, never in the development store.
 import tempfile  # noqa: E402

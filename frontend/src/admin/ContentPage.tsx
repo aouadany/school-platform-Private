@@ -55,7 +55,7 @@ export function ContentPage() {
     try {
       setReport(await api.content.upload(file));
     } catch (err) {
-      setError(contentErrorKey(err));
+      setError(contentErrorKey(err, "content.error.generic"));
     } finally {
       setBusy(false);
     }
@@ -72,7 +72,7 @@ export function ContentPage() {
       setFile(null);
       await load();
     } catch (err) {
-      setError(contentErrorKey(err));
+      setError(contentErrorKey(err, "content.error.generic"));
     } finally {
       setBusy(false);
     }

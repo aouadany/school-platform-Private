@@ -142,6 +142,7 @@ describe("contentErrorKey", () => {
     expect(contentErrorKey(new ApiError(413, "x", "package_too_big"))).toBe("content.error.packageTooBig");
     expect(contentErrorKey(new ApiError(404, "x", "upload_not_found"))).toBe("content.error.uploadNotFound");
     expect(contentErrorKey(new ApiError(409, "x", "content_conflict"))).toBe("content.error.conflict");
-    expect(contentErrorKey(new Error("boom"))).toBe("content.error.generic");
+    expect(contentErrorKey(new Error("boom"))).toBe("auth.errors.generic"); // a page that fails to load: not a package message
+    expect(contentErrorKey(new ApiError(500, "x"), "content.error.generic")).toBe("content.error.generic"); // upload / save
   });
 });

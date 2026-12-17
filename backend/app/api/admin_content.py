@@ -5,12 +5,13 @@ schools (give, change the dates, revoke) and its history. Schools never reach th
 
 import uuid
 
-from fastapi import APIRouter, Depends, File, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import content_grants as grants
+from app import content_preview as preview
 from app import content_packages as packages
 from app.api.schemas import (
     ContentEventOut,
@@ -21,6 +22,7 @@ from app.api.schemas import (
     GrantOut,
     GrantPatchIn,
     PackageReportOut,
+    PreviewLinkOut,
     PublishIn,
     VersionOut,
 )
@@ -147,3 +149,11 @@ async def revoke_grant(grant_id: uuid.UUID, owner: User = Depends(require_owner)
                        session: AsyncSession = Depends(get_session)) -> CourseDetailOut:
     g = await grants.revoke_grant(session, owner, grant_id)
     return await _detail(session, g.course_id)
+
+
+@router.post("/versions/{version_id}/preview", response_model=PreviewLinkOut)
+async def preview_version(version_id: uuid.UUID, au: int | None = Query(default=None, ge=1, le=10000),
+                          owner: User = Depends(require_owner), session: AsyncSession = Depends(get_session)) -> Response:
+    """Group 5c: the owner previews ANY version (a draft too). A one-time link; nothing is tracked."""
+    body = PreviewLinkOut(**await preview.owner_link(session, owner, version_id, au))
+    return Response(body.model_dump_json(), media_type="application/json", headers=NO_STORE)
