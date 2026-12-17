@@ -23,7 +23,7 @@ Branch: `work/group-6c-progress` (on top of main after 6b, PR 13). Plan: docs/GR
 | Packages (import / refuse) | 20 of 21 | **20 of 21** (and every refusal now for the RIGHT reason) |
 | Lessons (runtime) | 18 of 50 | **46 of 50** (+16 waive tests skipped: optional, no waive) |
 
-Still failing, by choice (owner to confirm, DECISIONS "6c step 3"):
+Still failing, by choice (**owner decided 2026-12-17: keep all four**, DECISIONS "6c step 3, OWNER DECISION"):
 1. A cmi5.xml on its own whose lessons live on other sites: refused (our content runs on our content domain).
 2. The launch URL in "launched" leaves out our per-session access part (the token is never written into the LRS).
 3. Browse / Review launch modes: not offered (Normal only).
