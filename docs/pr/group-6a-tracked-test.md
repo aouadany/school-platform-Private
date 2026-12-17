@@ -24,10 +24,17 @@ Branch: `work/group-6a-launch` (on top of main with 5a-5d; it also carries the g
 - History: "Tracked test opened (School A)" / "(no school)". Clear message when the LRS is down. EN and FR (Arabic falls back to English).
 
 ## Checked
-- Backend: **335 passed**, 1 skipped (the real-LRS run, on demand with `LRS_INTEGRATION=1`: passed separately). New: tests/test_tracking_schema.py (7), tests/test_tracking.py (rules, launch, fetch, gateway through the content server, progress, abandon, privacy, my test, refusals).
+- Backend: **338 passed**, 1 skipped (the real-LRS run, on demand with `LRS_INTEGRATION=1`: passed separately). New: tests/test_tracking_schema.py (7), tests/test_tracking.py (rules, launch, fetch, gateway through the content server, progress, abandon, privacy, my test, refusals).
 - Frontend: **238 passed** (tracking-ui.test.tsx 6 new); tsc and eslint clean.
 - **Capacitors v1** (the real package) as a tracked owner test: 0 records refused; initialized, 7 progressed, 12 experienced, 7 played, 1 interacted, completed (no score), terminated; progress Completed. Completion and exit were triggered through the lesson's own SCORM calls (each section needs its narration to finish, about 40 minutes).
 - Rules I chose: DECISIONS "6a step 2", "6a step 3", "6a step 4".
+
+## Fixed after the tester's run (2026-12-17)
+- **Reopening a tracked test** gave "Recording is not available" (503), and the lesson's resume saves after the first were refused (409): the LRS needs If-Match / If-None-Match to replace a state document. The platform now sends "create only", then "replace" (`lrs.put_document`). The fake LRS in the tests is now as strict as the real one.
+- **Audio clips played to the end**: Capacitors sends "completed" about each clip; it was refused, taking its whole batch with it. cmi5 rules and progress now apply only to cmi5 defined statements (about the AU, or with the cmi5 category); the rest are stored and never counted (`cmi5.defined_name`). Retested by the tester: no new refusals.
+- **Late batch after the lesson ends** (a race in the lesson's adapter): section / audio records arriving up to 60 s after terminated are accepted; results never. Note for the content developer: docs/content-packages/2026-12-17-capacitors-adapter-fix.md.
+- Item 15 (no names or emails in the LRS) was checked by Claude in the LRS database, so the LRS admin password is not given to a tester: 0 of 71 names / emails found.
+- Rules: DECISIONS "6a FIX", "6a FIX 2", "6a FIX 3".
 
 ## Limits (known, planned)
 - An AU marked OwnWindow still opens in the dialog (no new tab yet).
