@@ -10,7 +10,8 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 - To give Tom (teacher) a course now: sign in as a school admin > Our content > Licences > Teachers tab > search > Give a licence.
 - Step 5 DONE: test list docs/test-lists/2026-12-17-seats-licences.md (23 items), PR text docs/pr/reuse-5d-seats.md. 5d is complete, awaiting the owner's test and review.
 - 5d tester run 2026-12-17: PASSED, no bugs. Not verified: real 375px phone width (the test browser could not resize), Carla's own login, Arabic (skipped by design). Carla cannot sign in because her temporary password from 2026-12-08 testing expired on 2026-12-15 unused (data state, not a bug): reset it from People and use it within 7 days. Dev data left: School A / Chapter 13 student seats 0, teacher seats 1, 7A Maths class licence on, 8 students waiting. 5c item 7 (revoke) still not retested: the tester never revoked the grant.
-- Next: owner checks the phone width by hand (optional), retests 5c item 7, merges 5a, 5b, 5c, 5d in that order; then the group 6 plan (LRS + cmi5 launch + progress).
+- Retest 2026-12-17: 5c item 7 (revoke) PASSED (no 500s; Tom loses the course; history kept). Carla signs in again (her password was reset). School A's grant on Chapter 13 is now revoked in the dev data.
+- Next: push the four branches (5a, 5b, 5c, 5d are stacked, each on the previous one; none on GitHub yet), owner opens and merges the PRs in the order 5a, 5b, 5c, 5d; then the group 6 plan (LRS + cmi5 launch + progress). work/cleanup-reset-dialog is also not merged yet.
 - 5c tester run 2026-12-17: all passed except item 7 (500 caused by the 5d branch on the laptop, not a 5c bug: retest). Fixed on 5c: wrong "package could not be checked" message on a failed page load.
 
 ## 5c status (2026-12-16)
