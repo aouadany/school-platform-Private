@@ -2,7 +2,13 @@
 
 Updated by Claude Code at the end of every task. Newest first inside each section.
 
-## 5d status (2026-12-17) — READ FIRST
+## Group 6 status (2026-12-17) — READ FIRST
+- 5a, 5b, 5c, 5d MERGED into main (PRs 8, 10, 11, 9). work/cleanup-reset-dialog still not merged.
+- Group 6 plan (LRS + cmi5 launch + progress): docs/GROUP-6-PLAN.md on branch work/group-6-plan, waiting for the owner's answers (section 2, decisions 1-12, and section 8). Nothing built. Migration 0007 planned, not written.
+- LRS check 2026-12-17 (docs only): SQL LRS is Apache 2.0, maintained (v0.9.12, Nov 2026), PostgreSQL 14-18, xAPI 1.0.3 + 2.0, State/Profile APIs, key-pair auth. No published ADL conformance pass found: plan runs the ADL LRS conformance suite in 6a. cmi5 fetch token is done by our gateway, not the LRS.
+- Laptop tool: .local/reset_password.py (git-ignored, dev only) sets a password by prompt: `docker compose -f docker-compose.dev.yml exec api python .local/reset_password.py <email>`.
+
+## 5d status (2026-12-17)
 - 5d (seats and licences) plan: docs/GROUP-5-PLAN.md section 12, with the owner's answers A-D (12.6). Branch **work/reuse-5d-seats** (from 5c, NOT pushed).
 - Step 1 DONE: migration **0006** (app/models/licences.py, seat columns on content_grants, 2 history actions); offline SQL docs/migrations-sql/0006_seats_licences.sql. **APPLIED on the dev database 2026-12-17** (owner OK). The dev api now mounts backend/migrations.
 - Step 2 DONE (rules + api, no screens yet): app/licences.py (one place for every licence change; grant row locked), hooks in class add/remove, join approve, roster import, class archive, role removal, grant revoke; owner seats on POST/PATCH grants (numbers only in GrantOut); school admin routes in app/api/school_licences.py (view, give, end, class on/off, notices, dismiss; the owner is refused there); teachers see/preview only with a teacher licence. Rules I chose: DECISIONS "5d step 2". Tests: tests/test_licences.py (15) + 6 schema tests; backend 291 pass.
