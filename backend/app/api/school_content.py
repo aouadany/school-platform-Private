@@ -7,6 +7,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import cmi5_launch
 from app import content_grants as grants
 from app import content_preview as preview
 from app import licences
@@ -41,4 +42,16 @@ async def preview_course(course_id: uuid.UUID, au: int | None = Query(default=No
                          session: AsyncSession = Depends(get_session)) -> Response:
     """Group 5c: a one-time link to the published version of a course this school may use now. Nothing is tracked."""
     body = PreviewLinkOut(**await preview.school_link(session, actor.user, actor.school, course_id, au, teacher_only(actor)))
+    return Response(body.model_dump_json(), media_type="application/json", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/content/{course_id}/test-launch", response_model=PreviewLinkOut)
+async def test_launch(course_id: uuid.UUID, au: int | None = Query(default=None, ge=1, le=10000), actor: Actor = Depends(READERS),
+                      session: AsyncSession = Depends(get_session)) -> Response:
+    """Group 6a: a TRACKED test launch of a course this school may use now (school admins; teachers with a teacher
+    licence). Stored in the LRS marked "test", never counted in progress reports."""
+    version = await preview.school_version(session, actor.school, course_id, teacher_only(actor))
+    chosen = await cmi5_launch.pick_au(session, version, au)
+    body = PreviewLinkOut(**await cmi5_launch.start(session, user=actor.user, version=version, au=chosen, school_id=actor.school.id,
+                                                    is_test=True, return_path="/our-content"))
     return Response(body.model_dump_json(), media_type="application/json", headers={"Cache-Control": "no-store"})

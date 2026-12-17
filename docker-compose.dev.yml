@@ -37,6 +37,13 @@ services:
       # Group 5c: preview links are signed with this key (from .env, never written here) and point to the content server.
       CONTENT_SIGNING_KEY: ${CONTENT_SIGNING_KEY:-}
       CONTENT_ORIGIN: http://127.0.0.1:8100
+      # Group 6a: the LRS, reached only from inside Docker; key pair from .env. The account home page of every person in
+      # the LRS (decision 7) and the app address lessons return to.
+      LRS_URL: http://lrs:8080/xapi
+      LRS_API_KEY: ${LRS_API_KEY:-}
+      LRS_API_SECRET: ${LRS_API_SECRET:-}
+      XAPI_ACCOUNT_HOMEPAGE: http://127.0.0.1:5173
+      APP_ORIGIN: http://127.0.0.1:5173
     ports: ["8000:8000"]
     volumes: ["./backend/app:/app/app", "./backend/content_server:/app/content_server", "./backend/migrations:/app/migrations", "./.local:/app/.local"]
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
@@ -116,6 +123,7 @@ services:
       CONTENT_STORE_DIR: /store
       REDIS_URL: redis://redis:6379/0
       CONTENT_FRAME_ANCESTORS: http://127.0.0.1:5173 http://localhost:5173
+      API_INTERNAL_URL: http://api:8000
     ports: ["8100:8100"]
     volumes: ["./backend/content_server:/app/content_server:ro", "./.local/content-store:/store:ro"]
     command: uvicorn content_server.main:app --host 0.0.0.0 --port 8100 --reload --no-access-log

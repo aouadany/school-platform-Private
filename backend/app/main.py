@@ -10,8 +10,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
-from app import content_packages
-from app.api import admin, admin_content, auth, school_classes, school_content, school_import, school_joins, school_licences, school_people, schools
+from app import cmi5_launch, content_packages
+from app.api import admin, admin_content, auth, school_classes, school_content, school_import, school_joins, school_licences, school_people, schools, xapi
+from app.db import AsyncSessionLocal
 from app.api.errors import CodedError
 from app.api.security import enforce_password_change_required
 
@@ -29,9 +30,20 @@ async def staging_cleanup_once() -> int:
         return 0
 
 
+async def close_launches_once() -> int:
+    """Group 6a: tracked launches whose 3 hours are over end as abandoned (at api start, then every hour)."""
+    try:
+        async with AsyncSessionLocal() as session:
+            return await cmi5_launch.close_expired(session)
+    except Exception:  # noqa: BLE001 - never stops the api; logged without any content
+        log.exception("closing expired launches failed")
+        return 0
+
+
 async def _staging_cleanup_loop() -> None:
     while True:
         await staging_cleanup_once()
+        await close_launches_once()
         await asyncio.sleep(STAGING_CLEANUP_SECONDS)
 
 
@@ -75,6 +87,7 @@ def create_app() -> FastAPI:
     app.include_router(school_content.router)
     app.include_router(school_licences.router)
     app.include_router(school_joins.student_router)
+    app.include_router(xapi.router)
     return app
 
 

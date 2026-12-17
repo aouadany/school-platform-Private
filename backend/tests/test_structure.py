@@ -35,7 +35,10 @@ async def test_models_and_migrations_agree():
 
 
 # Routes that are public on purpose. Anything else under /api must resolve its caller (or be owner-only).
-PUBLIC = {("POST", "/api/auth/login"), ("POST", "/api/auth/refresh"), ("POST", "/api/auth/logout"), ("GET", "/health")}
+PUBLIC = {("POST", "/api/auth/login"), ("POST", "/api/auth/refresh"), ("POST", "/api/auth/logout"), ("GET", "/health"),
+          # Group 6a: called by lessons through the content server (gateway key + one-time fetch secret / auth token).
+          ("POST", "/api/cmi5/fetch/{secret}"), ("GET", "/api/xapi/{path:path}"), ("PUT", "/api/xapi/{path:path}"),
+          ("POST", "/api/xapi/{path:path}"), ("DELETE", "/api/xapi/{path:path}")}
 
 
 def _dependency_calls(route) -> set:
@@ -117,7 +120,8 @@ def test_no_brand_words_in_the_backend():
     banned = re.compile(r"Habib|Scientifica|CRDP|Learn ?Stick|learning_?stick|\bLS-", re.I)
     this = os.path.abspath(__file__)
     for base, _dirs, files in os.walk(HERE):
-        if "__pycache__" in base:
+        # .local is the laptop's git-ignored working folder (mounted into the dev api): logins, tools, the content store.
+        if "__pycache__" in base or os.path.relpath(base, HERE).split(os.sep)[0] == ".local":
             continue
         for f in files:
             p = os.path.join(base, f)

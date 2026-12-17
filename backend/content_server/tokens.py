@@ -77,7 +77,7 @@ def make_session(prefix: str, version_id: str, now: float | None = None) -> str:
 
 def read(token: str, purpose: str, now: float | None = None) -> dict:
     """The claims of a valid, unexpired token made for ``purpose``; otherwise TokenError."""
-    if not isinstance(token, str) or len(token) > 2000 or token.count(".") != 1:
+    if not isinstance(token, str) or len(token) > 4000 or token.count(".") != 1:
         raise TokenError("bad shape")
     payload, signature = token.split(".")
     if not hmac.compare_digest(_sign(payload), signature):
@@ -93,3 +93,9 @@ def read(token: str, purpose: str, now: float | None = None) -> dict:
     if not isinstance(claims.get("pfx"), str) or not _PREFIX.match(claims["pfx"]):
         raise TokenError("bad prefix")
     return claims
+
+
+def gateway_key() -> str:
+    """Group 6a: the content server proves to the api that a fetch / xAPI call came through it (header X-Gateway-Key).
+    Derived from the signing key both already share; never sent to a browser."""
+    return hmac.new(_key(), b"cs1.gateway", hashlib.sha256).hexdigest()
