@@ -17,7 +17,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, Text, UniqueConstraint, text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, created_at_column, uuid_pk
@@ -81,6 +81,9 @@ class Cmi5Launch(Base):
     initialized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     terminated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     abandoned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 6c (ADL test suite): the lesson read its learner preferences (cmi5 11.0), and the cmi5 verbs used in this session.
+    prefs_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    defined_verbs: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default=text("'{}'::text[]"))
 
 
 class ProgressAu(Base):
@@ -124,6 +127,8 @@ class ProgressCourse(Base):
     seconds_spent: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     last_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = created_at_column()
+    # publisher block ids already announced as satisfied (cmi5 9.3.9), so each is sent once
+    blocks_satisfied: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default=text("'{}'::text[]"))
 
 
 class Cmi5Refusal(Base):

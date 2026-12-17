@@ -5,7 +5,8 @@ and course, never per class or licence). They can always be rebuilt from the LRS
   time from ``terminated`` durations, satisfied (the AU's moveOn rule is met).
 - ``progress_courses``: one row per registration: not_started / in_progress / completed / passed / failed, how many AUs
   are satisfied of those that count (moveOn NotApplicable does not count), total time, last activity.
-When the course becomes satisfied for the first time, the platform sends the cmi5 ``satisfied`` statement for the course."""
+When a block or the course becomes satisfied for the first time, the platform sends the cmi5 ``satisfied`` statement for
+it (6c: blocks too; ``progress_courses.blocks_satisfied`` remembers which blocks were announced)."""
 
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import cmi5
-from app.models import Cmi5Launch, Cmi5Registration, ContentAu, ContentCourse, ProgressAu, ProgressCourse
+from app.models import Cmi5Launch, Cmi5Registration, ContentAu, ContentCourse, ContentVersion, ProgressAu, ProgressCourse
 
 
 async def au_row(session: AsyncSession, registration_id, au_iri: str, now: datetime) -> ProgressAu:
@@ -70,12 +71,23 @@ async def apply(session: AsyncSession, reg: Cmi5Registration, launch: Cmi5Launch
     await session.flush()
 
 
-async def recompute(session: AsyncSession, reg: Cmi5Registration, version_id, now: datetime) -> bool:
-    """Refresh the course row from the AU rows. True when the course has just become satisfied (send ``satisfied``)."""
+async def recompute(session: AsyncSession, reg: Cmi5Registration, version_id, now: datetime) -> tuple[list[str], bool]:
+    """Refresh the course row from the AU rows. Returns the publisher ids of the blocks that have JUST become satisfied
+    and whether the course just has: the caller sends ``satisfied`` for each (cmi5 9.3.9). An AU with moveOn
+    NotApplicable counts as satisfied from the start of the registration (9.6.1.1)."""
     pc = await course_row(session, reg.id)
     aus = (await session.execute(select(ContentAu).where(ContentAu.version_id == version_id))).scalars().all()
     counted = {a.au_id for a in aus if a.move_on != "NotApplicable"}
     rows = (await session.execute(select(ProgressAu).where(ProgressAu.registration_id == reg.id))).scalars().all()
+    satisfied_ids = {r.au_iri for r in rows if r.satisfied_at is not None} | {a.au_id for a in aus if a.move_on == "NotApplicable"}
+    new_blocks: list[str] = []
+    if rows:
+        version = await session.get(ContentVersion, version_id)
+        for b in version.blocks or []:
+            if b["block_id"] not in pc.blocks_satisfied and set(b["au_ids"]) <= satisfied_ids:
+                new_blocks.append(b["block_id"])
+        if new_blocks:
+            pc.blocks_satisfied = [*pc.blocks_satisfied, *new_blocks]
     mine = [r for r in rows if r.au_iri in counted]
     satisfied_n = sum(1 for r in mine if r.satisfied_at is not None)
     pc.aus_counted, pc.aus_satisfied = len(counted), satisfied_n
@@ -92,7 +104,7 @@ async def recompute(session: AsyncSession, reg: Cmi5Registration, version_id, no
     else:
         pc.status = "in_progress" if rows else "not_started"
     await session.flush()
-    return newly
+    return new_blocks, newly
 
 
 async def course_iri(session: AsyncSession, course_id) -> str:

@@ -8,6 +8,7 @@ registration, activities of this course only, no voiding)."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import uuid
@@ -27,6 +28,8 @@ EXT_MASTERY = EXT + "masteryscore"
 # Our own mark on test launches (decision 6): in the context template, so the lesson copies it into every statement.
 EXT_TEST = "https://school-platform.invalid/xapi/extensions/test-launch"
 COURSE_TYPE = "https://w3id.org/xapi/cmi5/activitytype/course"
+BLOCK_TYPE = "https://w3id.org/xapi/cmi5/activitytype/block"
+LEARNER_PREFERENCES = "cmi5LearnerPreferences"
 
 V = {
     "launched": "http://adlnet.gov/expapi/verbs/launched",
@@ -50,7 +53,15 @@ RULES = (
     "before_initialized", "second_initialized", "after_terminated", "not_normal_mode", "second_completed",
     "second_passed", "failed_after_passed", "success_missing", "score_missing", "passed_below_mastery",
     "failed_at_mastery", "duration_missing",
+    # 6c (ADL test suite): initialized before the learner preferences were read, a second passed/failed in one session, a
+    # score with a pass mark but without the masteryScore extension. ("score_missing" is no longer used: a score is
+    # optional. Kept so older refusals still have a name.)
+    "before_preferences", "second_result", "mastery_missing",
+    # ... and the statement-shape rules of cmi5 9.1, 9.5, 9.6, 9.7 the platform must enforce
+    "id_missing", "timestamp", "completion_missing", "completion_not_allowed", "success_not_allowed", "score_not_allowed",
+    "score_range", "moveon_missing", "moveon_not_allowed", "mastery_wrong",
 )
+_UTC = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|\+00:00)$")
 
 
 def actor_for(homepage: str, tracking_id: uuid.UUID) -> dict:
@@ -89,6 +100,16 @@ def duration_seconds(value) -> int | None:
     return int(d * 86400 + h * 3600 + mi * 60 + s)
 
 
+def platform_iri(homepage: str, course_id, kind: str = "course", publisher_id: str | None = None) -> str:
+    """The activity id the PLATFORM gives a course, block or AU (cmi5 8.1.5, 9.3.9: never the publisher's id, which goes in
+    "grouping"). Made from our course row and the publisher's id, so it never changes for a course: the same AU keeps the
+    same id in every version and every launch of a registration (8.1.5.0-4). Pure; the address part is decision 7's."""
+    base = f"{homepage.rstrip('/')}/xapi/activities/course/{course_id}"
+    if kind == "course":
+        return base
+    return f"{base}/{kind}/{hashlib.sha256(publisher_id.encode()).hexdigest()[:32]}"
+
+
 def launch_url(launch_path: str, *, endpoint: str, fetch: str, actor: dict, registration: uuid.UUID, activity_id: str) -> str:
     """The AU's launch path with the five cmi5 launch parameters added (kept AFTER the AU's own query string)."""
     params = (("endpoint", endpoint), ("fetch", fetch), ("actor", json.dumps(actor, separators=(",", ":"))),
@@ -103,17 +124,19 @@ class SessionView:
     actor: dict
     registration: str
     session_id: str
-    au_iri: str
-    course_iri: str
+    au_iri: str               # the platform's id for the AU: the launch's activityId
+    course_iri: str           # the publisher's course id
     launch_mode: str
     mastery_score: float | None
+    publisher_iri: str = ""   # the publisher's AU id (things inside the AU may be named under it)
+    prefs_read: bool = True   # the lesson read its learner preferences in this session (cmi5 11.0)
     initialized: bool = False
     terminated: bool = False
     # terminated by an EARLIER request less than LATE_GRACE ago: a batch the lesson sent before its end may still arrive
     late_grace: bool = False
     completed: bool = False   # for the whole registration
     passed: bool = False      # for the whole registration
-    seen: list = field(default_factory=list)
+    seen: list = field(default_factory=list)  # the cmi5 verbs already used in THIS session (earlier requests too)
 
 
 LATE_GRACE = timedelta(seconds=60)
@@ -135,7 +158,7 @@ def _ours(activity_id, view: SessionView) -> bool:
     if not isinstance(activity_id, str) or not activity_id:
         return False
     return any(activity_id == base or activity_id.startswith(base.rstrip("/:") + sep)
-               for base in (view.au_iri, view.course_iri) for sep in (":", "/", "#"))
+               for base in (view.au_iri, view.publisher_iri, view.course_iri) if base for sep in (":", "/", "#"))
 
 
 def defined_name(st: dict, view: SessionView) -> str | None:
@@ -160,6 +183,12 @@ def check(st, view: SessionView) -> str | None:
         return "bad_statement"
     if not same_actor(st.get("actor"), view.actor):
         return "actor"
+    try:
+        uuid.UUID(st.get("id") if isinstance(st.get("id"), str) else "")
+    except ValueError:
+        return "id_missing"  # the lesson gives every statement its id (cmi5 9.1)
+    if not isinstance(st.get("timestamp"), str) or not _UTC.match(st["timestamp"]):
+        return "timestamp"   # present and in UTC (cmi5 9.7)
     ctx = _context(st)
     if ctx.get("registration") != view.registration:
         return "registration"
@@ -179,20 +208,43 @@ def check(st, view: SessionView) -> str | None:
         if not (view.late_grace and defined_name(st, view) is None):
             return "after_terminated"
     name = defined_name(st, view)
+    ext = ctx.get("extensions") if isinstance(ctx.get("extensions"), dict) else {}
+    if ext.get(EXT_SESSION) != view.session_id:
+        return "session"  # every statement, "allowed" ones too (cmi5 9.6.3.1)
+    result = st.get("result") if isinstance(st.get("result"), dict) else {}
+    score = result.get("score") if isinstance(result.get("score"), dict) else None
+    if score is not None and "raw" in score and ("min" not in score or "max" not in score):
+        return "score_range"  # a raw score comes with its min and max (cmi5 9.5.1)
+    moveon = _has_category(ctx, MOVEON_CATEGORY)
     if name:
         if obj.get("id") != view.au_iri:
             return "activity"
-        ext = ctx.get("extensions") if isinstance(ctx.get("extensions"), dict) else {}
         if not _has_category(ctx, CMI5_CATEGORY):
             return "cmi5_context"
-        if ext.get(EXT_SESSION) != view.session_id:
-            return "session"
+        # cmi5 9.5: completion only on completed (and there it is true), success only on passed / failed, score likewise
+        if name == "completed" and result.get("completion") is not True:
+            return "completion_missing"
+        if name != "completed" and "completion" in result:
+            return "completion_not_allowed"
+        if name not in ("passed", "failed") and "success" in result:
+            return "success_not_allowed"
+        if name not in ("passed", "failed") and score is not None:
+            return "score_not_allowed"
+        # cmi5 9.6.2.2: the moveOn mark goes on exactly the statements with a success or completion
+        has_outcome = "success" in result or "completion" in result
+        if has_outcome and not moveon:
+            return "moveon_missing"
+        if moveon and not has_outcome:
+            return "moveon_not_allowed"
+    elif moveon:
+        return "moveon_not_allowed"
     if name == "initialized":
         if view.initialized:
             return "second_initialized"
+        if not view.prefs_read:
+            return "before_preferences"
     elif not view.initialized:
         return "before_initialized"
-    result = st.get("result") if isinstance(st.get("result"), dict) else {}
     if name in NEEDS_DURATION and duration_seconds(result.get("duration")) is None:
         return "duration_missing"
     if name in ("completed", "passed", "failed") and view.launch_mode != "Normal":
@@ -202,12 +254,20 @@ def check(st, view: SessionView) -> str | None:
     if name in ("passed", "failed"):
         if view.passed:
             return "second_passed" if name == "passed" else "failed_after_passed"
+        if "passed" in view.seen or "failed" in view.seen:
+            return "second_result"  # one of passed / failed per session (cmi5 9.3.0.0-3)
         if result.get("success") is not (name == "passed"):
             return "success_missing"
         scaled = (result.get("score") or {}).get("scaled") if isinstance(result.get("score"), dict) else None
-        if view.mastery_score is not None:
-            if not isinstance(scaled, (int, float)) or isinstance(scaled, bool):
-                return "score_missing"
+        has_score = isinstance(scaled, (int, float)) and not isinstance(scaled, bool)
+        # A score is optional (cmi5 9.3.4.0-2); when there is one and the AU has a pass mark, it must be consistent with it
+        # and the statement must say which pass mark it used (9.6.3.2-2).
+        if view.mastery_score is not None and has_score:
+            if EXT_MASTERY not in ext:
+                return "mastery_missing"
+            given = ext[EXT_MASTERY]
+            if not isinstance(given, (int, float)) or isinstance(given, bool) or abs(given - view.mastery_score) > 1e-9:
+                return "mastery_wrong"
             if name == "passed" and scaled < view.mastery_score:
                 return "passed_below_mastery"
             if name == "failed" and scaled >= view.mastery_score:
@@ -218,7 +278,8 @@ def check(st, view: SessionView) -> str | None:
         view.terminated, view.late_grace = True, False
     view.completed = view.completed or name == "completed"
     view.passed = view.passed or name == "passed"
-    view.seen.append(name)
+    if name:
+        view.seen.append(name)
     return None
 
 
@@ -237,7 +298,7 @@ def now_iso(now: datetime | None = None) -> str:
 
 
 def platform_statement(verb: str, *, actor: dict, object_id: str, registration: uuid.UUID, session_id: uuid.UUID,
-                       course_iri: str, is_test: bool, object_type: str | None = None, extensions: dict | None = None,
+                       grouping: list[str], is_test: bool, object_type: str | None = None, extensions: dict | None = None,
                        moveon: bool = False) -> dict:
     """A statement the PLATFORM sends (launched, abandoned, satisfied), with the cmi5 context the spec asks for."""
     ext = {EXT_SESSION: str(session_id)}
@@ -254,6 +315,6 @@ def platform_statement(verb: str, *, actor: dict, object_id: str, registration: 
         "verb": {"id": V[verb], "display": {"en-US": verb}},
         "object": obj,
         "context": {"registration": str(registration), "extensions": ext,
-                    "contextActivities": {"category": cats, "grouping": [{"id": course_iri}]}},
+                    "contextActivities": {"category": cats, "grouping": [{"id": g} for g in grouping]}},
         "timestamp": now_iso(),
     }

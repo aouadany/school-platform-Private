@@ -23,9 +23,9 @@ from datetime import datetime
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import cmi5, lrs, progress
+from app import cmi5, cmi5_launch, lrs, progress
 from app.db import AsyncSessionLocal
-from app.models import Cmi5Launch, Cmi5Registration, ContentAu, ProgressAu, ProgressCourse
+from app.models import Cmi5Launch, Cmi5Registration, ContentAu, ContentCourse, ProgressAu, ProgressCourse
 
 PAGE = 500
 
@@ -88,23 +88,25 @@ class Report:
         return self.before != self.after
 
 
-def compute(aus: list[ContentAu], statements: list[dict]) -> dict[str, AuState]:
-    """Per AU, what the statements say (same meaning as app/progress.apply)."""
+def compute(aus: list[ContentAu], statements: list[dict], platform_ids: dict[str, str] | None = None) -> dict[str, AuState]:
+    """Per AU, what the statements say (same meaning as app/progress.apply). ``platform_ids`` maps each publisher AU id to
+    the platform's id for it (6c): statements name the AU by the platform's id; older ones by the publisher's."""
     state = {a.au_id: AuState(a) for a in aus}
+    names = {a.au_id: {a.au_id, (platform_ids or {}).get(a.au_id, a.au_id)} for a in aus}
     for st in statements:
         obj = (st.get("object") or {}).get("id")
         when = _when(st)
         verb = cmi5.CMI5_VERB.get((st.get("verb") or {}).get("id"))
         ctx = st.get("context") if isinstance(st.get("context"), dict) else {}
-        defined = verb is not None and (obj in state or cmi5._has_category(ctx, cmi5.CMI5_CATEGORY))
+        defined = verb is not None and (any(obj in n for n in names.values()) or cmi5._has_category(ctx, cmi5.CMI5_CATEGORY))
         for iri, s in state.items():
-            if not _inside(obj, iri):
+            if not any(_inside(obj, n) for n in names[iri]):
                 continue
             s.seen = True
             if when:
                 s.first = min(s.first, when) if s.first else when
                 s.last = max(s.last, when) if s.last else when
-            if not defined or obj != iri:
+            if not defined or obj not in names[iri]:
                 continue
             if verb == "completed":
                 s.completed = s.completed or when
@@ -141,7 +143,8 @@ async def rebuild_one(session: AsyncSession, reg: Cmi5Registration) -> Report:
     aus = list((await session.execute(select(ContentAu).where(ContentAu.version_id == version_id))).scalars())
     sts = await statements_of(reg.id)
     report.statements = len(sts)
-    state = compute(aus, sts)
+    course = await session.get(ContentCourse, reg.course_id)
+    state = compute(aus, sts, {a.au_id: cmi5_launch.au_iri(course, a) for a in aus})
     await session.execute(delete(ProgressAu).where(ProgressAu.registration_id == reg.id))
     await session.flush()
     for s in state.values():

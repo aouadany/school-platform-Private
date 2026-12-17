@@ -274,7 +274,8 @@ async def fetch(request: Request) -> Response:
 
 
 async def xapi(request: Request) -> Response:
-    path = request.path_params.get("path", "")
+    # The endpoint ends with "/" (cmi5), and common lesson libraries add their own "/": accept "/xapi//statements" too.
+    path = request.path_params.get("path", "").lstrip("/")
     if not re.fullmatch(r"[a-z]+(/[a-z]+)?/?", path):
         return not_found()
     return await _forward(request, "/api/xapi/" + path)

@@ -18,7 +18,7 @@ from app import cmi5, cmi5_launch, lrs
 from app.db import AsyncSessionLocal
 from app.main import app
 from app.models import (
-    Cmi5Launch, Cmi5Refusal, Cmi5Registration, ContentAu, ContentEvent, ProgressAu, ProgressCourse, User,
+    Cmi5Launch, Cmi5Refusal, Cmi5Registration, ContentAu, ContentEvent, ContentVersion, ProgressAu, ProgressCourse, User,
 )
 
 from .conftest import make_school, make_user
@@ -124,15 +124,22 @@ def view(**kw) -> cmi5.SessionView:
     return cmi5.SessionView(**base)
 
 
-def st(verb: str, obj: str = AU_IRI, actor=ACTOR, reg=REG, sid=SID, cmi5_cat=True, result=None) -> dict:
+def st(verb: str, obj: str = AU_IRI, actor=ACTOR, reg=REG, sid=SID, cmi5_cat=True, result=None, mastery=None) -> dict:
     s = {"id": str(uuid.uuid4()), "actor": actor, "verb": {"id": cmi5.V.get(verb, verb)},
          "object": {"objectType": "Activity", "id": obj},
          "context": {"registration": reg, "extensions": {cmi5.EXT_SESSION: sid},
                      "contextActivities": {"category": [{"id": cmi5.CMI5_CATEGORY}] if cmi5_cat else []}}}
+    s["timestamp"] = cmi5.now_iso()
+    if mastery is not None:
+        s["context"]["extensions"][cmi5.EXT_MASTERY] = mastery
     if verb in cmi5.NEEDS_DURATION and result is None:
         result = {"duration": "PT1M5S"}
+        if verb == "completed":
+            result["completion"] = True  # cmi5 9.5.3
     if result is not None:
         s["result"] = result
+        if cmi5_cat and ("success" in result or "completion" in result):
+            s["context"]["contextActivities"]["category"].append({"id": cmi5.MOVEON_CATEGORY})  # cmi5 9.6.2.2
     return s
 
 
@@ -164,12 +171,17 @@ PROGRESSED = "http://adlnet.gov/expapi/verbs/progressed"
     ([st("launched")], "platform_verb"),
     ([st("initialized", cmi5_cat=False)], "cmi5_context"),
     ([st("initialized", sid=str(uuid.uuid4()))], "session"),
-    ([st("initialized"), st("completed", result={})], "duration_missing"),
+    ([st("initialized"), st("completed", result={"completion": True})], "duration_missing"),
     ([st("initialized"), st("completed"), st("completed")], "second_completed"),
     ([st("initialized"), st("passed", result={"duration": "PT1S"})], "success_missing"),
     ([st("initialized"), st("passed", result={"duration": "PT1S", "success": True})], None),
     ([st("initialized"), st("passed", result={"duration": "PT1S", "success": True}), st("passed", result={"duration": "PT1S", "success": True})], "second_passed"),
     ([st("initialized"), st("passed", result={"duration": "PT1S", "success": True}), st("failed", result={"duration": "PT1S", "success": False})], "failed_after_passed"),
+    # 6c (ADL test suite): one passed / failed per session, failed twice too (cmi5 9.3.0.0-2, -3)
+    ([st("initialized"), st("failed", result={"duration": "PT1S", "success": False}),
+      st("failed", result={"duration": "PT1S", "success": False})], "second_result"),
+    ([st("initialized"), st("failed", result={"duration": "PT1S", "success": False}),
+      st("passed", result={"duration": "PT1S", "success": True})], "second_result"),
     ("bad", "bad_statement"),
 ])
 def test_cmi5_rules(statements, expected):
@@ -182,18 +194,79 @@ def test_cmi5_rules(statements, expected):
     assert got == expected
 
 
+def _bad(verb="completed", **kw):
+    """A statement made wrong by ``kw`` (applied after it is built): key -> value, or None to remove."""
+    x = st(verb, mastery=kw.pop("_mastery", None), result=kw.pop("_result", None))
+    for path, value in kw.items():
+        *parents, last = path.split("__")
+        node = x
+        for p in parents:
+            node = node[p]
+        if value is None:
+            node.pop(last, None)
+        else:
+            node[last] = value
+    return x
+
+
+MOVEON = {"id": cmi5.MOVEON_CATEGORY}
+CMI5_CAT = {"id": cmi5.CMI5_CATEGORY}
+PASSED = {"duration": "PT1S", "success": True}
+
+
+@pytest.mark.parametrize("statement,expected", [
+    (_bad(id=None), "id_missing"),
+    (_bad(id="not-a-uuid"), "id_missing"),
+    (_bad(timestamp=None), "timestamp"),
+    (_bad(timestamp="2026-12-17T10:00:00-06:00"), "timestamp"),
+    (_bad(PROGRESSED, context__extensions={}), "session"),          # an allowed statement needs the session id too
+    (_bad(result__completion=False), "completion_missing"),
+    (_bad(result__completion=None), "completion_missing"),
+    (_bad("passed", _result={**PASSED, "completion": True}), "completion_not_allowed"),
+    (_bad(result__success=True), "success_not_allowed"),
+    (_bad(result__score={"scaled": 0.5}), "score_not_allowed"),
+    (_bad(context__contextActivities__category=[CMI5_CAT]), "moveon_missing"),
+    (_bad("passed", _result=PASSED, context__contextActivities__category=[CMI5_CAT]), "moveon_missing"),
+    (_bad("terminated", context__contextActivities__category=[CMI5_CAT, MOVEON]), "moveon_not_allowed"),
+    (_bad(PROGRESSED, context__contextActivities__category=[MOVEON]), "moveon_not_allowed"),
+    (_bad("passed", _result={**PASSED, "score": {"raw": 9, "max": 10}}), "score_range"),
+    (_bad("passed", _result={**PASSED, "score": {"raw": 9, "min": 0}}), "score_range"),
+    (_bad("passed", _mastery=0.8, _result={**PASSED, "score": {"scaled": 0.9}}), "mastery_wrong"),  # the view's mark is 0.7
+    (_bad("passed", _mastery=0.7, _result={**PASSED, "score": {"scaled": 0.9, "raw": 9, "min": 0, "max": 10}}), None),
+])
+def test_statement_shape_rules(statement, expected):
+    """6c, found by the ADL test suite (CATAPULT 005-1): cmi5 9.1, 9.5, 9.6.2.2, 9.6.3.1, 9.7."""
+    v = view(mastery_score=0.7)
+    assert cmi5.check(st("initialized"), v) is None
+    assert cmi5.check(statement, v) == expected
+
+
 def test_mastery_score_and_launch_mode_rules():
     ok = {"duration": "PT1S", "success": True, "score": {"scaled": 0.8}}
     for result, verb, mastery, expected in (
         (ok, "passed", 0.8, None),
         ({**ok, "score": {"scaled": 0.79}}, "passed", 0.8, "passed_below_mastery"),
-        ({"duration": "PT1S", "success": True}, "passed", 0.8, "score_missing"),
+        # a score is optional (cmi5 9.3.4.0-2): passed / failed without one is accepted (6c, ADL test suite)
+        ({"duration": "PT1S", "success": True}, "passed", 0.8, None),
+        ({"duration": "PT1S", "success": False}, "failed", 0.8, None),
         ({"duration": "PT1S", "success": False, "score": {"scaled": 0.8}}, "failed", 0.8, "failed_at_mastery"),
         ({"duration": "PT1S", "success": False, "score": {"scaled": 0.5}}, "failed", 0.8, None),
     ):
         v = view(mastery_score=mastery)
         assert cmi5.check(st("initialized"), v) is None
-        assert cmi5.check(st(verb, result=result), v) == expected, (verb, result)
+        assert cmi5.check(st(verb, result=result, mastery=mastery), v) == expected, (verb, result)
+    # with a pass mark, a score must say which pass mark it used (9.6.3.2-2); without a pass mark nothing is asked
+    v = view(mastery_score=0.8)
+    assert cmi5.check(st("initialized"), v) is None
+    assert cmi5.check(st("passed", result=ok), v) == "mastery_missing"
+    v = view()
+    assert cmi5.check(st("initialized"), v) is None
+    assert cmi5.check(st("passed", result=ok), v) is None
+    # "initialized" only after the learner preferences were read (cmi5 11.0)
+    v = view(prefs_read=False)
+    assert cmi5.check(st("initialized"), v) == "before_preferences"
+    v.prefs_read = True
+    assert cmi5.check(st("initialized"), v) is None
     v = view(launch_mode="Browse")
     assert cmi5.check(st("initialized"), v) is None
     assert cmi5.check(st("completed"), v) == "not_normal_mode"
@@ -216,7 +289,7 @@ def test_durations_moveon_and_launch_url():
 
 # --- Launch, fetch, gateway -----------------------------------------------------------------------------------------------
 
-async def setup_school(move_on="Completed", mastery=None):
+async def setup_school(move_on="Completed", mastery=None, block=None):
     a = await make_school("School A")
     b = await make_school("School B")
     await make_user("owner", email="owner@example.test")
@@ -228,6 +301,9 @@ async def setup_school(move_on="Completed", mastery=None):
     async with AsyncSessionLocal() as s:
         s.add(ContentAu(version_id=v1.id, au_id=AU_IRI, title="Lesson", launch_path="index.html", launch_method="AnyWindow",
                         move_on=move_on, mastery_score=mastery, position=1))
+        if block:
+            await s.execute(update(ContentVersion).where(ContentVersion.id == v1.id).values(
+                blocks=[{"block_id": block, "au_ids": [AU_IRI]}]))
         await s.commit()
     return a, b, c, v1
 
@@ -251,30 +327,37 @@ class Lesson:
         self.q = {k: v[0] for k, v in parse_qs(urlsplit(loc).query).items()}
         assert self.q["endpoint"] == ORIGIN + "/xapi/" and self.q["fetch"].startswith(ORIGIN + "/fetch/")
         self.actor = json.loads(self.q["actor"])
+        self.au = self.q["activityId"]  # the platform's id for the AU (cmi5 8.1.5), never the publisher's
         return self
 
     async def fetch(self):
         r = await self.content.post(self.q["fetch"][len(ORIGIN):])
         return r
 
-    async def start(self):
+    async def start(self, prefs=True):
         await self.open()
         r = await self.fetch()
         assert r.status_code == 200, r.text
         self.auth = {"Authorization": "Basic " + r.json()["auth-token"], **V103}
+        if prefs:
+            assert (await self.prefs()).status_code in (200, 404)  # cmi5 11.0: before "initialized"
         return self
+
+    async def prefs(self):
+        return await self.content.get("/xapi/agents/profile", headers=self.auth, params={
+            "agent": json.dumps(self.actor), "profileId": cmi5.LEARNER_PREFERENCES})
 
     async def launch_data(self) -> dict:
         r = await self.content.get("/xapi/activities/state", headers=self.auth, params={
-            "activityId": AU_IRI, "agent": json.dumps(self.actor), "registration": self.q["registration"], "stateId": "LMS.LaunchData"})
+            "activityId": self.au, "agent": json.dumps(self.actor), "registration": self.q["registration"], "stateId": "LMS.LaunchData"})
         assert r.status_code == 200, r.text
         return r.json()
 
     async def send(self, *statements, auth=None):
         return await self.content.post("/xapi/statements", headers=auth or self.auth, json=list(statements))
 
-    def st(self, verb, sid, obj=AU_IRI, result=None):
-        return st(verb, obj=obj, actor=self.actor, reg=self.q["registration"], sid=sid, result=result)
+    def st(self, verb, sid, obj=None, result=None):
+        return st(verb, obj=obj or self.au, actor=self.actor, reg=self.q["registration"], sid=sid, result=result)
 
 
 async def test_who_may_make_a_tracked_test_launch(client, fake_lrs):
@@ -314,22 +397,25 @@ async def test_full_tracked_run_through_the_content_server(client, content, fake
     lesson = await Lesson(content, r.json()["url"]).start()
     # fetch works once (cmi5 error 1 the second time)
     again = await lesson.fetch()
-    assert again.status_code == 400 and again.json()["error-code"] == "1"
+    assert again.status_code == 200 and again.json()["error-code"] == "1" and "auth-token" not in again.json()
     # LaunchData was written by the platform and the lesson can read it, not change it
     data = await lesson.launch_data()
     sid = data["contextTemplate"]["extensions"][cmi5.EXT_SESSION]
     assert data["launchMode"] == "Normal" and data["moveOn"] == "Completed" and data["returnURL"] == ORIGIN + "/done"
     assert data["contextTemplate"]["extensions"][cmi5.EXT_TEST] is True
     r = await content.put("/xapi/activities/state", headers=lesson.auth, content=b"{}", params={
-        "activityId": AU_IRI, "agent": json.dumps(lesson.actor), "registration": lesson.q["registration"], "stateId": "LMS.LaunchData"})
+        "activityId": lesson.au, "agent": json.dumps(lesson.actor), "registration": lesson.q["registration"], "stateId": "LMS.LaunchData"})
     assert r.status_code == 403
     # its own resume document works
-    params = {"activityId": AU_IRI, "agent": json.dumps(lesson.actor), "registration": lesson.q["registration"], "stateId": "cmi.suspend"}
+    params = {"activityId": lesson.au, "agent": json.dumps(lesson.actor), "registration": lesson.q["registration"], "stateId": "cmi.suspend"}
     assert (await content.put("/xapi/activities/state", headers=lesson.auth, params=params, content=b'{"page":2}')).status_code == 204
     # saving again replaces it (a 1.0.3 lesson sends no If-Match; the LRS would answer 409 without the platform's help)
     assert (await content.put("/xapi/activities/state", headers=lesson.auth, params=params, content=b'{"page":3}')).status_code == 204
     r = await content.get("/xapi/activities/state", headers=lesson.auth, params=params)
     assert r.status_code == 200 and r.json() == {"page": 3} and "content-security-policy" in r.headers
+    # a lesson library that adds its own "/" after the endpoint's (found by the ADL test suite, 6c) reaches the same door
+    r = await content.get("/xapi//activities/state", headers=lesson.auth, params=params)
+    assert r.status_code == 200 and r.json() == {"page": 3}
     # another person's or another activity's state: refused
     other = {**params, "activityId": "urn:other"}
     assert (await content.get("/xapi/activities/state", headers=lesson.auth, params=other)).status_code == 403
@@ -353,7 +439,14 @@ async def test_full_tracked_run_through_the_content_server(client, content, fake
     assert fake_lrs.verbs() == ["launched", "initialized", PROGRESSED, "completed", "completed", "satisfied", "terminated"]
     assert fake_lrs.statements[3]["object"]["id"].endswith(":audio:s01.mp3")  # the clip, stored as sent
     sat = fake_lrs.statements[5]
-    assert sat["object"]["id"] == COURSE_IRI and sat["object"]["definition"]["type"] == cmi5.COURSE_TYPE
+    # the platform's own course id (cmi5 9.3.9.0-8), the publisher's in "grouping" (9.6.2.3-2)
+    assert sat["object"]["id"] == cmi5.platform_iri(cmi5_launch.homepage(), c.id) != COURSE_IRI
+    assert sat["object"]["definition"]["type"] == cmi5.COURSE_TYPE
+    assert {"id": COURSE_IRI} in sat["context"]["contextActivities"]["grouping"]
+    # the AU is named by the platform's id; the publisher's AU id is in "grouping" of launched and of the context template
+    launched = fake_lrs.statements[0]
+    assert launched["object"]["id"] == lesson.au != AU_IRI and {"id": AU_IRI} in launched["context"]["contextActivities"]["grouping"]
+    assert {"id": AU_IRI} in data["contextTemplate"]["contextActivities"]["grouping"]
     # a late batch (sent before the end, arriving just after terminated): its section / audio records are accepted ...
     late = st(PROGRESSED, AU_IRI + ":section:s02", actor=lesson.actor, reg=lesson.q["registration"], sid=sid, cmi5_cat=False)
     assert (await lesson.send(late)).status_code == 200
@@ -428,15 +521,76 @@ async def test_graded_lesson_passed_with_best_score(client, content, fake_lrs):
     lesson = await Lesson(content, (await launch_as(client, a, c)).json()["url"]).start()
     sid = (await lesson.launch_data())["contextTemplate"]["extensions"][cmi5.EXT_SESSION]
     fail = lesson.st("failed", sid, result={"duration": "PT1M", "success": False, "score": {"scaled": 0.4}})
-    win = lesson.st("passed", sid, result={"duration": "PT1M", "success": True, "score": {"scaled": 0.85}})
+    fail["context"]["extensions"][cmi5.EXT_MASTERY] = 0.7
     assert (await lesson.send(lesson.st("initialized", sid), fail)).status_code == 200
     async with AsyncSessionLocal() as s:
         assert (await s.execute(select(ProgressCourse.status))).scalar_one() == "failed"
-    assert (await lesson.send(win)).status_code == 200
+    # one passed / failed per session (cmi5 9.3.0.0-3): the second try is a new launch of the same registration
+    win = lesson.st("passed", sid, result={"duration": "PT1M", "success": True, "score": {"scaled": 0.85}})
+    win["context"]["extensions"][cmi5.EXT_MASTERY] = 0.7
+    r = await lesson.send(win)
+    assert r.status_code == 403 and r.json()["rule"] == "second_result"
+    again = await Lesson(content, (await launch_as(client, a, c)).json()["url"]).start()
+    sid2 = (await again.launch_data())["contextTemplate"]["extensions"][cmi5.EXT_SESSION]
+    assert again.au == lesson.au and again.q["registration"] == lesson.q["registration"]  # same id within the registration
+    win = again.st("passed", sid2, result={"duration": "PT1M", "success": True, "score": {"scaled": 0.85}})
+    win["context"]["extensions"][cmi5.EXT_MASTERY] = 0.7
+    assert (await again.send(again.st("initialized", sid2), win)).status_code == 200
     async with AsyncSessionLocal() as s:
         pc = (await s.execute(select(ProgressCourse))).scalar_one()
         pa = (await s.execute(select(ProgressAu))).scalar_one()
     assert pc.status == "passed" and float(pa.score_scaled) == 0.85 and pa.failed_at and pa.passed_at
+    # the launch statement carries the pass mark (cmi5 9.6.3.2-1)
+    assert fake_lrs.statements[0]["context"]["extensions"][cmi5.EXT_MASTERY] == 0.7
+
+
+BLOCK_IRI = COURSE_IRI + ":block1"
+
+
+async def test_block_and_course_satisfied_with_the_platform_ids(client, content, fake_lrs):
+    """6c (ADL test suite, cmi5 9.3.9): when the last AU of a block is satisfied the platform says so for the BLOCK, then the
+    course; each with ITS own id (type block / course), the publisher's id in grouping, the session that caused it."""
+    a, b, c, v1 = await setup_school(block=BLOCK_IRI)
+    await give(client, c.id, a.id)
+    lesson = await Lesson(content, (await launch_as(client, a, c)).json()["url"]).start()
+    sid = (await lesson.launch_data())["contextTemplate"]["extensions"][cmi5.EXT_SESSION]
+    assert (await lesson.send(lesson.st("initialized", sid), lesson.st("completed", sid))).status_code == 200
+    assert fake_lrs.verbs() == ["launched", "initialized", "completed", "satisfied", "satisfied"]
+    block, course = fake_lrs.statements[3], fake_lrs.statements[4]
+    home = cmi5_launch.homepage()
+    assert block["object"] == {"objectType": "Activity", "id": cmi5.platform_iri(home, c.id, "block", BLOCK_IRI),
+                               "definition": {"type": cmi5.BLOCK_TYPE}}
+    assert {"id": BLOCK_IRI} in block["context"]["contextActivities"]["grouping"]
+    assert course["object"]["id"] == cmi5.platform_iri(home, c.id) and {"id": COURSE_IRI} in course["context"]["contextActivities"]["grouping"]
+    assert block["context"]["extensions"][cmi5.EXT_SESSION] == course["context"]["extensions"][cmi5.EXT_SESSION] == sid
+    assert all(cmi5.platform_iri(home, c.id) in x for x in (block["object"]["id"], lesson.au))  # ours, made from the course row
+    # sent once: a second launch says nothing more
+    await Lesson(content, (await launch_as(client, a, c)).json()["url"]).start()
+    assert fake_lrs.verbs().count("satisfied") == 2
+
+
+async def test_not_applicable_is_satisfied_when_the_registration_starts(client, content, fake_lrs):
+    """cmi5 9.6.1.1: moveOn is evaluated at registration: block and course "satisfied" come BEFORE "launched"."""
+    a, b, c, v1 = await setup_school(move_on="NotApplicable", block=BLOCK_IRI)
+    await give(client, c.id, a.id)
+    assert (await launch_as(client, a, c)).status_code == 200
+    assert fake_lrs.verbs() == ["satisfied", "satisfied", "launched"]
+    assert [st["object"]["definition"]["type"] for st in fake_lrs.statements[:2]] == [cmi5.BLOCK_TYPE, cmi5.COURSE_TYPE]
+
+
+async def test_initialized_only_after_the_learner_preferences_are_read(client, content, fake_lrs):
+    """cmi5 11.0 (ADL test suite): the lesson reads cmi5LearnerPreferences first; an earlier "initialized" is refused."""
+    a, b, c, v1 = await setup_school()
+    await give(client, c.id, a.id)
+    lesson = await Lesson(content, (await launch_as(client, a, c)).json()["url"]).start(prefs=False)
+    sid = (await lesson.launch_data())["contextTemplate"]["extensions"][cmi5.EXT_SESSION]
+    r = await lesson.send(lesson.st("initialized", sid))
+    assert r.status_code == 403 and r.json()["rule"] == "before_preferences"
+    assert (await lesson.prefs()).status_code == 404  # none saved yet: that counts as read
+    assert (await lesson.send(lesson.st("initialized", sid))).status_code == 200
+    # the publisher's AU id is not the activity any more (cmi5 8.1.5.0-6)
+    r = await lesson.send(lesson.st("completed", sid, obj=AU_IRI))
+    assert r.status_code == 403 and r.json()["rule"] == "activity"
 
 
 async def test_expired_launches_are_closed_as_abandoned(client, content, fake_lrs):
@@ -486,7 +640,7 @@ async def test_full_run_against_the_real_lrs(client, content):
     # the owner's bug of 2026-12-17: open the test again (LMS.LaunchData is written a second time) and save twice
     again = await Lesson(content, (await launch_as(client, a, c)).json()["url"]).start()
     assert again.q["registration"] == lesson.q["registration"]
-    params = {"activityId": AU_IRI, "agent": json.dumps(again.actor), "registration": again.q["registration"], "stateId": "cmi.suspend"}
+    params = {"activityId": again.au, "agent": json.dumps(again.actor), "registration": again.q["registration"], "stateId": "cmi.suspend"}
     for page in (b'{"page":1}', b'{"page":2}'):
         assert (await content.put("/xapi/activities/state", headers=again.auth, params=params, content=page)).status_code == 204
     assert (await content.get("/xapi/activities/state", headers=again.auth, params=params)).json() == {"page": 2}

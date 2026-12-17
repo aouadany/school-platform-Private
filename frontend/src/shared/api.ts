@@ -75,6 +75,7 @@ export interface PackageIssue {
   extension?: string;
   hosts?: string[];
   ids?: string[];
+  params?: string;
 }
 
 /** One activity (AU) of a package: launch file, method, moveOn and masteryScore belong to the AU. */

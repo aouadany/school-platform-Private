@@ -35,6 +35,11 @@ def homepage() -> str:
     return os.environ.get("XAPI_ACCOUNT_HOMEPAGE", "http://127.0.0.1:5173").rstrip("/")
 
 
+def au_iri(course: ContentCourse, au: ContentAu) -> str:
+    """The AU's activity id on this platform (the launch's ``activityId``); the publisher's id is ``au.au_id``."""
+    return cmi5.platform_iri(homepage(), course.id, "au", au.au_id)
+
+
 def secret_hash(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
@@ -68,8 +73,9 @@ async def _abandon(session: AsyncSession, launches: list[Cmi5Launch], now: datet
         au = await session.get(ContentAu, la.au_row_id)
         user = await session.get(User, reg.user_id)
         course = await session.get(ContentCourse, reg.course_id)
-        st = cmi5.platform_statement("abandoned", actor=cmi5.actor_for(homepage(), user.tracking_id), object_id=au.au_id,
-                                     registration=reg.id, session_id=la.id, course_iri=course.cmi5_course_id, is_test=reg.is_test)
+        st = cmi5.platform_statement("abandoned", actor=cmi5.actor_for(homepage(), user.tracking_id), object_id=au_iri(course, au),
+                                     registration=reg.id, session_id=la.id, grouping=[au.au_id, course.cmi5_course_id],
+                                     is_test=reg.is_test)
         st["result"] = {"duration": f"PT{max(int((now - la.initialized_at).total_seconds()), 0)}S"}
         out.append(st)
     return out
@@ -101,7 +107,8 @@ async def start(session: AsyncSession, *, user: User, version: ContentVersion, a
     if is_test:
         ext[cmi5.EXT_TEST] = True
     launch_data = {
-        "contextTemplate": {"contextActivities": {"grouping": [{"id": course.cmi5_course_id}]}, "extensions": ext},
+        # cmi5 10.2.1: the publisher's AU id in "grouping" (the course's too, for reports); the lesson copies the template
+        "contextTemplate": {"contextActivities": {"grouping": [{"id": au.au_id}, {"id": course.cmi5_course_id}]}, "extensions": ext},
         "launchMode": "Normal",
         "moveOn": au.move_on,
         # A page of the content server that tells the app's dialog the lesson is finished (it never loads the app in the frame).
@@ -115,26 +122,29 @@ async def start(session: AsyncSession, *, user: User, version: ContentVersion, a
         launch_data["entitlementKey"] = {"courseStructure": au.entitlement_key}
     origin = content_origin()
     path = cmi5.launch_url(au.launch_path, endpoint=f"{origin}/xapi/", fetch=f"{origin}/fetch/{fetch_secret}", actor=actor,
-                           registration=reg.id, activity_id=au.au_id)
+                           registration=reg.id, activity_id=au_iri(course, au))
     launched_ext = {cmi5.EXT_LAUNCHMODE: "Normal", cmi5.EXT_LAUNCHURL: f"{origin}/{au.launch_path}", cmi5.EXT_MOVEON: au.move_on}
     if au.launch_parameters:
         launched_ext[cmi5.EXT_LAUNCHPARAMS] = au.launch_parameters
-    statements.append(cmi5.platform_statement("launched", actor=actor, object_id=au.au_id, registration=reg.id,
-                                              session_id=launch.id, course_iri=course.cmi5_course_id, is_test=is_test,
-                                              extensions=launched_ext))
+    if au.mastery_score is not None:
+        launched_ext[cmi5.EXT_MASTERY] = float(au.mastery_score)
+    # moveOn is evaluated from the start of the registration (cmi5 9.6.1.1): an AU with NotApplicable is satisfied at once,
+    # and so may be its block and the course. Those "satisfied" statements go BEFORE "launched".
+    await progress.au_row(session, reg.id, au.au_id, now)
+    if au.move_on == "NotApplicable":
+        await progress.apply(session, reg, launch, au, [], now)
+    new_blocks, course_done = await progress.recompute(session, reg, version.id, now)
+    statements += satisfied_statements(reg, launch, actor, course, new_blocks, course_done)
+    statements.append(cmi5.platform_statement("launched", actor=actor, object_id=au_iri(course, au), registration=reg.id,
+                                              session_id=launch.id, grouping=[au.au_id, course.cmi5_course_id],
+                                              is_test=is_test, extensions=launched_ext))
     try:
-        await lrs.put_state(activity_id=au.au_id, agent=actor, registration=str(reg.id), state_id="LMS.LaunchData",
+        await lrs.put_state(activity_id=au_iri(course, au), agent=actor, registration=str(reg.id), state_id="LMS.LaunchData",
                             document=launch_data)
         await lrs.send_statements(statements)
     except lrs.LrsUnavailable as exc:
         await session.rollback()
         raise CodedError(status.HTTP_503_SERVICE_UNAVAILABLE, "tracking_unavailable", "tracking is not available now") from exc
-
-    await progress.au_row(session, reg.id, au.au_id, now)
-    if au.move_on == "NotApplicable":
-        await progress.apply(session, reg, launch, au, [], now)
-    if await progress.recompute(session, reg, version.id, now):
-        await _send_course_satisfied(reg, launch, actor, course, is_test)
     if is_test:
         session.add(ContentEvent(course_id=course.id, version_id=version.id, school_id=school_id, actor_id=user.id,
                                  action="test_launched"))
@@ -146,15 +156,28 @@ async def start(session: AsyncSession, *, user: User, version: ContentVersion, a
             "aus": [{"position": a.position, "title": a.title} for a in aus]}
 
 
-async def _send_course_satisfied(reg: Cmi5Registration, launch: Cmi5Launch, actor: dict, course: ContentCourse,
-                                 is_test: bool) -> None:
-    """cmi5: the platform says when the COURSE is satisfied. A failure here is not the person's problem: progress keeps
-    the fact and the 6c rebuild tool can send it again."""
-    st = cmi5.platform_statement("satisfied", actor=actor, object_id=course.cmi5_course_id, registration=reg.id,
-                                 session_id=launch.id, course_iri=course.cmi5_course_id, is_test=is_test,
-                                 object_type=cmi5.COURSE_TYPE)
+def satisfied_statements(reg: Cmi5Registration, launch: Cmi5Launch, actor: dict, course: ContentCourse,
+                         block_ids: list[str], course_done: bool) -> list[dict]:
+    """cmi5 9.3.9: the platform says when a BLOCK and the COURSE are satisfied, with ITS ids as the object (type block /
+    course), the publisher's id in "grouping" and the session that caused it."""
+    out = [cmi5.platform_statement("satisfied", actor=actor, object_id=cmi5.platform_iri(homepage(), course.id, "block", b),
+                                   registration=reg.id, session_id=launch.id, grouping=[b, course.cmi5_course_id],
+                                   is_test=reg.is_test, object_type=cmi5.BLOCK_TYPE) for b in block_ids]
+    if course_done:
+        out.append(cmi5.platform_statement("satisfied", actor=actor, object_id=cmi5.platform_iri(homepage(), course.id),
+                                           registration=reg.id, session_id=launch.id, grouping=[course.cmi5_course_id],
+                                           is_test=reg.is_test, object_type=cmi5.COURSE_TYPE))
+    return out
+
+
+async def send_satisfied(reg: Cmi5Registration, launch: Cmi5Launch, actor: dict, course: ContentCourse,
+                         block_ids: list[str], course_done: bool) -> None:
+    """After a lesson's statements: a failure here is not the person's problem (progress keeps the fact)."""
+    statements = satisfied_statements(reg, launch, actor, course, block_ids, course_done)
+    if not statements:
+        return
     try:
-        await lrs.send_statements([st])
+        await lrs.send_statements(statements)
     except lrs.LrsUnavailable:
         pass
 
@@ -171,9 +194,10 @@ async def pick_au(session: AsyncSession, version: ContentVersion, position: int 
 
 
 async def fetch(session: AsyncSession, secret: str) -> tuple[int, dict]:
-    """cmi5 fetch: the auth token, once. Errors are the spec's JSON (error-code 1, 2 or 3)."""
+    """cmi5 fetch: the auth token, once. Errors are the spec's JSON (error-code 1, 2 or 3), with status 200 as cmi5 8.2.2
+    asks (found by the ADL test suite, 6c)."""
     def error(code: int) -> tuple[int, dict]:
-        return 400, {"error-code": str(code), "error-text": FETCH_ERRORS[code]}
+        return 200, {"error-code": str(code), "error-text": FETCH_ERRORS[code]}
 
     if not secret or len(secret) > 200:
         return error(3)

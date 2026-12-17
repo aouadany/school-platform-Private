@@ -4,6 +4,7 @@ import io
 import logging
 import os
 import struct
+import uuid
 import zipfile
 
 import pytest
@@ -151,7 +152,7 @@ async def test_french_and_arabic_titles_and_launch_query_and_encoded_path(client
     xml = cmi5_xml(title="Les condensateurs — chapitre 13", lang="fr", aus=[(AU1, "my%20page.html?mode=a#x", {})])
     rep = await staged_ok(client, make_zip({"cmi5.xml": xml, "my page.html": b"<p>x</p>"}))
     assert rep["facts"]["title"] == "Les condensateurs — chapitre 13" and rep["facts"]["language"] == "fr"
-    assert rep["facts"]["aus"][0]["launch_path"] == "my page.html"
+    assert rep["facts"]["aus"][0]["launch_path"] == "my page.html?mode=a"  # the AU's own query string is kept (6c)
     xml = cmi5_xml(course=CID + "ar", title="المكثفات", lang="ar")
     rep = await staged_ok(client, make_zip({"cmi5.xml": xml, "index.html": b"<p>x</p>"}))
     assert rep["facts"]["title"] == "المكثفات"
@@ -182,7 +183,7 @@ async def test_every_au_keeps_its_own_launch_file_method_move_on_and_mastery(cli
         v = (await s.execute(select(ContentVersion))).scalar_one()
     assert [(a.au_id, a.title, a.launch_path, a.launch_method, a.move_on, float(a.mastery_score) if a.mastery_score is not None else None, a.position)
             for a in rows] == [(AU1, "Intro", "index.html", "AnyWindow", "Completed", None, 1),
-                               (a2, "Quiz", "quiz/q.html", "OwnWindow", "Passed", 0.8, 2)]
+                               (a2, "Quiz", "quiz/q.html?x=1", "OwnWindow", "Passed", 0.8, 2)]
     assert v.au_count == 2 and v.au_ids == [AU1, a2] and all(a.version_id == v.id for a in rows)
 
 
@@ -314,6 +315,17 @@ CMI5_CASES = [
     ("bad AU id", dict(raw_au=bad_au().replace(AU1, "not an iri")), "bad_au_id"),
     ("duplicate AU id", dict(raw_au=bad_au() + bad_au()), "duplicate_au_id"),
     ("bad course id", dict(course="not an iri"), "bad_course_id"),
+    # 6c, found by the ADL test suite (CATAPULT 201-2, 201-4, 204, 205-1, 205-2)
+    ("bad block id", dict(raw_au=f'<block id="not an iri"><title><langstring lang="en">B</langstring></title>{bad_au()}</block>'),
+     "bad_block_id"),
+    ("duplicate block id", dict(raw_au=f'<block id="{CID}:b"><title><langstring lang="en">B</langstring></title>{bad_au()}</block>'
+                                       f'<block id="{CID}:b"><title><langstring lang="en">B</langstring></title>'
+                                       f'{bad_au().replace(AU1, AU1 + "x")}</block>'), "duplicate_block_id"),
+    ("bad objective id", dict(raw_au=f'<objectives><objective id="w3id.org/no-scheme"><title><langstring lang="en">O</langstring>'
+                                     f'</title></objective></objectives>{bad_au()}'), "bad_objective_id"),
+    ("duplicate objective id", dict(raw_au=f'<objectives><objective id="{CID}:o"/><objective id="{CID}:o"/></objectives>{bad_au()}'),
+     "duplicate_objective_id"),
+    ("launch url uses a cmi5 name", dict(raw_au=bad_au("index.html?endpoint=http://example.org/lrs")), "au_url_reserved_param"),
     ("wrong root", dict(root="other"), "not_course_structure"),
 ]
 
@@ -324,6 +336,21 @@ async def test_each_cmi5_rule_is_enforced(client, label, kw, code):
     r = await up(client, make_zip({"cmi5.xml": cmi5_xml(**kw), "index.html": b"x"}))
     assert r.json()["ok"] is False and code in codes(r), (label, codes(r))
     assert staging_ids() == []
+
+
+async def test_blocks_are_kept_inner_first_with_every_au_inside(client):
+    """6c: the platform says when a block is satisfied, so it keeps each block and ALL the AUs inside it (nested too)."""
+    await owner_and_schools()
+    au = lambda i: f'<au id="{CID}:au{i}"><title><langstring lang="en">A</langstring></title><url>index.html</url></au>'
+    t = '<title><langstring lang="en">B</langstring></title>'
+    raw = f'<block id="{CID}:outer">{t}{au(1)}<block id="{CID}:inner">{t}{au(2)}{au(3)}</block></block>{au(4)}'
+    rep = await staged_ok(client, make_zip({"cmi5.xml": cmi5_xml(raw_au=raw), "index.html": b"x"}))
+    assert rep["facts"]["au_ids"] == [f"{CID}:au{i}" for i in (1, 2, 3, 4)]
+    r = await publish(client, rep["upload_id"])
+    async with AsyncSessionLocal() as s:
+        v = await s.get(ContentVersion, uuid.UUID(r.json()["id"]))
+    assert v.blocks == [{"block_id": f"{CID}:inner", "au_ids": [f"{CID}:au2", f"{CID}:au3"]},
+                        {"block_id": f"{CID}:outer", "au_ids": [f"{CID}:au1", f"{CID}:au2", f"{CID}:au3"]}]
 
 
 async def test_hostile_xml_is_refused(client):

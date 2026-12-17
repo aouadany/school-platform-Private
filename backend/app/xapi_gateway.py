@@ -8,7 +8,9 @@ What a launch's token may do:
   breaks a rule the whole request is refused (403, as the cmi5 spec asks) and the refusal is counted for the owner.
   Reading statements is not allowed.
 - ``activities/state``: its own documents only (this AU, this person, this registration); ``LMS.LaunchData`` is read-only.
-- ``agents/profile`` and ``activities/profile``: read only, own person / own AU.
+- ``agents/profile`` and ``activities/profile``: read only, own person / own AU. Reading ``cmi5LearnerPreferences`` is
+  remembered: "initialized" is refused before it (cmi5 11.0).
+The AU is named by the PLATFORM's activity id (the launch's ``activityId``, cmi5 8.1.5), never the publisher's id.
 Anything else: 403. A token that is unknown, of a launch that was abandoned, or whose 3 hours are over: 401.
 After a statement is stored, progress is updated at once (app/progress.py)."""
 
@@ -22,7 +24,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import cmi5, lrs, progress
-from app.cmi5_launch import _send_course_satisfied, homepage, now_utc, secret_hash
+from app.cmi5_launch import au_iri, homepage, now_utc, secret_hash, send_satisfied
 from app.models import Cmi5Launch, Cmi5Refusal, Cmi5Registration, ContentAu, ContentCourse, ProgressAu, User
 
 PASS_HEADERS = ("content-type", "x-experience-api-version", "etag", "last-modified", "x-experience-api-consistent-through")
@@ -53,11 +55,17 @@ async def _authenticate(session: AsyncSession, authorization: str | None) -> Ctx
     if not authorization or not authorization.startswith("Basic ") or len(authorization) > 300:
         return None
     token = authorization[6:].strip()
-    launch = (await session.execute(select(Cmi5Launch).where(Cmi5Launch.token_hash == secret_hash(token))
-                                    .with_for_update())).scalar_one_or_none()
-    if launch is None or launch.abandoned_at is not None or launch.expires_at <= now_utc():
+    found = (await session.execute(select(Cmi5Launch.id, Cmi5Launch.registration_id)
+                                   .where(Cmi5Launch.token_hash == secret_hash(token)))).first()
+    if found is None:
         return None
-    reg = await session.get(Cmi5Registration, launch.registration_id)
+    # Locks in the SAME order as a new launch and "restart my test" (registration, then launch): a lesson's last batch
+    # arriving while the person reopens the course must wait, not deadlock (found while running the ADL test suite, 6c).
+    reg = (await session.execute(select(Cmi5Registration).where(Cmi5Registration.id == found.registration_id)
+                                 .with_for_update())).scalar_one()
+    launch = (await session.execute(select(Cmi5Launch).where(Cmi5Launch.id == found.id).with_for_update())).scalar_one()
+    if launch.abandoned_at is not None or launch.expires_at <= now_utc():
+        return None
     au = await session.get(ContentAu, launch.au_row_id)
     course = await session.get(ContentCourse, reg.course_id)
     user = await session.get(User, reg.user_id)
@@ -80,8 +88,9 @@ def _forwarded(resp) -> Reply:
 async def _view(session: AsyncSession, ctx: Ctx) -> cmi5.SessionView:
     pa = await session.get(ProgressAu, (ctx.reg.id, ctx.au.au_id))
     return cmi5.SessionView(
-        actor=ctx.actor, registration=str(ctx.reg.id), session_id=str(ctx.launch.id), au_iri=ctx.au.au_id,
-        course_iri=ctx.course.cmi5_course_id, launch_mode=ctx.launch.launch_mode,
+        actor=ctx.actor, registration=str(ctx.reg.id), session_id=str(ctx.launch.id), au_iri=au_iri(ctx.course, ctx.au),
+        course_iri=ctx.course.cmi5_course_id, launch_mode=ctx.launch.launch_mode, publisher_iri=ctx.au.au_id,
+        prefs_read=ctx.launch.prefs_read_at is not None, seen=list(ctx.launch.defined_verbs or []),
         mastery_score=float(ctx.au.mastery_score) if ctx.au.mastery_score is not None else None,
         initialized=ctx.launch.initialized_at is not None, terminated=ctx.launch.terminated_at is not None,
         late_grace=ctx.launch.terminated_at is not None
@@ -121,9 +130,12 @@ async def _statements(session: AsyncSession, ctx: Ctx, method: str, params: dict
         await session.rollback()
         return _forwarded(resp)
     now = now_utc()
+    used = [name for name, _ in accepted if name]
+    if used:
+        ctx.launch.defined_verbs = [*(ctx.launch.defined_verbs or []), *used]
     await progress.apply(session, ctx.reg, ctx.launch, ctx.au, accepted, now)
-    if await progress.recompute(session, ctx.reg, ctx.launch.version_id, now):
-        await _send_course_satisfied(ctx.reg, ctx.launch, ctx.actor, ctx.course, ctx.reg.is_test)
+    new_blocks, course_done = await progress.recompute(session, ctx.reg, ctx.launch.version_id, now)
+    await send_satisfied(ctx.reg, ctx.launch, ctx.actor, ctx.course, new_blocks, course_done)
     await session.commit()
     return _forwarded(resp)
 
@@ -164,16 +176,23 @@ async def handle(session: AsyncSession, *, method: str, path: str, params: dict,
         if writing and ctx.launch.terminated_at is not None:
             return _json(403, {"error": "after_terminated"})
         if resource == "activities/state" and method in ("GET", "PUT", "POST", "DELETE"):
-            if params.get("activityId") != ctx.au.au_id or params.get("registration") != str(ctx.reg.id) or not _own_agent(params, ctx):
+            if params.get("activityId") != au_iri(ctx.course, ctx.au) or params.get("registration") != str(ctx.reg.id) or not _own_agent(params, ctx):
                 return _json(403, {"error": "not_yours"})
             if writing and params.get("stateId") in (None, "", "LMS.LaunchData"):
                 return _json(403, {"error": "launch_data_read_only"})
             allowed = {k: params[k] for k in ("activityId", "agent", "registration", "stateId", "since") if k in params}
             return await _forward(method, resource, allowed, body, headers)
+        if resource == "agents/profile" and not isinstance(cmi5.parse_agent_param(params.get("agent")), dict):
+            return _json(400, {"error": "agent_missing"})  # xAPI: the agent is required (cmi5 11.0.0.0-1)
         if resource == "agents/profile" and method == "GET" and _own_agent(params, ctx):
             allowed = {k: params[k] for k in ("agent", "profileId", "since") if k in params}
-            return await _forward("GET", resource, allowed, b"", headers)
-        if resource == "activities/profile" and method == "GET" and params.get("activityId") == ctx.au.au_id:
+            reply = await _forward("GET", resource, allowed, b"", headers)
+            if params.get("profileId") == cmi5.LEARNER_PREFERENCES and reply.status in (200, 404) \
+                    and ctx.launch.prefs_read_at is None:
+                ctx.launch.prefs_read_at = now_utc()  # read (or none saved yet: 404): "initialized" may come now
+                await session.commit()
+            return reply
+        if resource == "activities/profile" and method == "GET" and params.get("activityId") == au_iri(ctx.course, ctx.au):
             allowed = {k: params[k] for k in ("activityId", "profileId", "since") if k in params}
             return await _forward("GET", resource, allowed, b"", headers)
         return _json(403, {"error": "not_allowed"})
