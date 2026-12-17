@@ -7,10 +7,11 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import cmi5_launch, test_status
 from app import content_grants as grants
 from app import content_preview as preview
 from app import licences
-from app.api.schemas import PreviewLinkOut, SchoolCourseOut
+from app.api.schemas import MyTestOut, PreviewLinkOut, SchoolCourseOut
 from app.db import get_session
 from app.school_access import ADMIN, Actor, school_actor
 
@@ -42,3 +43,30 @@ async def preview_course(course_id: uuid.UUID, au: int | None = Query(default=No
     """Group 5c: a one-time link to the published version of a course this school may use now. Nothing is tracked."""
     body = PreviewLinkOut(**await preview.school_link(session, actor.user, actor.school, course_id, au, teacher_only(actor)))
     return Response(body.model_dump_json(), media_type="application/json", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/content/{course_id}/test-launch", response_model=PreviewLinkOut)
+async def test_launch(course_id: uuid.UUID, au: int | None = Query(default=None, ge=1, le=10000), actor: Actor = Depends(READERS),
+                      session: AsyncSession = Depends(get_session)) -> Response:
+    """Group 6a: a TRACKED test launch of a course this school may use now (school admins; teachers with a teacher
+    licence). Stored in the LRS marked "test", never counted in progress reports."""
+    version = await preview.school_version(session, actor.school, course_id, teacher_only(actor))
+    chosen = await cmi5_launch.pick_au(session, version, au)
+    body = PreviewLinkOut(**await cmi5_launch.start(session, user=actor.user, version=version, au=chosen, school_id=actor.school.id,
+                                                    is_test=True))
+    return Response(body.model_dump_json(), media_type="application/json", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/content/my-tests", response_model=list[MyTestOut])
+async def my_tests(actor: Actor = Depends(READERS), session: AsyncSession = Depends(get_session)) -> list[MyTestOut]:
+    """Group 6a: the caller's own open tests of the courses this school may use now."""
+    ids = [c.id for c, *_ in await grants.school_courses(session, actor.school.id, teacher_id=teacher_only(actor))]
+    return [MyTestOut(**t) for t in await test_status.my_tests(session, actor.user.id, ids)]
+
+
+@router.post("/content/{course_id}/my-test/restart", status_code=204)
+async def restart_my_test(course_id: uuid.UUID, actor: Actor = Depends(READERS), session: AsyncSession = Depends(get_session)) -> Response:
+    """Group 6a: "Start my test again": the open test is kept as history; the next test launch starts from zero."""
+    await preview.school_version(session, actor.school, course_id, teacher_only(actor))
+    await test_status.restart(session, actor.user.id, course_id)
+    return Response(status_code=204)

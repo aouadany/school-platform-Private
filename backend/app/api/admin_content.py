@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import cmi5_launch, test_status
 from app import content_grants as grants
 from app import licences
 from app import content_preview as preview
@@ -23,10 +24,13 @@ from app.api.schemas import (
     GrantOut,
     GrantPatchIn,
     PackageReportOut,
+    MyTestOut,
     PreviewLinkOut,
+    RefusalOut,
     PublishIn,
     VersionOut,
 )
+from app.api.errors import CodedError
 from app.api.security import require_owner
 from app.db import get_session
 from app.models import ContentCourse, ContentEvent, ContentGrant, ContentVersion, School, User
@@ -164,3 +168,35 @@ async def preview_version(version_id: uuid.UUID, au: int | None = Query(default=
     """Group 5c: the owner previews ANY version (a draft too). A one-time link; nothing is tracked."""
     body = PreviewLinkOut(**await preview.owner_link(session, owner, version_id, au))
     return Response(body.model_dump_json(), media_type="application/json", headers=NO_STORE)
+
+
+@router.post("/versions/{version_id}/test-launch", response_model=PreviewLinkOut)
+async def test_launch_version(version_id: uuid.UUID, au: int | None = Query(default=None, ge=1, le=10000),
+                              owner: User = Depends(require_owner), session: AsyncSession = Depends(get_session)) -> Response:
+    """Group 6a: the owner makes a TRACKED test launch of ANY version (a draft too), with no school."""
+    version = await session.get(ContentVersion, version_id)
+    if version is None:
+        raise CodedError(status.HTTP_404_NOT_FOUND, "version_not_found", "version not found")
+    chosen = await cmi5_launch.pick_au(session, version, au)
+    body = PreviewLinkOut(**await cmi5_launch.start(session, user=owner, version=version, au=chosen, school_id=None, is_test=True))
+    return Response(body.model_dump_json(), media_type="application/json", headers=NO_STORE)
+
+
+@router.get("/courses/{course_id}/my-test", response_model=MyTestOut | None)
+async def owner_my_test(course_id: uuid.UUID, owner: User = Depends(require_owner),
+                        session: AsyncSession = Depends(get_session)) -> MyTestOut | None:
+    found = await test_status.my_tests(session, owner.id, [course_id])
+    return MyTestOut(**found[0]) if found else None
+
+
+@router.post("/courses/{course_id}/my-test/restart", status_code=status.HTTP_204_NO_CONTENT)
+async def owner_restart_test(course_id: uuid.UUID, owner: User = Depends(require_owner),
+                             session: AsyncSession = Depends(get_session)) -> Response:
+    await test_status.restart(session, owner.id, course_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/courses/{course_id}/refusals", response_model=list[RefusalOut])
+async def course_refusals(course_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> list[RefusalOut]:
+    """Group 6a: what the course's lessons sent that the cmi5 rules made us refuse (counts per version, AU and rule)."""
+    return [RefusalOut(**r) for r in await test_status.refusals(session, course_id)]

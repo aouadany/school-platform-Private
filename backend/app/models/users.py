@@ -48,6 +48,9 @@ class User(Base):
     # The school whose staff created this person. Lets a school see a parent it just created, before any child is linked.
     home_school_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("schools.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = created_at_column()
+    # Group 6: who the LRS thinks this person is (xAPI account name). Random, made once, never shown, never another id.
+    tracking_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, unique=True,
+                                                   server_default=text("gen_random_uuid()"))
 
 
 def _split_name(mapper, connection, target: "User") -> None:  # noqa: ARG001 - SQLAlchemy event signature

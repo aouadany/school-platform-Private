@@ -172,7 +172,7 @@ export interface SeatsBody {
 }
 
 export interface ContentHistoryRow {
-  action: "uploaded" | "published" | "withdrawn" | "granted" | "grant_changed" | "revoked" | "preview_opened"
+  action: "uploaded" | "published" | "withdrawn" | "granted" | "grant_changed" | "revoked" | "preview_opened" | "test_launched"
     | "seats_changed" | "licences_changed";
   created_at: string;
   actor_name: string | null;
@@ -201,6 +201,28 @@ export interface PreviewLink {
   au_title: string;
   version_number: number;
   aus: { position: number; title: string }[];
+}
+
+/** Group 6a: the caller's OWN open test of a course (tracked, marked "test"). */
+export type ProgressStatus = "not_started" | "in_progress" | "completed" | "passed" | "failed";
+export interface MyTest {
+  course_id: string;
+  started_at: string;
+  status: ProgressStatus;
+  aus_satisfied: number;
+  aus_counted: number;
+  seconds_spent: number;
+  last_at: string | null;
+}
+
+/** Group 6a, owner only: statements of a version the platform refused, per activity and cmi5 rule. */
+export interface Refusal {
+  version_number: number;
+  au_title: string;
+  rule: string;
+  count: number;
+  first_seen_at: string;
+  last_seen_at: string;
 }
 
 /** A course as a school sees it ("Our content"). */
@@ -629,6 +651,20 @@ export const api = {
       request<PreviewLink>("POST", `/api/admin/content/versions/${versionId}/preview${au ? `?au=${au}` : ""}`),
     previewForSchool: (schoolId: string, courseId: string, au?: number) =>
       request<PreviewLink>("POST", `/api/schools/${schoolId}/content/${courseId}/preview${au ? `?au=${au}` : ""}`),
+    /** Group 6a: TRACKED test launches (same link shape as a preview), the caller's own test, "start again", refusals. */
+    testVersion: (versionId: string, au?: number) =>
+      request<PreviewLink>("POST", `/api/admin/content/versions/${versionId}/test-launch${au ? `?au=${au}` : ""}`),
+    testForSchool: (schoolId: string, courseId: string, au?: number) =>
+      request<PreviewLink>("POST", `/api/schools/${schoolId}/content/${courseId}/test-launch${au ? `?au=${au}` : ""}`),
+    myTests: (schoolId: string) => request<MyTest[]>("GET", `/api/schools/${schoolId}/content/my-tests`),
+    myTestOwner: (courseId: string) => request<MyTest | null>("GET", `/api/admin/content/courses/${courseId}/my-test`),
+    restartTestForSchool: async (schoolId: string, courseId: string) => {
+      await send("POST", `/api/schools/${schoolId}/content/${courseId}/my-test/restart`);
+    },
+    restartTestOwner: async (courseId: string) => {
+      await send("POST", `/api/admin/content/courses/${courseId}/my-test/restart`);
+    },
+    refusals: (courseId: string) => request<Refusal[]>("GET", `/api/admin/content/courses/${courseId}/refusals`),
     /** What one school may use now (school admins and teachers; the owner too). */
     ours: (schoolId: string) => request<SchoolCourse[]>("GET", `/api/schools/${schoolId}/content`),
   },

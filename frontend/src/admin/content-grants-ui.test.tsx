@@ -234,7 +234,8 @@ describe("Our content", () => {
     expect(await screen.findByRole("cell", { name: "Waves" })).toBeTruthy();
     expect(screen.getByText("Physics · G11 · 13")).toBeTruthy();
     expect(screen.getByText(`Until ${day(lastDay("2027-07-01T00:00:00Z"))}`)).toBeTruthy();
-    expect(sent("GET", "/api/schools/sa/content")).toHaveLength(1);
+    // one read of the course list (6a adds a separate read of the person's own tests)
+    expect(sent("GET", "/api/schools/sa/content").filter((c) => c.url.endsWith("/content"))).toHaveLength(1);
   });
 
   it("says when there is nothing", async () => {

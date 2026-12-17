@@ -637,3 +637,24 @@ class PreviewLinkOut(BaseModel):
     au_title: str
     version_number: int
     aus: list[PreviewAuOut]
+
+
+class MyTestOut(BaseModel):
+    """Group 6a: the person's own open TEST of a course (never anybody else's)."""
+    course_id: uuid.UUID
+    started_at: datetime
+    status: str
+    aus_satisfied: int
+    aus_counted: int
+    seconds_spent: int
+    last_at: datetime | None
+
+
+class RefusalOut(BaseModel):
+    """Group 6a, owner only: statements of a version the platform refused, per AU and cmi5 rule (counts, never content)."""
+    version_number: int
+    au_title: str
+    rule: str
+    count: int
+    first_seen_at: datetime
+    last_seen_at: datetime

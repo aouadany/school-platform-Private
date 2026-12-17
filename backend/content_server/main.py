@@ -57,7 +57,8 @@ def _frame_ancestors() -> str:
 def csp() -> str:
     """Lessons from authoring tools use inline scripts, event handlers and styles, data: and blob: URIs, web fonts, media
     and blob: workers: those are allowed, on THIS origin only. 'unsafe-eval' is NOT allowed (the package check warns when a
-    package may need it). Nothing may be sent elsewhere (connect-src 'self'; the LRS address is added with tracking)."""
+    package may need it). Nothing may be sent elsewhere (connect-src 'self'): since 6a the lesson's xAPI endpoint and fetch URL are on this
+    origin too, forwarded to the api."""
     return "; ".join((
         "default-src 'self' data: blob:",
         "script-src 'self' 'unsafe-inline' blob:",
@@ -225,6 +226,70 @@ async def serve(request: Request) -> Response:
     return StreamingResponse(chunks(), status_code=status, headers=headers, media_type=ctype)
 
 
+# --- Tracking (group 6a): the lesson's fetch URL and xAPI endpoint are on THIS origin (connect-src 'self' stays). Both are
+# forwarded to the api, which checks everything; this server only adds the gateway key, limits sizes and rates, and never
+# logs a token, a body or a query. ---------------------------------------------------------------------------------------
+
+MAX_XAPI_BODY = 2 * 1024 * 1024
+XAPI_PER_MINUTE_PER_TOKEN = 600
+FORWARD_REQUEST_HEADERS = ("authorization", "content-type", "x-experience-api-version", "if-match", "if-none-match")
+FORWARD_RESPONSE_HEADERS = ("content-type", "x-experience-api-version", "etag", "last-modified", "x-experience-api-consistent-through")
+
+
+_api_transport = None  # tests route the forwarding straight into the api app
+
+
+def _api_url() -> str:
+    return os.environ.get("API_INTERNAL_URL", "http://api:8000").rstrip("/")
+
+
+async def _forward(request: Request, target: str) -> Response:
+    import hashlib
+
+    import httpx
+
+    body = await request.body()
+    if len(body) > MAX_XAPI_BODY:
+        return PlainTextResponse("Too large", status_code=413, headers=_headers())
+    who = request.headers.get("authorization") or (request.client.host if request.client else "unknown")
+    bucket = hashlib.sha256(who.encode()).hexdigest()[:24]
+    if not await _within(f"x:{bucket}", XAPI_PER_MINUTE_PER_TOKEN):
+        return PlainTextResponse("Too many requests", status_code=429, headers=_headers())
+    headers = {k: v for k, v in request.headers.items() if k.lower() in FORWARD_REQUEST_HEADERS}
+    headers["X-Gateway-Key"] = tokens.gateway_key()
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=3.0), transport=_api_transport) as client:
+            resp = await client.request(request.method, _api_url() + target, params=list(request.query_params.multi_items()),
+                                        content=body or None, headers=headers)
+    except httpx.HTTPError:
+        log.info("gateway unreachable")
+        return PlainTextResponse("Tracking is not available now", status_code=503, headers=_headers())
+    log.info("gateway %s %d", request.method, resp.status_code)
+    extra = {k: v for k, v in resp.headers.items() if k.lower() in FORWARD_RESPONSE_HEADERS}
+    return Response(resp.content, status_code=resp.status_code, headers=_headers(extra))
+
+
+async def fetch(request: Request) -> Response:
+    return await _forward(request, "/api/cmi5/fetch/" + quote(request.path_params["secret"], safe=""))
+
+
+async def xapi(request: Request) -> Response:
+    path = request.path_params.get("path", "")
+    if not re.fullmatch(r"[a-z]+(/[a-z]+)?/?", path):
+        return not_found()
+    return await _forward(request, "/api/xapi/" + path)
+
+
+# The cmi5 returnURL (6a): when a lesson exits it opens this page in its frame. The page has no text; it tells the app's
+# dialog (its parent window, one of the frame ancestors) that the lesson is finished, and the dialog closes itself.
+DONE_PAGE = (b"<!doctype html><html><head><meta charset=\"utf-8\"><title>-</title></head><body><script>"
+             b"try{parent.postMessage({type:\"sp-lesson-done\"},\"*\")}catch(e){}</script></body></html>")
+
+
+async def done(_: Request) -> Response:
+    return Response(DONE_PAGE, media_type="text/html; charset=utf-8", headers=_headers())
+
+
 async def anything_else(_: Request) -> Response:
     return not_found()
 
@@ -232,7 +297,10 @@ async def anything_else(_: Request) -> Response:
 app = Starlette(routes=[
     Route("/health", health),
     Route("/launch", launch),
+    Route("/done", done),
     Route("/s/{session}/{path:path}", serve, methods=["GET", "HEAD"]),
+    Route("/fetch/{secret}", fetch, methods=["POST"]),
+    Route("/xapi/{path:path}", xapi, methods=["GET", "PUT", "POST", "DELETE"]),
     Route("/{rest:path}", anything_else, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]),
 ])
 
