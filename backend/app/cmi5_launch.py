@@ -35,10 +35,6 @@ def homepage() -> str:
     return os.environ.get("XAPI_ACCOUNT_HOMEPAGE", "http://127.0.0.1:5173").rstrip("/")
 
 
-def app_origin() -> str:
-    return os.environ.get("APP_ORIGIN", "http://127.0.0.1:5173").rstrip("/")
-
-
 def secret_hash(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
@@ -84,7 +80,7 @@ def _open(q):
 
 
 async def start(session: AsyncSession, *, user: User, version: ContentVersion, au: ContentAu, school_id: uuid.UUID | None,
-                is_test: bool, return_path: str) -> dict:
+                is_test: bool) -> dict:
     """Make a tracked launch and return the one-time content link (same shape as a preview link)."""
     course = await session.get(ContentCourse, version.course_id)
     now = now_utc()
@@ -108,7 +104,8 @@ async def start(session: AsyncSession, *, user: User, version: ContentVersion, a
         "contextTemplate": {"contextActivities": {"grouping": [{"id": course.cmi5_course_id}]}, "extensions": ext},
         "launchMode": "Normal",
         "moveOn": au.move_on,
-        "returnURL": app_origin() + return_path,
+        # A page of the content server that tells the app's dialog the lesson is finished (it never loads the app in the frame).
+        "returnURL": content_origin() + "/done",
     }
     if au.mastery_score is not None:
         launch_data["masteryScore"] = float(au.mastery_score)

@@ -2,11 +2,14 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 
-import { api, type ContentCourseDetail, type ContentGrant, type ContentVersion, type SchoolRow, type SeatsBody } from "../shared/api";
+import {
+  api, type ContentCourseDetail, type ContentGrant, type ContentVersion, type MyTest, type Refusal, type SchoolRow, type SeatsBody,
+} from "../shared/api";
 import { Modal } from "../shared/Modal";
 import { SpBadge, SpButton, SpCard, SpInput, SpSelect } from "../shared/primitives";
 import { endInput, endIso, lastDay, startInput, startIso, todayInput } from "./contentDates";
 import { contentErrorKey } from "./importErrors";
+import { MyTestLine } from "./MyTest";
 import { PreviewDialog } from "./PreviewDialog";
 
 const CELL = { textAlign: "start", verticalAlign: "top", padding: "6px 10px" } as const;
@@ -18,7 +21,8 @@ type Confirm =
   | { kind: "retire" };
 
 /** One course for the platform owner (group 5b): title and tags, retire, versions (publish / withdraw), grants to schools
- *  (give, change the dates, revoke) and the history. Every change asks the server, which answers with the whole course. */
+ *  (give, change the dates, revoke) and the history. Every change asks the server, which answers with the whole course.
+ *  6a: a tracked test of any version (the owner's own, with no school), "your test", and the records the platform refused. */
 export function CoursePage() {
   const { t, i18n } = useTranslation();
   const { id = "" } = useParams();
@@ -32,6 +36,26 @@ export function CoursePage() {
   const [editing, setEditing] = useState<ContentGrant | null>(null);
   const [seating, setSeating] = useState<ContentGrant | null>(null);
   const [previewing, setPreviewing] = useState<ContentVersion | null>(null);
+  const [testing, setTesting] = useState<ContentVersion | null>(null);
+  const [myTest, setMyTest] = useState<MyTest | null>(null);
+  const [refusals, setRefusals] = useState<Refusal[] | null>(null);
+
+  const loadTracking = useCallback(() => {
+    api.content.myTestOwner(id).then(setMyTest).catch(() => setMyTest(null));
+    api.content.refusals(id).then(setRefusals).catch(() => setRefusals(null));
+  }, [id]);
+
+  useEffect(loadTracking, [loadTracking]);
+
+  function restartTest() {
+    setMessage(null);
+    api.content.restartTestOwner(id)
+      .then(() => {
+        setMessage(t("testLaunch.restarted"));
+        loadTracking();
+      })
+      .catch((e) => setError(contentErrorKey(e)));
+  }
 
   const show = useCallback((c: ContentCourseDetail) => {
     setCourse(c);
@@ -105,7 +129,8 @@ export function CoursePage() {
   }
 
   function historyWords(e: ContentCourseDetail["events"][number]): string {
-    return t(`content.history.${e.action}`, { number: e.version_number ?? "", school: e.school_name ?? "" });
+    const key = e.action === "test_launched" && !e.school_name ? "test_launched_noSchool" : e.action;
+    return t(`content.history.${key}`, { number: e.version_number ?? "", school: e.school_name ?? "" });
   }
 
   return (
@@ -148,6 +173,7 @@ export function CoursePage() {
       <SpCard>
         <h2>{t("content.versions")}</h2>
         <p>{t("content.course.versionsHelp")}</p>
+        <p><MyTestLine test={myTest} title={course.title} onRestart={restartTest} /></p>
         <table>
           <thead>
             <tr>
@@ -174,6 +200,10 @@ export function CoursePage() {
                     aria-label={t("preview.openVersion", { number: v.number })}>
                     {t("preview.open")}
                   </SpButton>{" "}
+                  <SpButton variant="tertiary" onClick={() => setTesting(v)}
+                    aria-label={t("testLaunch.openVersion", { number: v.number })}>
+                    {t("testLaunch.open")}
+                  </SpButton>{" "}
                   {v.status === "published" ? (
                     <SpButton variant="tertiary" disabled={busy} onClick={() => setConfirm({ kind: "withdraw", version: v })}
                       aria-label={t("content.course.withdrawNamed", { number: v.number })}>
@@ -190,6 +220,36 @@ export function CoursePage() {
             ))}
           </tbody>
         </table>
+      </SpCard>
+
+      <SpCard>
+        <h2>{t("testLaunch.refusals.title")}</h2>
+        <p>{t("testLaunch.refusals.help")}</p>
+        {refusals !== null && refusals.length === 0 && <p>{t("testLaunch.refusals.none")}</p>}
+        {refusals !== null && refusals.length > 0 && (
+          <table>
+            <thead>
+              <tr>
+                <th scope="col" style={CELL}>{t("testLaunch.refusals.version")}</th>
+                <th scope="col" style={CELL}>{t("testLaunch.refusals.activity")}</th>
+                <th scope="col" style={CELL}>{t("testLaunch.refusals.rule")}</th>
+                <th scope="col" style={CELL}>{t("testLaunch.refusals.count")}</th>
+                <th scope="col" style={CELL}>{t("testLaunch.refusals.last")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {refusals.map((r) => (
+                <tr key={`${r.version_number}-${r.au_title}-${r.rule}`}>
+                  <td style={CELL}>{t("content.version", { number: r.version_number })}</td>
+                  <td style={CELL}><bdi>{r.au_title}</bdi></td>
+                  <td style={CELL}>{t(`testLaunch.refusals.rule_.${r.rule}`, { defaultValue: r.rule })}</td>
+                  <td style={CELL}>{r.count}</td>
+                  <td style={CELL}>{when(r.last_seen_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </SpCard>
 
       <SpCard>
@@ -289,6 +349,15 @@ export function CoursePage() {
         title={previewing ? `${course.title} · ${t("content.version", { number: previewing.number })}` : null}
         onClose={() => setPreviewing(null)}
         load={(au) => api.content.previewVersion(previewing!.id, au)}
+      />
+      <PreviewDialog
+        tracked
+        title={testing ? `${course.title} · ${t("content.version", { number: testing.number })}` : null}
+        onClose={() => {
+          setTesting(null);
+          loadTracking();
+        }}
+        load={(au) => api.content.testVersion(testing!.id, au)}
       />
       <GrantDialog
         open={granting}

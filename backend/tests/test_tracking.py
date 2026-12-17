@@ -294,7 +294,7 @@ async def test_full_tracked_run_through_the_content_server(client, content, fake
     # LaunchData was written by the platform and the lesson can read it, not change it
     data = await lesson.launch_data()
     sid = data["contextTemplate"]["extensions"][cmi5.EXT_SESSION]
-    assert data["launchMode"] == "Normal" and data["moveOn"] == "Completed" and data["returnURL"].endswith("/our-content")
+    assert data["launchMode"] == "Normal" and data["moveOn"] == "Completed" and data["returnURL"] == ORIGIN + "/done"
     assert data["contextTemplate"]["extensions"][cmi5.EXT_TEST] is True
     r = await content.put("/xapi/activities/state", headers=lesson.auth, content=b"{}", params={
         "activityId": AU_IRI, "agent": json.dumps(lesson.actor), "registration": lesson.q["registration"], "stateId": "LMS.LaunchData"})
@@ -444,3 +444,43 @@ async def test_full_run_against_the_real_lrs(client, content):
     stored = await lrs.request("GET", "statements", params={"registration": lesson.q["registration"]})
     verbs = {cmi5.CMI5_VERB.get(x["verb"]["id"]) for x in stored.json()["statements"]}
     assert {"launched", "initialized", "completed", "satisfied", "terminated"} <= verbs
+
+
+# --- Step 4: my test, start again, refusals for the owner -----------------------------------------------------------------
+
+async def test_my_test_status_restart_and_owner_refusals(client, content, fake_lrs):
+    a, b, c, v1 = await setup_school()
+    await give(client, c.id, a.id)
+    admin = await h(client, "school_admin.a@example.test")
+    assert (await client.get(f"/api/schools/{a.id}/content/my-tests", headers=admin)).json() == []
+    lesson = await Lesson(content, (await launch_as(client, a, c)).json()["url"]).start()
+    sid = (await lesson.launch_data())["contextTemplate"]["extensions"][cmi5.EXT_SESSION]
+    await lesson.send(lesson.st("initialized", sid), lesson.st("completed", sid))
+    await lesson.send(lesson.st("completed", sid))  # refused: second_completed
+    mine = (await client.get(f"/api/schools/{a.id}/content/my-tests", headers=admin)).json()
+    assert [(m["course_id"], m["status"], m["aus_satisfied"]) for m in mine] == [(str(c.id), "completed", 1)]
+    # nobody else sees it: the teacher has no test, the owner's own test is separate
+    owner = await h(client)
+    assert (await client.get(f"/api/admin/content/courses/{c.id}/my-test", headers=owner)).json() is None
+    # start again: the test is kept as history, the next launch is a new registration
+    assert (await client.post(f"/api/schools/{a.id}/content/{c.id}/my-test/restart", headers=admin)).status_code == 204
+    assert (await client.get(f"/api/schools/{a.id}/content/my-tests", headers=admin)).json() == []
+    again = await Lesson(content, (await launch_as(client, a, c)).json()["url"]).start()
+    assert again.q["registration"] != lesson.q["registration"]
+    async with AsyncSessionLocal() as s:
+        assert len((await s.execute(select(Cmi5Registration))).scalars().all()) == 2
+    # the owner reads the refusals of the course; schools cannot
+    r = await client.get(f"/api/admin/content/courses/{c.id}/refusals", headers=owner)
+    assert r.status_code == 200
+    assert [(x["version_number"], x["au_title"], x["rule"], x["count"]) for x in r.json()] == [(1, "Lesson", "second_completed", 1)]
+    assert (await client.get(f"/api/admin/content/courses/{c.id}/refusals", headers=admin)).status_code == 403
+    # the owner's own test from the course page
+    assert (await client.post(f"/api/admin/content/versions/{v1.id}/test-launch", headers=owner)).status_code == 200
+    got = (await client.get(f"/api/admin/content/courses/{c.id}/my-test", headers=owner)).json()
+    assert got["status"] == "in_progress"
+    assert (await client.post(f"/api/admin/content/courses/{c.id}/my-test/restart", headers=owner)).status_code == 204
+
+
+async def test_the_done_page_tells_the_dialog_and_nothing_else(content):
+    r = await content.get("/done")
+    assert r.status_code == 200 and b"sp-lesson-done" in r.content and "frame-ancestors" in r.headers["content-security-policy"]

@@ -6,14 +6,17 @@ import { Modal } from "../shared/Modal";
 import { SpButton, SpSelect } from "../shared/primitives";
 import { contentErrorKey } from "./importErrors";
 
-/** A lesson preview (group 5c). `load` asks the api for a ONE-TIME link to the content server (another origin); the
+/** A lesson preview (group 5c), or a TRACKED test launch (group 6a, `tracked`). `load` asks the api for a ONE-TIME link to the content server (another origin); the
  *  lesson runs in a sandboxed frame there, never on the app's origin, so it cannot reach the app, its cookies or its data.
- *  Nothing is recorded in a preview. A course with several activities offers a choice; each choice asks for a new link. */
-export function PreviewDialog({ title, load, onClose }: {
+ *  Nothing is recorded in a preview. A course with several activities offers a choice; each choice asks for a new link.
+ *  A tracked test records everything (marked test); when the lesson exits, it opens the content server's "done" page,
+ *  which tells this dialog (a message from the content origin only) and the dialog closes itself. */
+export function PreviewDialog({ title, load, onClose, tracked = false }: {
   /** The course title; null = closed. */
   title: string | null;
   load: (position?: number) => Promise<PreviewLink>;
   onClose: () => void;
+  tracked?: boolean;
 }) {
   const { t } = useTranslation();
   const [link, setLink] = useState<PreviewLink | null>(null);
@@ -30,6 +33,16 @@ export function PreviewDialog({ title, load, onClose }: {
   }
 
   useEffect(() => {
+    if (!link) return;
+    const origin = new URL(link.url).origin;
+    const done = (e: MessageEvent) => {
+      if (e.origin === origin && (e.data as { type?: string } | null)?.type === "sp-lesson-done") onClose();
+    };
+    window.addEventListener("message", done);
+    return () => window.removeEventListener("message", done);
+  }, [link, onClose]);
+
+  useEffect(() => {
     if (title !== null) void open();
     else {
       setLink(null);
@@ -39,10 +52,10 @@ export function PreviewDialog({ title, load, onClose }: {
   }, [title]);
 
   return (
-    <Modal open={title !== null} onClose={onClose} wide title={t("preview.title", { title: title ?? "" })}
+    <Modal open={title !== null} onClose={onClose} wide title={t(tracked ? "testLaunch.title" : "preview.title", { title: title ?? "" })}
       footer={<SpButton variant="secondary" onClick={onClose}>{t("dialog.close")}</SpButton>}>
       <p style={{ marginBlock: "0 8px" }}>
-        <strong>{t("preview.notRecorded")}</strong>
+        <strong>{t(tracked ? "testLaunch.recorded" : "preview.notRecorded")}</strong>
         {link && <> {t("preview.version", { number: link.version_number })}</>}
       </p>
       {link && link.aus.length > 1 && (
@@ -68,7 +81,7 @@ export function PreviewDialog({ title, load, onClose }: {
           style={{ flex: 1, inlineSize: "100%", minBlockSize: 360, border: "1px solid var(--sp-border)", borderRadius: 8, background: "#fff" }}
         />
       )}
-      <p style={{ marginBlock: "8px 0" }}><small>{t("preview.help")}</small></p>
+      <p style={{ marginBlock: "8px 0" }}><small>{t(tracked ? "testLaunch.help" : "preview.help")}</small></p>
     </Modal>
   );
 }

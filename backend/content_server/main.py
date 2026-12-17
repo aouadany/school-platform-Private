@@ -280,6 +280,16 @@ async def xapi(request: Request) -> Response:
     return await _forward(request, "/api/xapi/" + path)
 
 
+# The cmi5 returnURL (6a): when a lesson exits it opens this page in its frame. The page has no text; it tells the app's
+# dialog (its parent window, one of the frame ancestors) that the lesson is finished, and the dialog closes itself.
+DONE_PAGE = (b"<!doctype html><html><head><meta charset=\"utf-8\"><title>-</title></head><body><script>"
+             b"try{parent.postMessage({type:\"sp-lesson-done\"},\"*\")}catch(e){}</script></body></html>")
+
+
+async def done(_: Request) -> Response:
+    return Response(DONE_PAGE, media_type="text/html; charset=utf-8", headers=_headers())
+
+
 async def anything_else(_: Request) -> Response:
     return not_found()
 
@@ -287,6 +297,7 @@ async def anything_else(_: Request) -> Response:
 app = Starlette(routes=[
     Route("/health", health),
     Route("/launch", launch),
+    Route("/done", done),
     Route("/s/{session}/{path:path}", serve, methods=["GET", "HEAD"]),
     Route("/fetch/{secret}", fetch, methods=["POST"]),
     Route("/xapi/{path:path}", xapi, methods=["GET", "PUT", "POST", "DELETE"]),

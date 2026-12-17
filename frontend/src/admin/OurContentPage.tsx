@@ -1,14 +1,15 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext";
 import { useSchool } from "../schools/SchoolContext";
 import { NoSchool } from "../schools/SchoolScoped";
-import { api, type LicenceNotice, type SchoolCourse } from "../shared/api";
+import { api, type LicenceNotice, type MyTest, type SchoolCourse } from "../shared/api";
 import { SpButton, SpCard } from "../shared/primitives";
 import { lastDay } from "./contentDates";
 import { LicenceNotices } from "./LicenceNotices";
+import { MyTestLine } from "./MyTest";
 import { PreviewDialog } from "./PreviewDialog";
 import { contentErrorKey } from "./importErrors";
 
@@ -18,7 +19,8 @@ const CELL = { textAlign: "start", verticalAlign: "top", padding: "6px 10px" } a
  *  sees it for the school chosen in the header). The server decides what is live; a course whose grant ended is simply
  *  not in the list. Preview (5c) opens the published version without recording anything.
  *  5d: a teacher sees only the courses they have a teacher licence for. School admins (and the owner) see the seat
- *  numbers; school admins also open each course's Licences page and see the notices left when seats were reduced. */
+ *  numbers; school admins also open each course's Licences page and see the notices left when seats were reduced.
+ *  6a: "Test (tracked)" records a test launch of the person's own (marked test); each row shows that person's own test. */
 export function OurContentPage() {
   const { t, i18n } = useTranslation();
   const { current, myRoles } = useSchool();
@@ -32,6 +34,28 @@ export function OurContentPage() {
   const [noticeError, setNoticeError] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState<SchoolCourse | null>(null);
+  const [testing, setTesting] = useState<SchoolCourse | null>(null);
+  const [tests, setTests] = useState<Record<string, MyTest>>({});
+  const [testMessage, setTestMessage] = useState<string | null>(null);
+
+  const loadTests = useCallback(() => {
+    if (!schoolId) return;
+    api.content.myTests(schoolId)
+      .then((list) => setTests(Object.fromEntries(list.map((x) => [x.course_id, x]))))
+      .catch(() => setTests({}));
+  }, [schoolId]);
+
+  useEffect(loadTests, [loadTests]);
+
+  function restart(c: SchoolCourse) {
+    setTestMessage(null);
+    api.content.restartTestForSchool(schoolId, c.id)
+      .then(() => {
+        setTestMessage(t("testLaunch.restarted"));
+        loadTests();
+      })
+      .catch((e) => setTestMessage(t(contentErrorKey(e))));
+  }
 
   useEffect(() => {
     if (!schoolId) return;
@@ -62,6 +86,7 @@ export function OurContentPage() {
       <LicenceNotices notices={notices} onDismiss={dismiss} />
       {noticeError && <p role="alert">{t("auth.errors.generic")}</p>}
       {error && <p role="alert">{t(error)}</p>}
+      {testMessage && <p role="status">{testMessage}</p>}
       {!error && rows === null && <p role="status">{t("common.loading")}</p>}
       {rows !== null && (
         <SpCard>
@@ -76,6 +101,7 @@ export function OurContentPage() {
                   <th scope="col" style={CELL}>{t("content.fAus")}</th>
                   <th scope="col" style={CELL}>{t("ourContent.available")}</th>
                   {seatsShown && <th scope="col" style={CELL}>{t("content.grants.seats")}</th>}
+                  <th scope="col" style={CELL}>{t("testLaunch.yours")}</th>
                   <th scope="col" style={CELL}>{t("content.course.actions")}</th>
                 </tr>
               </thead>
@@ -97,9 +123,13 @@ export function OurContentPage() {
                         </span>
                       </td>
                     )}
+                    <td style={CELL}><MyTestLine test={tests[c.id]} title={c.title} onRestart={() => restart(c)} /></td>
                     <td style={CELL}>
                       <SpButton variant="tertiary" onClick={() => setPreviewing(c)} aria-label={t("preview.openNamed", { title: c.title })}>
                         {t("preview.open")}
+                      </SpButton>{" "}
+                      <SpButton variant="tertiary" onClick={() => setTesting(c)} aria-label={t("testLaunch.openNamed", { title: c.title })}>
+                        {t("testLaunch.open")}
                       </SpButton>
                       {schoolAdmin && (
                         <>
@@ -119,6 +149,12 @@ export function OurContentPage() {
       )}
       <PreviewDialog title={previewing?.title ?? null} onClose={() => setPreviewing(null)}
         load={(au) => api.content.previewForSchool(schoolId, previewing!.id, au)} />
+      <PreviewDialog tracked title={testing?.title ?? null}
+        onClose={() => {
+          setTesting(null);
+          loadTests();
+        }}
+        load={(au) => api.content.testForSchool(schoolId, testing!.id, au)} />
     </main>
   );
 }
