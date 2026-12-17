@@ -205,6 +205,32 @@ export interface PreviewLink {
 
 /** Group 6a: the caller's OWN open test of a course (tracked, marked "test"). */
 export type ProgressStatus = "not_started" | "in_progress" | "completed" | "passed" | "failed";
+/** Group 6b: a course on a student's "My courses" (their own licence state and progress only). */
+export type MyCourseState = "open" | "not_available" | "waiting" | "ended";
+export interface MyCourseAu {
+  position: number;
+  title: string;
+  status: ProgressStatus;
+  satisfied: boolean;
+}
+export interface MyCourse {
+  course_id: string;
+  title: string;
+  subject: string | null;
+  grade: string | null;
+  chapter: string | null;
+  language: string | null;
+  state: MyCourseState;
+  waiting_position: number | null;
+  available_from: string;
+  available_until: string | null;
+  status: ProgressStatus;
+  aus_satisfied: number;
+  aus_counted: number;
+  seconds_spent: number;
+  last_at: string | null;
+  aus: MyCourseAu[];
+}
 export interface MyTest {
   course_id: string;
   started_at: string;
@@ -667,6 +693,12 @@ export const api = {
     refusals: (courseId: string) => request<Refusal[]>("GET", `/api/admin/content/courses/${courseId}/refusals`),
     /** What one school may use now (school admins and teachers; the owner too). */
     ours: (schoolId: string) => request<SchoolCourse[]>("GET", `/api/schools/${schoolId}/content`),
+  },
+  /** Group 6b: a student's own courses; Open / Continue is a REAL (counted) launch, same link shape as a preview. */
+  myCourses: {
+    list: (schoolId: string) => request<MyCourse[]>("GET", `/api/schools/${schoolId}/my-courses`),
+    open: (schoolId: string, courseId: string, au?: number) =>
+      request<PreviewLink>("POST", `/api/schools/${schoolId}/my-courses/${courseId}/open${au ? `?au=${au}` : ""}`),
   },
   /** Licences of one school (group 5d, school admins only; the owner sees numbers only). Every change returns the course. */
   licences: {

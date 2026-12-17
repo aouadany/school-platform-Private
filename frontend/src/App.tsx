@@ -24,6 +24,7 @@ import { RequireRole } from "./auth/RequireRole";
 import { roleKeys } from "./auth/roles";
 import { JoinClassPage } from "./student/JoinClassPage";
 import { MyClassesPage } from "./student/MyClassesPage";
+import { MyCoursesPage } from "./student/MyCoursesPage";
 import { SchoolProvider, useSchool } from "./schools/SchoolContext";
 import { SchoolScoped } from "./schools/SchoolScoped";
 import { SchoolSwitcher } from "./schools/SchoolSwitcher";
@@ -82,6 +83,7 @@ function Shell() {
   const coordinator = !owner && myRoles.includes("coordinator");
   const classesNav = admin || myRoles.includes("teacher") || coordinator;
   const studentNav = !owner && myRoles.includes("student") && !classesNav;
+  const myCourses = !owner && myRoles.includes("student"); // group 6b: every student, also one who teaches elsewhere
   const ourContent = admin || myRoles.includes("teacher"); // group 5b: school admins and teachers (the owner with a school chosen)
   return (
     <>
@@ -98,6 +100,7 @@ function Shell() {
           {classesNav && <Link to="/classes">{t("nav.classes")}</Link>}
           {ourContent && <Link to="/our-content">{t("nav.ourContent")}</Link>}
           {admin && <Link to="/import">{t("nav.import")}</Link>}
+          {myCourses && <Link to="/my-courses">{t("nav.myCourses")}</Link>}
           {studentNav && <Link to="/my-classes">{t("nav.myClasses")}</Link>}
           {studentNav && <Link to="/join">{t("nav.join")}</Link>}
           {admin && <Link to="/school/settings">{t("admin.school.title")}</Link>}
@@ -231,6 +234,14 @@ export default function App() {
             element={
               <RequireRole roles={["student"]} inSchool={["student"]}>
                 <SchoolScoped><MyClassesPage /></SchoolScoped>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/my-courses"
+            element={
+              <RequireRole roles={["student"]} inSchool={["student"]}>
+                <SchoolScoped><MyCoursesPage /></SchoolScoped>
               </RequireRole>
             }
           />

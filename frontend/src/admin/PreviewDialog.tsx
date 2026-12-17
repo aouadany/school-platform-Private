@@ -11,13 +11,16 @@ import { contentErrorKey } from "./importErrors";
  *  Nothing is recorded in a preview. A course with several activities offers a choice; each choice asks for a new link.
  *  A tracked test records everything (marked test); when the lesson exits, it opens the content server's "done" page,
  *  which tells this dialog (a message from the content origin only) and the dialog closes itself. */
-export function PreviewDialog({ title, load, onClose, tracked = false }: {
+export function PreviewDialog({ title, load, onClose, tracked = false, student = false }: {
   /** The course title; null = closed. */
   title: string | null;
   load: (position?: number) => Promise<PreviewLink>;
   onClose: () => void;
   tracked?: boolean;
+  /** Group 6b: a student's real launch (counted): their own words, no version, no "test". */
+  student?: boolean;
 }) {
+  const mode = student ? "myCourses.dialog" : tracked ? "testLaunch" : "preview";
   const { t } = useTranslation();
   const [link, setLink] = useState<PreviewLink | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +31,9 @@ export function PreviewDialog({ title, load, onClose, tracked = false }: {
     try {
       setLink(await load(position));
     } catch (e) {
-      setError(contentErrorKey(e));
+      const key = contentErrorKey(e);
+      setError(!student ? key : key === "testLaunch.error.unavailable" ? "myCourses.error.unavailable"
+        : key === "content.course.error.notFound" ? "myCourses.error.notOpen" : key);
     }
   }
 
@@ -52,11 +57,11 @@ export function PreviewDialog({ title, load, onClose, tracked = false }: {
   }, [title]);
 
   return (
-    <Modal open={title !== null} onClose={onClose} wide title={t(tracked ? "testLaunch.title" : "preview.title", { title: title ?? "" })}
+    <Modal open={title !== null} onClose={onClose} wide title={t(student ? "myCourses.dialog.title" : tracked ? "testLaunch.title" : "preview.title", { title: title ?? "" })}
       footer={<SpButton variant="secondary" onClick={onClose}>{t("dialog.close")}</SpButton>}>
       <p style={{ marginBlock: "0 8px" }}>
-        <strong>{t(tracked ? "testLaunch.recorded" : "preview.notRecorded")}</strong>
-        {link && <> {t("preview.version", { number: link.version_number })}</>}
+        <strong>{t(student ? "myCourses.dialog.saved" : tracked ? "testLaunch.recorded" : "preview.notRecorded")}</strong>
+        {link && !student && <> {t("preview.version", { number: link.version_number })}</>}
       </p>
       {link && link.aus.length > 1 && (
         <div className="field" style={{ marginBlockEnd: 8 }}>
@@ -81,7 +86,7 @@ export function PreviewDialog({ title, load, onClose, tracked = false }: {
           style={{ flex: 1, inlineSize: "100%", minBlockSize: 360, border: "1px solid var(--sp-border)", borderRadius: 8, background: "#fff" }}
         />
       )}
-      <p style={{ marginBlock: "8px 0" }}><small>{t(tracked ? "testLaunch.help" : "preview.help")}</small></p>
+      <p style={{ marginBlock: "8px 0" }}><small>{t(`${mode}.help`)}</small></p>
     </Modal>
   );
 }
