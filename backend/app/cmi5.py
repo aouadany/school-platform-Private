@@ -12,7 +12,7 @@ import json
 import re
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 CMI5_CATEGORY = "https://w3id.org/xapi/cmi5/context/categories/cmi5"
@@ -109,9 +109,14 @@ class SessionView:
     mastery_score: float | None
     initialized: bool = False
     terminated: bool = False
+    # terminated by an EARLIER request less than LATE_GRACE ago: a batch the lesson sent before its end may still arrive
+    late_grace: bool = False
     completed: bool = False   # for the whole registration
     passed: bool = False      # for the whole registration
     seen: list = field(default_factory=list)
+
+
+LATE_GRACE = timedelta(seconds=60)
 
 
 def _context(st: dict) -> dict:
@@ -168,7 +173,11 @@ def check(st, view: SessionView) -> str | None:
     if name and name not in AU_VERBS:
         return "platform_verb"
     if view.terminated:
-        return "after_terminated"
+        # Late delivery: when the window closes, the lesson sends its last batch (with terminated) at once while an
+        # ordinary batch may still be on its way. Section / audio records ("allowed" statements) of that batch are
+        # accepted for LATE_GRACE after the end; results and anything in the same request after terminated are not.
+        if not (view.late_grace and defined_name(st, view) is None):
+            return "after_terminated"
     name = defined_name(st, view)
     if name:
         if obj.get("id") != view.au_iri:
@@ -205,7 +214,8 @@ def check(st, view: SessionView) -> str | None:
                 return "failed_at_mastery"
     # Passed: remember it for the next statements of the same request.
     view.initialized = view.initialized or name == "initialized"
-    view.terminated = view.terminated or name == "terminated"
+    if name == "terminated":
+        view.terminated, view.late_grace = True, False
     view.completed = view.completed or name == "completed"
     view.passed = view.passed or name == "passed"
     view.seen.append(name)

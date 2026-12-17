@@ -84,6 +84,8 @@ async def _view(session: AsyncSession, ctx: Ctx) -> cmi5.SessionView:
         course_iri=ctx.course.cmi5_course_id, launch_mode=ctx.launch.launch_mode,
         mastery_score=float(ctx.au.mastery_score) if ctx.au.mastery_score is not None else None,
         initialized=ctx.launch.initialized_at is not None, terminated=ctx.launch.terminated_at is not None,
+        late_grace=ctx.launch.terminated_at is not None
+        and now_utc() - ctx.launch.terminated_at <= cmi5.LATE_GRACE,
         completed=bool(pa and pa.completed_at), passed=bool(pa and pa.passed_at))
 
 

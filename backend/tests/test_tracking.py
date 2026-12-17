@@ -343,12 +343,24 @@ async def test_full_tracked_run_through_the_content_server(client, content, fake
     assert fake_lrs.statements[3]["object"]["id"].endswith(":audio:s01.mp3")  # the clip, stored as sent
     sat = fake_lrs.statements[5]
     assert sat["object"]["id"] == COURSE_IRI and sat["object"]["definition"]["type"] == cmi5.COURSE_TYPE
-    # after terminated: refused and counted for the owner
-    r = await lesson.send(lesson.st(PROGRESSED, sid))
+    # a late batch (sent before the end, arriving just after terminated): its section / audio records are accepted ...
+    late = st(PROGRESSED, AU_IRI + ":section:s02", actor=lesson.actor, reg=lesson.q["registration"], sid=sid, cmi5_cat=False)
+    assert (await lesson.send(late)).status_code == 200
+    # ... but never a result, even late
+    r = await lesson.send(lesson.st("completed", sid))
+    assert r.status_code == 403 and r.json()["rule"] == "after_terminated"
+    # after the grace minute: refused and counted for the owner
+    async with AsyncSessionLocal() as s:
+        await s.execute(update(Cmi5Launch).values(terminated_at=Cmi5Launch.terminated_at - timedelta(minutes=2)))
+        await s.commit()
+    r = await lesson.send(late)
     assert r.status_code == 403 and r.json()["rule"] == "after_terminated"
     async with AsyncSessionLocal() as s:
         ref = (await s.execute(select(Cmi5Refusal))).scalar_one()
-    assert (ref.rule, ref.count, ref.au_iri) == ("after_terminated", 1, AU_IRI)
+    assert (ref.rule, ref.count, ref.au_iri) == ("after_terminated", 2, AU_IRI)
+    async with AsyncSessionLocal() as s:
+        pc = (await s.execute(select(ProgressCourse))).scalar_one()
+    assert pc.status == "completed" and pc.seconds_spent == 750  # nothing late changed the progress
 
 
 async def test_gateway_refusals_and_doors(client, content, fake_lrs):
