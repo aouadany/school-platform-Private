@@ -10,8 +10,10 @@ import { MyAccountPage } from "./account/MyAccountPage";
 import { ClassPage } from "./admin/ClassPage";
 import { ClassesPage } from "./admin/ClassesPage";
 import { ContentPage } from "./admin/ContentPage";
+import { CoursePage } from "./admin/CoursePage";
 import { ImportPage } from "./admin/ImportPage";
 import { MyTeachersPage } from "./admin/MyTeachersPage";
+import { OurContentPage } from "./admin/OurContentPage";
 import { SchoolSettingsPage } from "./admin/SchoolSettingsPage";
 import { SchoolsPage } from "./admin/SchoolsPage";
 import { PeoplePage } from "./admin/UsersPage";
@@ -79,6 +81,7 @@ function Shell() {
   const coordinator = !owner && myRoles.includes("coordinator");
   const classesNav = admin || myRoles.includes("teacher") || coordinator;
   const studentNav = !owner && myRoles.includes("student") && !classesNav;
+  const ourContent = admin || myRoles.includes("teacher"); // group 5b: school admins and teachers (the owner with a school chosen)
   return (
     <>
       <header style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between", padding: "12px 24px" }}>
@@ -92,6 +95,7 @@ function Shell() {
           {people && <Link to="/people">{t("admin.users.title")}</Link>}
           {coordinator && <Link to="/my-teachers">{t("nav.myTeachers")}</Link>}
           {classesNav && <Link to="/classes">{t("nav.classes")}</Link>}
+          {ourContent && <Link to="/our-content">{t("nav.ourContent")}</Link>}
           {admin && <Link to="/import">{t("nav.import")}</Link>}
           {studentNav && <Link to="/my-classes">{t("nav.myClasses")}</Link>}
           {studentNav && <Link to="/join">{t("nav.join")}</Link>}
@@ -154,6 +158,22 @@ export default function App() {
             element={
               <RequireRole roles={["owner"]}>
                 <ContentPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/content/:id"
+            element={
+              <RequireRole roles={["owner"]}>
+                <CoursePage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/our-content"
+            element={
+              <RequireRole roles={["owner", "school_admin", "teacher"]} inSchool={["school_admin", "teacher"]}>
+                <SchoolScoped><OurContentPage /></SchoolScoped>
               </RequireRole>
             }
           />

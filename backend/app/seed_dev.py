@@ -20,7 +20,7 @@ from sqlalchemy import delete, or_, select
 
 from app import accounts, password_history, usernames
 from app.db import AsyncSessionLocal, engine
-from app.models import Class, ClassCode, ClassStudent, ClassTeacher, CoordinatorTeacher, JoinEvent, Membership, ParentLink, School, User
+from app.models import Class, ClassCode, ClassStudent, ClassTeacher, ContentEvent, ContentGrant, CoordinatorTeacher, JoinEvent, Membership, ParentLink, School, User
 
 DOMAIN = "seed.example.test"
 SCHOOLS = ("School A", "School B")
@@ -49,7 +49,8 @@ async def _remove_demo(session) -> None:
     if schools:
         cond = or_(cond, User.home_school_id.in_(schools))
     if schools:  # classes first: a class with students cannot be deleted while they are in it
-        for model in (JoinEvent, ClassCode, ClassStudent, ClassTeacher, Class):
+        # content grants of the demo schools (and their history lines) point at the school: removed first. The courses stay.
+        for model in (ContentEvent, ContentGrant, JoinEvent, ClassCode, ClassStudent, ClassTeacher, Class):
             await session.execute(delete(model).where(model.school_id.in_(schools)))
     ids = list((await session.execute(select(User.id).where(cond, User.role != "owner"))).scalars())
     if ids:

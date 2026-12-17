@@ -139,6 +139,59 @@ export interface ContentCourse {
   status: string;
   created_at: string;
   versions: ContentVersion[];
+  /** Schools that may use the course now (live grants). */
+  live_schools: number;
+}
+
+/** A grant of one course to one school (group 5b). `live` = the school may use it now (server-decided). */
+export interface ContentGrant {
+  id: string;
+  school_id: string;
+  school_name: string;
+  school_active: boolean;
+  starts_at: string;
+  ends_at: string | null;
+  status: "active" | "revoked";
+  live: boolean;
+  created_at: string;
+  revoked_at: string | null;
+  granted_by_name: string | null;
+  revoked_by_name: string | null;
+}
+
+export interface ContentHistoryRow {
+  action: "uploaded" | "published" | "withdrawn" | "granted" | "grant_changed" | "revoked" | "preview_opened";
+  created_at: string;
+  actor_name: string | null;
+  school_name: string | null;
+  version_number: number | null;
+}
+
+export interface ContentCourseDetail extends ContentCourse {
+  grants: ContentGrant[];
+  events: ContentHistoryRow[];
+}
+
+export interface CoursePatch {
+  title?: string;
+  subject?: string;
+  grade?: string;
+  chapter?: string;
+  status?: "active" | "retired";
+}
+
+/** A course as a school sees it ("Our content"). */
+export interface SchoolCourse {
+  id: string;
+  title: string;
+  language: string | null;
+  subject: string | null;
+  grade: string | null;
+  chapter: string | null;
+  version_number: number;
+  au_count: number;
+  available_from: string;
+  available_until: string | null;
 }
 
 export interface ImportRow {
@@ -479,6 +532,18 @@ export const api = {
       await send("DELETE", `/api/admin/content/uploads/${uploadId}`);
     },
     courses: () => request<ContentCourse[]>("GET", "/api/admin/content/courses"),
+    /** Group 5b: one course, its versions, grants and history. Every change returns the course again. */
+    course: (id: string) => request<ContentCourseDetail>("GET", `/api/admin/content/courses/${id}`),
+    editCourse: (id: string, patch: CoursePatch) => request<ContentCourseDetail>("PATCH", `/api/admin/content/courses/${id}`, patch),
+    publishVersion: (versionId: string) => request<ContentCourseDetail>("POST", `/api/admin/content/versions/${versionId}/publish`),
+    withdrawVersion: (versionId: string) => request<ContentCourseDetail>("POST", `/api/admin/content/versions/${versionId}/withdraw`),
+    grant: (courseId: string, body: { school_id: string; starts_at: string; ends_at: string | null }) =>
+      request<ContentCourseDetail>("POST", `/api/admin/content/courses/${courseId}/grants`, body),
+    changeGrant: (grantId: string, body: { starts_at: string; ends_at: string | null }) =>
+      request<ContentCourseDetail>("PATCH", `/api/admin/content/grants/${grantId}`, body),
+    revokeGrant: (grantId: string) => request<ContentCourseDetail>("POST", `/api/admin/content/grants/${grantId}/revoke`),
+    /** What one school may use now (school admins and teachers; the owner too). */
+    ours: (schoolId: string) => request<SchoolCourse[]>("GET", `/api/schools/${schoolId}/content`),
   },
   /** Excel / CSV import (group 4c, school admin and owner). Nothing is written by `preview`. */
   importer: {

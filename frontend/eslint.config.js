@@ -9,7 +9,8 @@ import tseslint from "typescript-eslint";
 // nobody happened to touch the file, and nothing before this caught it. If broader linting is
 // ever wanted, that is a deliberate decision with its own triage budget, not something this file
 // should grow into by accident.
-export default tseslint.config({
+// `.vite/` is the dev server's dependency cache (git-ignored): never project code, so never linted.
+export default tseslint.config({ ignores: [".vite/"] }, {
   files: ["**/*.test.ts", "**/*.test.tsx"],
   languageOptions: {
     parser: tseslint.parser,

@@ -27,6 +27,17 @@ const BY_CONTENT_CODE: Record<string, string> = {
   package_too_big: "content.error.packageTooBig",
   upload_not_found: "content.error.uploadNotFound",
   content_conflict: "content.error.conflict",
+  course_not_found: "content.course.error.notFound",
+  course_title_required: "content.course.error.titleRequired",
+  course_retired: "content.course.error.retired",
+  version_not_found: "content.course.error.notFound",
+  version_not_published: "content.course.error.notPublished",
+  au_ids_missing: "content.course.error.auIdsMissing",
+  school_not_found: "content.course.error.schoolNotFound",
+  grant_exists: "content.course.error.grantExists",
+  grant_bad_period: "content.course.error.badPeriod",
+  grant_not_found: "content.course.error.notFound",
+  grant_revoked: "content.course.error.grantRevoked",
 };
 
 /** Plain-language key for a failed content request (never the server's own text). */
