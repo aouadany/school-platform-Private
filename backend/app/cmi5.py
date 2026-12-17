@@ -133,6 +133,22 @@ def _ours(activity_id, view: SessionView) -> bool:
                for base in (view.au_iri, view.course_iri) for sep in (":", "/", "#"))
 
 
+def defined_name(st: dict, view: SessionView) -> str | None:
+    """The cmi5 verb name when ``st`` is a cmi5 DEFINED statement, else None.
+
+    cmi5 rules (order, once only, session, duration, pass mark) and progress apply only to statements about the AU itself
+    or that carry the cmi5 category. The same verbs about something inside the AU (an audio clip "completed", a section
+    "completed") without the category are cmi5 "allowed" statements: stored, never counted. (Capacitors sends
+    "completed" for each narration clip that plays to the end.)"""
+    name = CMI5_VERB.get((st.get("verb") or {}).get("id"))
+    if name is None:
+        return None
+    obj = st.get("object") or {}
+    if obj.get("id") == view.au_iri or _has_category(_context(st), CMI5_CATEGORY):
+        return name
+    return None
+
+
 def check(st, view: SessionView) -> str | None:
     """The first rule ``st`` breaks for this launch, or None. Updates ``view`` when the statement passes."""
     if not isinstance(st, dict) or not isinstance(st.get("verb"), dict) or not isinstance(st.get("object"), dict):
@@ -153,6 +169,7 @@ def check(st, view: SessionView) -> str | None:
         return "platform_verb"
     if view.terminated:
         return "after_terminated"
+    name = defined_name(st, view)
     if name:
         if obj.get("id") != view.au_iri:
             return "activity"

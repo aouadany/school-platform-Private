@@ -132,6 +132,13 @@ PROGRESSED = "http://adlnet.gov/expapi/verbs/progressed"
     ([st("initialized"), st(PROGRESSED, AU_IRI + ":section:s01"), st("completed"), st("terminated")], None),
     ([st("initialized"), st(PROGRESSED, COURSE_IRI + ":x")], None),
     ([st("completed")], "before_initialized"),
+    # an audio clip or section "completed" without the cmi5 category is an allowed statement (Capacitors, tester 2026-12-17)
+    ([st("initialized"), st("completed", AU_IRI + ":audio:s01.mp3", cmi5_cat=False),
+      st("completed", AU_IRI + ":audio:s02.mp3", cmi5_cat=False), st("completed"), st("terminated")], None),
+    # ... but with the cmi5 category it must be about the AU
+    ([st("initialized"), st("completed", AU_IRI + ":audio:s01.mp3")], "activity"),
+    # ... and the AU's own completed must carry the category
+    ([st("initialized"), st("completed", cmi5_cat=False)], "cmi5_context"),
     ([st(PROGRESSED)], "before_initialized"),
     ([st("initialized"), st("initialized")], "second_initialized"),
     ([st("initialized"), st("terminated"), st(PROGRESSED)], "after_terminated"),
@@ -318,6 +325,9 @@ async def test_full_tracked_run_through_the_content_server(client, content, fake
     # statements
     assert (await lesson.send(lesson.st("initialized", sid))).status_code == 200
     assert (await lesson.send(lesson.st(PROGRESSED, sid, AU_IRI + ":section:s01"))).status_code == 200
+    # a narration clip played to the end ("completed" about the clip, no cmi5 category) is stored and counts for nothing
+    clip = st("completed", AU_IRI + ":audio:s01.mp3", actor=lesson.actor, reg=lesson.q["registration"], sid=sid, cmi5_cat=False)
+    assert (await lesson.send(clip)).status_code == 200
     async with AsyncSessionLocal() as s:
         pc = (await s.execute(select(ProgressCourse))).scalar_one()
         assert pc.status == "in_progress" and pc.aus_counted == 1 and pc.aus_satisfied == 0
@@ -329,8 +339,9 @@ async def test_full_tracked_run_through_the_content_server(client, content, fake
         la = (await s.execute(select(Cmi5Launch))).scalar_one()
     assert pc.status == "completed" and pc.satisfied_at and pc.aus_satisfied == 1 and pc.seconds_spent == 750
     assert pa.completed_at and pa.satisfied_at and la.initialized_at and la.terminated_at
-    assert fake_lrs.verbs() == ["launched", "initialized", PROGRESSED, "completed", "satisfied", "terminated"]
-    sat = fake_lrs.statements[4]
+    assert fake_lrs.verbs() == ["launched", "initialized", PROGRESSED, "completed", "completed", "satisfied", "terminated"]
+    assert fake_lrs.statements[3]["object"]["id"].endswith(":audio:s01.mp3")  # the clip, stored as sent
+    sat = fake_lrs.statements[5]
     assert sat["object"]["id"] == COURSE_IRI and sat["object"]["definition"]["type"] == cmi5.COURSE_TYPE
     # after terminated: refused and counted for the owner
     r = await lesson.send(lesson.st(PROGRESSED, sid))

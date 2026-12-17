@@ -108,7 +108,7 @@ async def _statements(session: AsyncSession, ctx: Ctx, method: str, params: dict
             await _count_refusal(session, ctx, rule)
             await session.commit()
             return _json(403, {"error": "cmi5_rule", "rule": rule})
-        accepted.append((cmi5.CMI5_VERB.get(st["verb"].get("id")), st))
+        accepted.append((cmi5.defined_name(st, view), st))
     try:
         resp = await lrs.request(method, "statements", params={"statementId": params["statementId"]} if method == "PUT" else None,
                                  content=json.dumps(data).encode(), headers={"Content-Type": "application/json"})
