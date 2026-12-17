@@ -60,6 +60,12 @@ class FakeLrs:
             key = (q.get("activityId"), agent, q.get("registration"), q.get("stateId"))
             if request.method == "GET":
                 return httpx.Response(200, content=self.state[key]) if key in self.state else httpx.Response(404)
+            if request.method == "PUT":  # like the real LRS (SQL LRS): replacing needs If-Match / If-None-Match
+                exists = key in self.state
+                if (request.headers.get("if-none-match") == "*" and exists) or (request.headers.get("if-match") == "*" and not exists):
+                    return httpx.Response(412)
+                if exists and not ({"if-match", "if-none-match"} & set(request.headers.keys())):
+                    return httpx.Response(409)
             if request.method in ("PUT", "POST"):
                 self.state[key] = request.content
                 return httpx.Response(204)
@@ -301,6 +307,8 @@ async def test_full_tracked_run_through_the_content_server(client, content, fake
     assert r.status_code == 403
     # its own resume document works
     params = {"activityId": AU_IRI, "agent": json.dumps(lesson.actor), "registration": lesson.q["registration"], "stateId": "cmi.suspend"}
+    assert (await content.put("/xapi/activities/state", headers=lesson.auth, params=params, content=b'{"page":2}')).status_code == 204
+    # saving again replaces it (a 1.0.3 lesson sends no If-Match; the LRS would answer 409 without the platform's help)
     assert (await content.put("/xapi/activities/state", headers=lesson.auth, params=params, content=b'{"page":3}')).status_code == 204
     r = await content.get("/xapi/activities/state", headers=lesson.auth, params=params)
     assert r.status_code == 200 and r.json() == {"page": 3} and "content-security-policy" in r.headers
@@ -441,6 +449,13 @@ async def test_full_run_against_the_real_lrs(client, content):
         assert r.status_code == 200, r.text
     async with AsyncSessionLocal() as s:
         assert (await s.execute(select(ProgressCourse.status))).scalar_one() == "completed"
+    # the owner's bug of 2026-12-17: open the test again (LMS.LaunchData is written a second time) and save twice
+    again = await Lesson(content, (await launch_as(client, a, c)).json()["url"]).start()
+    assert again.q["registration"] == lesson.q["registration"]
+    params = {"activityId": AU_IRI, "agent": json.dumps(again.actor), "registration": again.q["registration"], "stateId": "cmi.suspend"}
+    for page in (b'{"page":1}', b'{"page":2}'):
+        assert (await content.put("/xapi/activities/state", headers=again.auth, params=params, content=page)).status_code == 204
+    assert (await content.get("/xapi/activities/state", headers=again.auth, params=params)).json() == {"page": 2}
     stored = await lrs.request("GET", "statements", params={"registration": lesson.q["registration"]})
     verbs = {cmi5.CMI5_VERB.get(x["verb"]["id"]) for x in stored.json()["statements"]}
     assert {"launched", "initialized", "completed", "satisfied", "terminated"} <= verbs

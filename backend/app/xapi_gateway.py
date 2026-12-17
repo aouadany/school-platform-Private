@@ -133,7 +133,10 @@ def _own_agent(params: dict, ctx: Ctx) -> bool:
 async def _forward(method: str, path: str, params: dict, body: bytes, headers: dict) -> Reply:
     keep = {k: v for k, v in headers.items() if k.lower() in ("content-type", "if-match", "if-none-match")}
     try:
-        resp = await lrs.request(method, path, params=params, content=body if method in ("PUT", "POST") else None, headers=keep)
+        if method == "PUT" and path == "activities/state":
+            resp = await lrs.put_document(path, params=params, content=body, headers=keep)
+        else:
+            resp = await lrs.request(method, path, params=params, content=body if method in ("PUT", "POST") else None, headers=keep)
     except lrs.LrsUnavailable:
         return _json(503, {"error": "tracking_unavailable"})
     return _forwarded(resp)

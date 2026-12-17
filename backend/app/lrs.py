@@ -59,10 +59,25 @@ async def send_statements(statements: list[dict]) -> None:
         raise LrsUnavailable(f"statements refused: {resp.status_code}")
 
 
+async def put_document(path: str, *, params: dict, content: bytes, headers: dict | None = None) -> httpx.Response:
+    """PUT a document (state or profile), creating or replacing it.
+
+    The LRS refuses (409) to replace an existing document unless the request says so with If-Match / If-None-Match
+    (xAPI 2.0 rule; 1.0.3 lessons usually send neither). When the caller sent neither, try "create only"
+    (If-None-Match: *) and, if the document exists (412), "replace" (If-Match: *). A caller's own header is kept as is."""
+    h = dict(headers or {})
+    if any(k.lower() in ("if-match", "if-none-match") for k in h):
+        return await request("PUT", path, params=params, content=content, headers=h)
+    resp = await request("PUT", path, params=params, content=content, headers={**h, "If-None-Match": "*"})
+    if resp.status_code == 412:
+        resp = await request("PUT", path, params=params, content=content, headers={**h, "If-Match": "*"})
+    return resp
+
+
 async def put_state(*, activity_id: str, agent: dict, registration: str, state_id: str, document: dict) -> None:
-    resp = await request("PUT", "activities/state",
-                         params={"activityId": activity_id, "agent": json.dumps(agent, separators=(",", ":")),
-                                 "registration": registration, "stateId": state_id},
-                         content=json.dumps(document).encode(), headers={"Content-Type": "application/json"})
+    resp = await put_document("activities/state",
+                              params={"activityId": activity_id, "agent": json.dumps(agent, separators=(",", ":")),
+                                      "registration": registration, "stateId": state_id},
+                              content=json.dumps(document).encode(), headers={"Content-Type": "application/json"})
     if resp.status_code != 204:
         raise LrsUnavailable(f"state refused: {resp.status_code}")
