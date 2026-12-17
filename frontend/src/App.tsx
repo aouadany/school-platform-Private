@@ -25,6 +25,7 @@ import { roleKeys } from "./auth/roles";
 import { JoinClassPage } from "./student/JoinClassPage";
 import { MyClassesPage } from "./student/MyClassesPage";
 import { MyCoursesPage } from "./student/MyCoursesPage";
+import { ClassProgressPage } from "./admin/ClassProgressPage";
 import { SchoolProvider, useSchool } from "./schools/SchoolContext";
 import { SchoolScoped } from "./schools/SchoolScoped";
 import { SchoolSwitcher } from "./schools/SchoolSwitcher";
@@ -218,6 +219,14 @@ export default function App() {
             element={
               <RequireRole roles={["owner", "school_admin", "teacher", "coordinator"]} inSchool={["school_admin", "teacher", "coordinator"]}>
                 <SchoolScoped><ClassesPage /></SchoolScoped>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/classes/:id/progress"
+            element={
+              <RequireRole roles={["owner", "school_admin", "teacher", "coordinator"]} inSchool={["school_admin", "teacher", "coordinator"]}>
+                <SchoolScoped><ClassProgressPage /></SchoolScoped>
               </RequireRole>
             }
           />

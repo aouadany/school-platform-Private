@@ -687,3 +687,36 @@ class MyCourseOut(BaseModel):
     seconds_spent: int
     last_at: datetime | None
     aus: list[MyCourseAuOut]
+
+
+# --- Group 6c: class progress ------------------------------------------------------------------------------------------
+
+class ProgressCellOut(BaseModel):
+    course_id: uuid.UUID
+    licence: Literal["live", "waiting", "ended", "none"]
+    opened: bool
+    status: str
+    aus_satisfied: int
+    aus_counted: int
+    seconds_spent: int
+    last_at: datetime | None
+
+
+class ProgressRowOut(BaseModel):
+    student_id: uuid.UUID
+    display_name: str
+    cells: list[ProgressCellOut]
+
+
+class ProgressCourseColOut(BaseModel):
+    course_id: uuid.UUID
+    title: str
+    au_count: int
+
+
+class ClassProgressOut(BaseModel):
+    """6c: the class's students x the courses that matter to the class; real progress only (never a test)."""
+    class_id: uuid.UUID
+    class_name: str
+    courses: list[ProgressCourseColOut]
+    students: list[ProgressRowOut]

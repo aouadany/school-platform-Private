@@ -213,6 +213,23 @@ export interface MyCourseAu {
   status: ProgressStatus;
   satisfied: boolean;
 }
+/** Group 6c: the Progress table of one class (real progress only, never a test). */
+export interface ProgressCell {
+  course_id: string;
+  licence: "live" | "waiting" | "ended" | "none";
+  opened: boolean;
+  status: ProgressStatus;
+  aus_satisfied: number;
+  aus_counted: number;
+  seconds_spent: number;
+  last_at: string | null;
+}
+export interface ClassProgress {
+  class_id: string;
+  class_name: string;
+  courses: { course_id: string; title: string; au_count: number }[];
+  students: { student_id: string; display_name: string; cells: ProgressCell[] }[];
+}
 export interface MyCourse {
   course_id: string;
   title: string;
@@ -614,6 +631,7 @@ export const api = {
       request<ClassRow[]>("GET", `/api/schools/${schoolId}/classes${qs({
         include_archived: opts.archived ? "true" : "", teacher_id: opts.teacherId ?? "" })}`),
     get: (schoolId: string, id: string) => request<ClassDetail>("GET", `/api/schools/${schoolId}/classes/${id}`),
+    progress: (schoolId: string, id: string) => request<ClassProgress>("GET", `/api/schools/${schoolId}/classes/${id}/progress`),
     create: (schoolId: string, body: ClassInput) => request<ClassDetail>("POST", `/api/schools/${schoolId}/classes`, body),
     edit: (schoolId: string, id: string, patch: { name?: string; grade?: string | null; subject?: string | null; archived?: boolean }) =>
       request<ClassDetail>("PATCH", `/api/schools/${schoolId}/classes/${id}`, patch),
