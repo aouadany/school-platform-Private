@@ -307,3 +307,19 @@ async def test_students_imported_into_a_licensed_class_get_licences_then_wait(cl
     assert r.status_code == 200, r.text
     v = (await view(client, w)).json()
     assert sorted(states(v).values()) == ["live", "waiting"] and "Ivo Three" not in states(v)  # 7B is not licensed
+
+
+async def test_the_class_page_says_what_the_class_is_licensed_for_and_who_waits(client):
+    w = await world(student_seats=2)
+    await grant(client, w)
+    await add(client, w, w["c7a"], w["s"][0], w["s"][1], w["s"][2])
+    page = f"{base(w)}/classes/{w['c7a']}"
+    assert (await client.get(page, headers=await h(client))).json()["licensed_for"] == []
+    await class_on(client, w, w["c7a"])
+    r = await client.post(f"{page}/students", headers=await h(client), json={"student_ids": [str(w["s"][3].id)]})
+    assert r.json()["licensed_for"] == [{"course_id": str(w["course"].id), "title": w["course"].title, "waiting": 2}]
+    # a student of the class sees the class, never the licence line (nor the other students)
+    r = await client.get(page, headers=bearer(await token_for(client, "s0.a@example.test")))
+    assert r.status_code == 200 and r.json()["licensed_for"] is None
+    # another class is not licensed
+    assert (await client.get(f"{base(w)}/classes/{w['c7b']}", headers=await h(client))).json()["licensed_for"] == []

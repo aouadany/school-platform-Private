@@ -54,12 +54,13 @@ export function ClassPage() {
     };
   }, [schoolId, id, show]);
 
-  async function act(run: () => Promise<ClassDetail>, after?: () => void) {
+  async function act(run: () => Promise<ClassDetail>, after?: (c: ClassDetail) => void) {
     setError(null);
     setSaved(false);
     try {
-      show(await run());
-      after?.();
+      const c = await run();
+      show(c);
+      after?.(c);
     } catch (e) {
       setError(classErrorKey(e));
     }
@@ -110,6 +111,12 @@ export function ClassPage() {
         {cls.grade || cls.subject ? " — " : ""}
         {t("classes.teachers")}: {cls.teachers.length ? cls.teachers.map((x) => x.display_name).join(", ") : t("classes.noTeachers")}
       </p>
+      {cls.licensed_for && cls.licensed_for.length > 0 && (
+        <p>
+          {t("classes.detail.licensedFor")}{" "}
+          {cls.licensed_for.map((c) => (c.waiting > 0 ? t("classes.detail.licensedWaiting", { title: c.title, count: c.waiting }) : c.title)).join(", ")}
+        </p>
+      )}
       {error && <p role="alert" style={{ color: "var(--sp-danger)" }}>{t(error)}</p>}
       {cls.archived && <p role="status">{t("classes.detail.archivedNote")}</p>}
 
@@ -204,9 +211,13 @@ export function ClassPage() {
                 <li key={s.id}>
                   {s.display_name}{s.username ? ` (${s.username})` : ""}{" "}
                   <SpButton variant="tertiary" aria-label={t("classes.detail.addNamed", { name: s.display_name })}
-                    onClick={() => act(() => api.classes.addStudents(sid, id, [s.id]), () => {
+                    onClick={() => act(() => api.classes.addStudents(sid, id, [s.id]), (after) => {
                       setFound((prev) => (prev ?? []).filter((x) => x.id !== s.id));
-                      setNotice(t("classes.detail.added", { name: s.display_name }));
+                      // 5d: the class is licensed but no seat was free, so the student joined the waiting line.
+                      const before = new Map((cls.licensed_for ?? []).map((c) => [c.course_id, c.waiting]));
+                      const full = (after.licensed_for ?? []).filter((c) => c.waiting > (before.get(c.course_id) ?? 0)).map((c) => c.title);
+                      setNotice(t("classes.detail.added", { name: s.display_name })
+                        + (full.length ? ` ${t("classes.detail.addedWaiting", { name: s.display_name, courses: full.join(", ") })}` : ""));
                     })}>
                     {t("admin.roles.addSubmit")}
                   </SpButton>

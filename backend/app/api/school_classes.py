@@ -20,6 +20,7 @@ from app import classes as rules
 from app import licences, people
 from app.api.schemas import (
     AssignTeachersIn,
+    ClassCourseOut,
     ClassDetailOut,
     ClassIn,
     ClassOut,
@@ -43,7 +44,9 @@ NAME_TAKEN = "a class with this name already exists in this school"
 async def _detail(session: AsyncSession, actor: Actor, acc: rules.ClassAccess) -> ClassDetailOut:
     base = (await rules.class_outs(session, actor, [acc.cls]))[0]
     students = await rules.roster(session, actor, acc) if acc.can_roster else None
-    return ClassDetailOut(**base.model_dump(), students=students)
+    licensed = ([ClassCourseOut(course_id=c, title=t, waiting=n) for c, t, n in await licences.class_courses(session, acc.cls.id)]
+                if acc.can_roster else None)
+    return ClassDetailOut(**base.model_dump(), students=students, licensed_for=licensed)
 
 
 async def _members(session: AsyncSession, actor: Actor, ids: list[uuid.UUID], role: str) -> None:

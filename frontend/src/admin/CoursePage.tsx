@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 
-import { api, type ContentCourseDetail, type ContentGrant, type ContentVersion, type SchoolRow } from "../shared/api";
+import { api, type ContentCourseDetail, type ContentGrant, type ContentVersion, type SchoolRow, type SeatsBody } from "../shared/api";
 import { Modal } from "../shared/Modal";
 import { SpBadge, SpButton, SpCard, SpInput, SpSelect } from "../shared/primitives";
 import { endInput, endIso, lastDay, startInput, startIso, todayInput } from "./contentDates";
@@ -30,6 +30,7 @@ export function CoursePage() {
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [granting, setGranting] = useState(false);
   const [editing, setEditing] = useState<ContentGrant | null>(null);
+  const [seating, setSeating] = useState<ContentGrant | null>(null);
   const [previewing, setPreviewing] = useState<ContentVersion | null>(null);
 
   const show = useCallback((c: ContentCourseDetail) => {
@@ -205,6 +206,7 @@ export function CoursePage() {
                 <th scope="col" style={CELL}>{t("content.grants.school")}</th>
                 <th scope="col" style={CELL}>{t("content.grants.from")}</th>
                 <th scope="col" style={CELL}>{t("content.grants.until")}</th>
+                <th scope="col" style={CELL}>{t("content.grants.seats")}</th>
                 <th scope="col" style={CELL}>{t("content.course.state")}</th>
                 <th scope="col" style={CELL}>{t("content.course.actions")}</th>
               </tr>
@@ -218,6 +220,7 @@ export function CoursePage() {
                   </td>
                   <td style={CELL}>{day(g.starts_at)}</td>
                   <td style={CELL}>{g.ends_at ? day(lastDay(g.ends_at)) : t("content.grants.noEnd")}</td>
+                  <td style={CELL}><SeatNumbers grant={g} /></td>
                   <td style={CELL}>
                     <SpBadge tone={g.live ? "success" : g.status === "revoked" ? "neutral" : "warning"}>{grantState(g)}</SpBadge>
                   </td>
@@ -227,6 +230,10 @@ export function CoursePage() {
                         <SpButton variant="tertiary" disabled={busy} onClick={() => setEditing(g)}
                           aria-label={t("content.grants.changeNamed", { school: g.school_name })}>
                           {t("content.grants.change")}
+                        </SpButton>
+                        <SpButton variant="tertiary" disabled={busy} onClick={() => setSeating(g)}
+                          aria-label={t("content.grants.changeSeatsNamed", { school: g.school_name })}>
+                          {t("content.grants.changeSeats")}
                         </SpButton>
                         <SpButton variant="tertiary" disabled={busy} onClick={() => setConfirm({ kind: "revoke", grant: g })}
                           aria-label={t("content.grants.revokeNamed", { school: g.school_name })}>
@@ -306,6 +313,18 @@ export function CoursePage() {
         }}
         errorText={editing && error ? t(error) : null}
       />
+      <SeatsDialog
+        grant={seating}
+        onClose={() => setSeating(null)}
+        onSave={async (body) => {
+          const g = seating;
+          if (!g) return false;
+          const ok = await run(() => api.content.changeGrant(g.id, body), t("content.grants.seatsChangedNow", { school: g.school_name }));
+          if (ok) setSeating(null);
+          return ok;
+        }}
+        errorText={seating && error ? t(error) : null}
+      />
     </main>
   );
 }
@@ -355,11 +374,12 @@ function GrantDialog({ open, schoolsToSkip, onClose, onSave, errorText }: {
   open: boolean;
   schoolsToSkip: Set<string>;
   onClose: () => void;
-  onSave: (body: { school_id: string; starts_at: string; ends_at: string | null }) => Promise<boolean>;
+  onSave: (body: { school_id: string; starts_at: string; ends_at: string | null } & SeatsBody) => Promise<boolean>;
   errorText: string | null;
 }) {
   const { t } = useTranslation();
   const [schools, setSchools] = useState<SchoolRow[]>([]);
+  const [seats, setSeats] = useState({ student: "", teacher: "" });
   const [schoolId, setSchoolId] = useState("");
   const [start, setStart] = useState(todayInput());
   const [end, setEnd] = useState("");
@@ -370,6 +390,7 @@ function GrantDialog({ open, schoolsToSkip, onClose, onSave, errorText }: {
     setSchoolId("");
     setStart(todayInput());
     setEnd("");
+    setSeats({ student: "", teacher: "" });
     setLocal(null);
     api.schools.listAll().then(setSchools).catch(() => setSchools([]));
   }, [open]);
@@ -381,8 +402,10 @@ function GrantDialog({ open, schoolsToSkip, onClose, onSave, errorText }: {
     const period = periodBody(start, end);
     if (!schoolId) return setLocal(t("content.grants.chooseSchool"));
     if (!period) return setLocal(t("content.course.error.badPeriod"));
+    const seatsBody = seatsFromInputs(seats);
+    if (!seatsBody) return setLocal(t("content.grants.badSeats"));
     setLocal(null);
-    await onSave({ school_id: schoolId, ...period });
+    await onSave({ school_id: schoolId, ...period, ...seatsBody });
   }
 
   return (
@@ -400,6 +423,7 @@ function GrantDialog({ open, schoolsToSkip, onClose, onSave, errorText }: {
           {schools.length > 0 && choices.length === 0 && <small>{t("content.grants.allGranted")}</small>}
         </div>
         <Period idPrefix="grant" start={start} end={end} setStart={setStart} setEnd={setEnd} />
+        <SeatFields idPrefix="grant" seats={seats} setSeats={setSeats} />
         {(local || errorText) && <p role="alert" style={{ color: "var(--sp-danger)" }}>{local ?? errorText}</p>}
         <div>
           <SpButton type="submit">{t("content.grants.giveSubmit")}</SpButton>
@@ -443,6 +467,106 @@ function DatesDialog({ grant, onClose, onSave, errorText }: {
         {(local || errorText) && <p role="alert" style={{ color: "var(--sp-danger)" }}>{local ?? errorText}</p>}
         <div>
           <SpButton type="submit">{t("content.grants.saveDates")}</SpButton>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** "Students 12 / 30 · 2 waiting" and "Teachers 1 / 3": numbers only, never names (owner answer D). */
+function SeatNumbers({ grant }: { grant: ContentGrant }) {
+  const { t } = useTranslation();
+  const of = (used: number, seats: number | null) =>
+    seats === null ? t("content.grants.usedUnlimited", { used }) : t("content.grants.usedOf", { used, seats });
+  return (
+    <span style={{ display: "grid", gap: 2 }}>
+      <span>{t("content.grants.studentsLine", { numbers: of(grant.students_used, grant.student_seats) })}</span>
+      {grant.students_waiting > 0 && <span>{t("content.grants.waiting", { count: grant.students_waiting })}</span>}
+      <span>{t("content.grants.teachersLine", { numbers: of(grant.teachers_used, grant.teacher_seats) })}</span>
+    </span>
+  );
+}
+
+type SeatInputs = { student: string; teacher: string };
+
+/** Empty = unlimited. Returns null when a field is not a whole number from 0 to 100000. */
+function seatsFromInputs(v: SeatInputs): SeatsBody | null {
+  const one = (x: string): number | null | undefined => {
+    const s = x.trim();
+    if (s === "") return null;
+    if (!/^\d+$/.test(s)) return undefined;
+    const n = Number(s);
+    return n <= 100000 ? n : undefined;
+  };
+  const student_seats = one(v.student);
+  const teacher_seats = one(v.teacher);
+  if (student_seats === undefined || teacher_seats === undefined) return null;
+  return { student_seats, teacher_seats };
+}
+
+function SeatFields({ idPrefix, seats, setSeats }: { idPrefix: string; seats: SeatInputs; setSeats: (v: SeatInputs) => void }) {
+  const { t } = useTranslation();
+  return (
+    <fieldset style={{ display: "grid", gap: 12, border: "none", padding: 0, margin: 0 }}>
+      <legend>{t("content.grants.seats")}</legend>
+      <small id={`${idPrefix}-seats-help`}>{t("content.grants.seatsHelp")}</small>
+      {(["student", "teacher"] as const).map((k) => (
+        <div className="field" key={k}>
+          <label htmlFor={`${idPrefix}-${k}-seats`}>{t(k === "student" ? "content.grants.studentSeats" : "content.grants.teacherSeats")}</label>
+          <SpInput id={`${idPrefix}-${k}-seats`} inputMode="numeric" value={seats[k]} aria-describedby={`${idPrefix}-seats-help`}
+            placeholder={t("content.grants.unlimited")} onChange={(e) => setSeats({ ...seats, [k]: e.target.value })} />
+        </div>
+      ))}
+    </fieldset>
+  );
+}
+
+function SeatsDialog({ grant, onClose, onSave, errorText }: {
+  grant: ContentGrant | null;
+  onClose: () => void;
+  onSave: (body: SeatsBody) => Promise<boolean>;
+  errorText: string | null;
+}) {
+  const { t } = useTranslation();
+  const [seats, setSeats] = useState<SeatInputs>({ student: "", teacher: "" });
+  const [local, setLocal] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!grant) return;
+    setSeats({ student: grant.student_seats?.toString() ?? "", teacher: grant.teacher_seats?.toString() ?? "" });
+    setLocal(null);
+  }, [grant]);
+
+  const body = seatsFromInputs(seats);
+  // Licences that end if this is saved: the newest ones, beyond the new number (owner answer A).
+  const over = (used: number, n: number | null | undefined) => (n === null || n === undefined ? 0 : Math.max(0, used - n));
+  const endStudents = grant && body ? over(grant.students_used, body.student_seats) : 0;
+  const endTeachers = grant && body ? over(grant.teachers_used, body.teacher_seats) : 0;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!body) return setLocal(t("content.grants.badSeats"));
+    setLocal(null);
+    await onSave(body);
+  }
+
+  return (
+    <Modal open={grant !== null} onClose={onClose} title={t("content.grants.changeSeatsNamed", { school: grant?.school_name })}
+      footer={<SpButton variant="secondary" onClick={onClose}>{t("dialog.cancel")}</SpButton>}>
+      <form onSubmit={submit} style={{ display: "grid", gap: 12 }}>
+        {grant && <p><SeatNumbers grant={grant} /></p>}
+        <SeatFields idPrefix="seats" seats={seats} setSeats={setSeats} />
+        {(endStudents > 0 || endTeachers > 0) && (
+          <p role="note" style={{ background: "var(--sp-warning-bg)", padding: "8px 12px", borderRadius: 8 }}>
+            <strong>{t("content.grants.reduceTitle")}</strong>{" "}
+            {endStudents > 0 && t("content.grants.reduceStudents", { count: endStudents })}{" "}
+            {endTeachers > 0 && t("content.grants.reduceTeachers", { count: endTeachers })}{" "}
+            {t("content.grants.reduceNotice")}
+          </p>
+        )}
+        {(local || errorText) && <p role="alert" style={{ color: "var(--sp-danger)" }}>{local ?? errorText}</p>}
+        <div>
+          <SpButton type="submit">{t("content.grants.saveSeats")}</SpButton>
         </div>
       </form>
     </Modal>

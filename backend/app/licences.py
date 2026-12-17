@@ -28,7 +28,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import CodedError
 from app.models import (
-    Class, ClassStudent, ContentClassLicence, ContentEvent, ContentGrant, ContentLicence, ContentLicenceNotice, Membership,
+    Class, ClassStudent, ContentClassLicence, ContentCourse, ContentEvent, ContentGrant, ContentLicence, ContentLicenceNotice,
+    Membership,
 )
 
 ROLES = ("student", "teacher")
@@ -333,3 +334,19 @@ async def has_live(session: AsyncSession, grant_id: uuid.UUID, user_id: uuid.UUI
     return (await session.execute(select(ContentLicence.id).where(
         ContentLicence.grant_id == grant_id, ContentLicence.user_id == user_id, ContentLicence.role == role,
         ContentLicence.state == "live"))).first() is not None
+
+
+async def class_courses(session: AsyncSession, class_id: uuid.UUID) -> list[tuple[uuid.UUID, str, int]]:
+    """The courses this class is licensed for now: (course id, title, students of THIS class in the waiting line).
+    Shown on the class page to the people who see its students (the class page line "Licensed for")."""
+    waiting = (select(ContentLicence.class_licence_id, func.count().label("n")).where(ContentLicence.state == "waiting")
+               .group_by(ContentLicence.class_licence_id)).subquery()
+    rows = await session.execute(
+        select(ContentCourse.id, ContentCourse.title, waiting.c.n)
+        .select_from(ContentClassLicence)
+        .join(ContentGrant, ContentGrant.id == ContentClassLicence.grant_id)
+        .join(ContentCourse, ContentCourse.id == ContentGrant.course_id)
+        .outerjoin(waiting, waiting.c.class_licence_id == ContentClassLicence.id)
+        .where(ContentClassLicence.class_id == class_id, ContentClassLicence.ended_at.is_(None), ContentGrant.status == "active")
+        .order_by(func.lower(ContentCourse.title)))
+    return [(cid, title, n or 0) for cid, title, n in rows.all()]

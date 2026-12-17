@@ -311,9 +311,17 @@ class RosterRowOut(TeacherOut):
     can_reset: bool = False  # may the person looking reset THIS student's password (same rule the reset route enforces)
 
 
+class ClassCourseOut(BaseModel):
+    """5d: a course this class is licensed for, and how many of its students wait for a seat."""
+    course_id: uuid.UUID
+    title: str
+    waiting: int
+
+
 class ClassDetailOut(ClassOut):
     # None for a student: a student sees the class and its teachers, never the other students.
     students: list[RosterRowOut] | None = None
+    licensed_for: list[ClassCourseOut] | None = None  # 5d: None for a student
 
 
 class StudentChoiceOut(BaseModel):

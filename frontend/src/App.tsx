@@ -12,6 +12,7 @@ import { ClassesPage } from "./admin/ClassesPage";
 import { ContentPage } from "./admin/ContentPage";
 import { CoursePage } from "./admin/CoursePage";
 import { ImportPage } from "./admin/ImportPage";
+import { LicencesPage } from "./admin/LicencesPage";
 import { MyTeachersPage } from "./admin/MyTeachersPage";
 import { OurContentPage } from "./admin/OurContentPage";
 import { SchoolSettingsPage } from "./admin/SchoolSettingsPage";
@@ -174,6 +175,14 @@ export default function App() {
             element={
               <RequireRole roles={["owner", "school_admin", "teacher"]} inSchool={["school_admin", "teacher"]}>
                 <SchoolScoped><OurContentPage /></SchoolScoped>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/our-content/:courseId/licences"
+            element={
+              <RequireRole roles={["school_admin"]} inSchool={["school_admin"]}>
+                <SchoolScoped><LicencesPage /></SchoolScoped>
               </RequireRole>
             }
           />

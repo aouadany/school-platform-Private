@@ -194,6 +194,30 @@ describe("One class", () => {
     expect(screen.getByText("Kit Kid was added.")).toBeTruthy();
   });
 
+  it("5d: shows the courses the class is licensed for, and says when an added student waits for a seat", async () => {
+    const waves = (waiting: number) => [{ course_id: "w", title: "Waves", waiting }, { course_id: "o", title: "Optics", waiting: 0 }];
+    reply = (m, u) => {
+      if (m === "GET" && u === "/api/schools/s1/classes/c1") return json(200, detail({ licensed_for: waves(1) }));
+      if (u.startsWith("/api/schools/s1/classes/c1/addable-students")) return json(200, [{ id: "k9", display_name: "Kit Kid", username: "kit.kid" }]);
+      if (m === "POST" && u === "/api/schools/s1/classes/c1/students") return json(200, detail({ licensed_for: waves(2) }));
+      return undefined;
+    };
+    at("/classes/c1");
+    expect(await screen.findByText(/Licensed for: Waves \(1 student waiting for a seat\), Optics/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Find a student by name/), { target: { value: "kit" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add Kit Kid" }));
+    expect((await screen.findByText(/Kit Kid was added\./)).textContent)
+      .toBe("Kit Kid was added. No seat was free for Waves: Kit Kid is on the waiting line and gets the next free seat.");
+  });
+
+  it("5d: no licence line when the class has none", async () => {
+    reply = (m, u) => (m === "GET" && u === "/api/schools/s1/classes/c1" ? json(200, detail({ licensed_for: [] })) : undefined);
+    at("/classes/c1");
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByText(/Licensed for/)).toBeNull();
+  });
+
   it("the reset dialog posts to the class route, shows a generated password once, and accepts a typed one", async () => {
     state.roles = ["teacher"];
     reply = (m, u, body) => {
