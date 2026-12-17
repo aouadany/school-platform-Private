@@ -658,3 +658,32 @@ class RefusalOut(BaseModel):
     count: int
     first_seen_at: datetime
     last_seen_at: datetime
+
+
+class MyCourseAuOut(BaseModel):
+    """Group 6b: one activity of a course with several, for the student who opens it."""
+    position: int
+    title: str
+    status: str
+    satisfied: bool
+
+
+class MyCourseOut(BaseModel):
+    """Group 6b: a course on a student's "My courses": their licence state and their OWN progress. Nothing about seats,
+    other students or the school's grant beyond the dates the course can be used."""
+    course_id: uuid.UUID
+    title: str
+    subject: str | None
+    grade: str | None
+    chapter: str | None
+    language: str | None
+    state: str  # open / not_available / waiting / ended
+    waiting_position: int | None
+    available_from: datetime
+    available_until: datetime | None
+    status: str
+    aus_satisfied: int
+    aus_counted: int
+    seconds_spent: int
+    last_at: datetime | None
+    aus: list[MyCourseAuOut]

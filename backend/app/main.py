@@ -11,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from app import cmi5_launch, content_packages
-from app.api import admin, admin_content, auth, school_classes, school_content, school_import, school_joins, school_licences, school_people, schools, xapi
+from app.api import admin, admin_content, auth, my_courses, school_classes, school_content, school_import, school_joins, school_licences, school_people, schools, xapi
 from app.db import AsyncSessionLocal
 from app.api.errors import CodedError
 from app.api.security import enforce_password_change_required
@@ -87,6 +87,7 @@ def create_app() -> FastAPI:
     app.include_router(school_content.router)
     app.include_router(school_licences.router)
     app.include_router(school_joins.student_router)
+    app.include_router(my_courses.router)
     app.include_router(xapi.router)
     return app
 
