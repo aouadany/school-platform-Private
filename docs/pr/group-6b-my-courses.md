@@ -37,6 +37,9 @@ Branch: `work/group-6b-students` (on top of main after 6a, PR 12). Plan: docs/GR
 - Real check on the laptop: Sam Student got a licence on School A's live Capacitors grant. His real launch of the real package (started through `open_course`, opened in the browser, completion and exit by the lesson's own calls) gave a real registration, progress Completed 1 of 1, **0 new refusals** and no test mark in the LRS.
 - Rules I chose: DECISIONS "6b".
 
+## Fixed after the tester's run (2026-12-17)
+- A student who never opened a course saw "You no longer have this course. Your work is kept." because of an ended licence on an OLD, revoked grant. An ended licence is now listed only when the student opened that course (DECISIONS "6b FIX"). Tested; the tester's other items passed (phone width not reached: tool limit).
+
 ## Not in this PR
 - The teacher's Progress tab on the class page, "rebuild progress from the LRS", and the official cmi5 test run (CATAPULT) are 6c.
 - A student "start over" is not in group 6 (plan decision 8).
