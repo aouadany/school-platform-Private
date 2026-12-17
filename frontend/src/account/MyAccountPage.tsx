@@ -9,7 +9,7 @@ import { api } from "../shared/api";
 import { SpButton, SpCard, SpInput } from "../shared/primitives";
 
 /** My account, for every role: name, email, username and the link to Change password. Staff edit their own name here;
- *  a student's name is changed by an admin. Source idea: learnstick e820849e frontend/src/account/MyAccountPage.tsx. */
+ *  a student's name is changed by an admin. Adapted from the reuse source (provenance table in docs/). */
 export function MyAccountPage() {
   const { t } = useTranslation();
   const { user, setUser } = useAuth();

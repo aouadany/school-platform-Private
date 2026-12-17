@@ -1,5 +1,5 @@
 """Test isolation: a dedicated test database, built by the REAL migrations (so every run proves the migration), emptied
-between tests. Source idea: learnstick e820849e backend/tests/conftest.py (rewritten: no vector search, no book fixtures).
+between tests. Adapted from the reuse source (rewritten; provenance table in docs/).
 
 The test database is never the development database: its name is fixed here and the URL is rewritten before the app
 imports. Test secrets are generated per run; nothing secret is written in this file."""
@@ -23,6 +23,10 @@ if not os.environ.get("SECRET_KEY"):
     os.environ["SECRET_KEY"] = secrets.token_hex(32)
 os.environ.setdefault("SESSION_COOKIE_SECURE", "false")
 os.environ["APP_ENV"] = "test"
+# Packages are stored in a throw-away folder in the tests, never in the development store.
+import tempfile  # noqa: E402
+
+os.environ["CONTENT_STORE_DIR"] = tempfile.mkdtemp(prefix="content-store-test-")
 
 # Imported after the environment is set (the engine reads DATABASE_URL at import).
 from httpx import ASGITransport, AsyncClient  # noqa: E402
@@ -55,8 +59,11 @@ def _database():
 @pytest_asyncio.fixture(autouse=True)
 async def _clean():
     yield
+    import shutil
+    for entry in os.scandir(os.environ["CONTENT_STORE_DIR"]):  # the package store starts empty in every test
+        shutil.rmtree(entry.path, ignore_errors=True)
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE auth_rate_limits, password_events, parent_links, class_students, class_teachers, classes, coordinator_teachers, membership_events, memberships, "
+        await conn.execute(text("TRUNCATE content_events, content_grants, content_versions, content_courses, auth_rate_limits, password_events, parent_links, class_students, class_teachers, classes, coordinator_teachers, membership_events, memberships, "
                                 "school_assets, schools, sessions, users CASCADE"))
 
 

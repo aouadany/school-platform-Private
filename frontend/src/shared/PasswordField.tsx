@@ -3,8 +3,8 @@ import { useTranslation } from "react-i18next";
 
 import { SpInput } from "./primitives";
 
-/** A password input with a show/hide button, opt-in per field. Source idea: learnstick e820849e
- *  frontend/src/shared/PasswordField.tsx (rewritten: a text button, no emoji, state written in words). */
+/** A password input with a show/hide button, opt-in per field. Adapted from the reuse source
+ *  (rewritten: a text button, no emoji, state written in words; provenance table in docs/). */
 export function PasswordField({ label, ...rest }: { label: string } & Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
   const { t } = useTranslation();
   const [shown, setShown] = useState(false);

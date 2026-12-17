@@ -1,6 +1,5 @@
 """Structural guards: one migration head, no drift between models and migrations, every route guarded or on the reviewed
-public list, the seed command, and the brand scan. Adapted from learnstick e820849e tests: test_migration_single_head,
-test_route_guard_coverage, test_permission_matrix, test_seed_production_guard (rewritten)."""
+public list, the seed command, and the brand scan. Adapted from the reuse source's tests (rewritten; provenance table in docs/)."""
 import os
 import re
 import subprocess
@@ -125,5 +124,5 @@ def test_no_brand_words_in_the_backend():
             if p == this or not f.endswith((".py", ".txt", ".ini", ".mako", ".md")):
                 continue
             for n, line in enumerate(open(p, encoding="utf8"), 1):
-                if banned.search(line) and "Source:" not in line and "learnstick e820849e" not in line.lower():
+                if banned.search(line):
                     raise AssertionError(f"{p}:{n}: {line.strip()[:100]}")

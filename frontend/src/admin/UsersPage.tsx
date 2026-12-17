@@ -39,8 +39,8 @@ interface Props {
 
 /** People of one school (or, for the owner, everybody): list, create (the temporary password is shown ONCE), reset
  *  password, turn off, Link a child, Edit roles. What each button does is limited by the server; the screen only hides
- *  what the person could not do. Source idea: learnstick e820849e frontend/src/admin/UsersPage.tsx + ResetPasswordModal.tsx
- *  (rewritten, much smaller). */
+ *  what the person could not do. Adapted from the reuse source
+ *  (rewritten, much smaller; provenance table in docs/). */
 export function UsersPage({ schoolId, myRoles, schools = [] }: Props) {
   const { t, i18n } = useTranslation();
   const api = useMemo(() => peopleApi(schoolId), [schoolId]);

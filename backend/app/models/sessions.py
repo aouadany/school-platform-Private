@@ -1,4 +1,4 @@
-"""Persistent-login sessions (refresh tokens). Source: learnstick e820849e backend/app/models/sessions.py.
+"""Persistent-login sessions (refresh tokens). Adapted from the reuse source (provenance table in docs/).
 
 A session is the long-lived, revocable half of sign-in: the client holds only an opaque refresh token in an HttpOnly
 cookie; the server stores its hash. Rotation, reuse detection and expiry live in app/sessions.py."""

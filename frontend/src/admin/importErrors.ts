@@ -23,6 +23,21 @@ export function importErrorKey(err: unknown): string {
   return authErrorKey(err);
 }
 
+const BY_CONTENT_CODE: Record<string, string> = {
+  package_too_big: "content.error.packageTooBig",
+  upload_not_found: "content.error.uploadNotFound",
+  content_conflict: "content.error.conflict",
+};
+
+/** Plain-language key for a failed content request (never the server's own text). */
+export function contentErrorKey(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.code && BY_CONTENT_CODE[err.code]) return BY_CONTENT_CODE[err.code];
+    if (err.status === 403 || err.status === 404) return "admin.users.notAllowed";
+  }
+  return "content.error.generic";
+}
+
 /** The columns named by `import_missing_columns` (the server's detail is a comma list of column ids). */
 export function missingColumns(err: unknown): string {
   return err instanceof ApiError && err.code === "import_missing_columns" ? err.detail : "";

@@ -1,4 +1,4 @@
-"""Async SQLAlchemy engine and session. Source: learnstick e820849e backend/app/db.py (simplified: one pool,
+"""Async SQLAlchemy engine and session. Adapted from the reuse source (simplified: one pool,
 no vector search path, no worker pool)."""
 import os
 

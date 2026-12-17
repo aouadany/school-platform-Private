@@ -9,6 +9,7 @@ import { ChangePasswordPage } from "./account/ChangePasswordPage";
 import { MyAccountPage } from "./account/MyAccountPage";
 import { ClassPage } from "./admin/ClassPage";
 import { ClassesPage } from "./admin/ClassesPage";
+import { ContentPage } from "./admin/ContentPage";
 import { ImportPage } from "./admin/ImportPage";
 import { MyTeachersPage } from "./admin/MyTeachersPage";
 import { SchoolSettingsPage } from "./admin/SchoolSettingsPage";
@@ -87,6 +88,7 @@ function Shell() {
             <strong>{current?.name ?? t("brand")}</strong>
           </Link>
           {owner && <Link to="/admin/schools">{t("admin.schools.title")}</Link>}
+          {owner && <Link to="/admin/content">{t("nav.content")}</Link>}
           {people && <Link to="/people">{t("admin.users.title")}</Link>}
           {coordinator && <Link to="/my-teachers">{t("nav.myTeachers")}</Link>}
           {classesNav && <Link to="/classes">{t("nav.classes")}</Link>}
@@ -144,6 +146,14 @@ export default function App() {
             element={
               <RequireRole roles={["owner"]}>
                 <SchoolsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/content"
+            element={
+              <RequireRole roles={["owner"]}>
+                <ContentPage />
               </RequireRole>
             }
           />

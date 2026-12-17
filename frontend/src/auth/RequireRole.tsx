@@ -7,8 +7,8 @@ import { useAuth } from "./AuthContext";
 import { hasAnyRole } from "./roles";
 
 /** Guard for a page. Not signed in -> the sign-in page. A person who must choose a new password is sent there before
- *  anything else. A wrong role gets the "not allowed" page (the server refuses the data anyway). Source idea:
- *  learnstick e820849e frontend/src/auth/RequireRole.tsx (rewritten). */
+ *  anything else. A wrong role gets the "not allowed" page (the server refuses the data anyway). Adapted from the
+ *  reuse source (rewritten; provenance table in docs/). */
 export function RequireRole({ roles, inSchool, children }: { roles?: string[]; inSchool?: string[]; children: ReactNode }) {
   const { status, user } = useAuth();
   const school = useSchoolMaybe();

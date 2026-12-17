@@ -10,8 +10,8 @@ import { SpButton, SpCard } from "../shared/primitives";
 
 export const MIN_PASSWORD_LENGTH = 10;
 
-/** Self-service password change; also where a person with a temporary password is sent first. Source idea: learnstick
- *  e820849e frontend/src/account/ChangePasswordPage.tsx (rewritten). */
+/** Self-service password change; also where a person with a temporary password is sent first. Adapted from the reuse source
+ *  (rewritten; provenance table in docs/). */
 export function ChangePasswordPage() {
   const { t } = useTranslation();
   const { user, reload } = useAuth();

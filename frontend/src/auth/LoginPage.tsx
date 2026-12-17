@@ -9,8 +9,8 @@ import { ThemeSwitcher } from "../shared/ThemeSwitcher";
 import { useAuth } from "./AuthContext";
 import { authErrorKey } from "./errors";
 
-/** Sign-in screen: an email or (for a student without one) a username, and a password. Source idea: learnstick e820849e
- *  frontend/src/auth/LoginPage.tsx (rewritten). No demo credentials are ever prefilled. */
+/** Sign-in screen: an email or (for a student without one) a username, and a password. Adapted from the reuse source
+ *  (rewritten; provenance table in docs/). No demo credentials are ever prefilled. */
 export function LoginPage() {
   const { t } = useTranslation();
   const { signIn, user } = useAuth();

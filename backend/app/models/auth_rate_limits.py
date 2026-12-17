@@ -1,4 +1,4 @@
-"""Failed-password counters. Source: learnstick e820849e backend/app/models/auth_rate_limits.py.
+"""Failed-password counters. Adapted from the reuse source (provenance table in docs/).
 
 One row per (bucket, hashed key, fixed window). key_hash is the SHA-256 of the identifier, never the raw e-mail or IP."""
 from datetime import datetime

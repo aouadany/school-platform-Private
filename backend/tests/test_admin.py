@@ -1,6 +1,6 @@
 """Owner-only, platform-wide actions: see everybody, reset or turn off any account, give a role in ANY school, and what a
 parent sees. Creating people, roles and parent links inside a school are in test_school_people.py.
-Adapted from learnstick e820849e tests: test_admin_users, test_accounts_fix_2026_12_04, test_must_change_password_mint_sites."""
+Adapted from the reuse source's tests (provenance table in docs/)."""
 from sqlalchemy import select
 
 from app.db import AsyncSessionLocal

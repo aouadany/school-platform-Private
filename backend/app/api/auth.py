@@ -1,5 +1,5 @@
 """Auth endpoints: password login -> JWT, the current-user probe, the refresh/logout flow and change-password.
-Source: learnstick e820849e backend/app/api/auth.py, adapted (no schools, no SSO, no role switching yet).
+Adapted from the reuse source (no schools, no SSO, no role switching yet; provenance table in docs/).
 
 The access token is a short-lived JWT bound to a rotating refresh session (app/sessions.py) by its ``sid`` claim. EVERY
 login opens a session; "remember me" decides only whether the cookie is persistent. ``/refresh`` trades the cookie for a

@@ -1,4 +1,4 @@
-"""Excel / CSV import of students and teachers (group 4c). Source: learnstick e820849e imports/roster_v2.py, rewritten for our
+"""Excel / CSV import of students and teachers (group 4c). Adapted from the reuse source (provenance table in docs/), rewritten for our
 model (memberships per school, classes, temporary passwords).
 
 Two steps, and nothing is written in the first:

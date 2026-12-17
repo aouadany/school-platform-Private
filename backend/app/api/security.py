@@ -1,5 +1,5 @@
 """Sign-in security: argon2 password hashing, short-lived JWT access tokens bound to a refresh session, and the role
-guards. Source: learnstick e820849e backend/app/api/security.py, adapted: this project's six roles, SECRET_KEY instead of
+guards. Adapted from the reuse source (provenance table in docs/): this project's six roles, SECRET_KEY instead of
 JWT_SECRET, no school/publisher scoping yet (schools arrive in group 3).
 
 Guards: ``require_owner`` is an exact match. ``require_roles(...)`` allows exactly the roles named (a higher role does

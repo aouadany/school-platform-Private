@@ -1,4 +1,4 @@
-"""FastAPI app factory and router wiring. Source: learnstick e820849e backend/app/main.py (this project wires only the
+"""FastAPI app factory and router wiring. Adapted from the reuse source (this project wires only the
 accounts routers; the password-change gate is registered on the app so a new route cannot forget it)."""
 import os
 
@@ -6,7 +6,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import admin, auth, school_classes, school_import, school_joins, school_people, schools
+from app.api import admin, admin_content, auth, school_classes, school_import, school_joins, school_people, schools
 from app.api.errors import CodedError
 from app.api.security import enforce_password_change_required
 
@@ -30,6 +30,7 @@ def create_app() -> FastAPI:
 
     app.include_router(auth.router)
     app.include_router(admin.router)
+    app.include_router(admin_content.router)
     app.include_router(admin.parent_router)
     app.include_router(schools.owner_router)
     app.include_router(schools.router)
