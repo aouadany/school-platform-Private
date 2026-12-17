@@ -48,3 +48,12 @@ or live sessions with real phones, create an online dev server with a domain and
 4. Create the owner once: `docker compose -f docker-compose.dev.yml run --rm api python -m app.seed_owner`
 5. Backend tests: `docker compose -f docker-compose.dev.yml run --rm api pytest -q`
 6. Web app: in the frontend folder, `npm run dev`, then open http://127.0.0.1:5173/login
+
+## 6. The LRS (group 6, tracking)
+1. .env needs five lines: LRS_DB_PASSWORD, LRS_API_KEY, LRS_API_SECRET, LRS_ADMIN_USER, LRS_ADMIN_PASSWORD (long random
+   values; Claude Code makes them without showing them).
+2. Once: `docker compose -f docker-compose.dev.yml --profile setup run --rm lrs-db-setup` (creates the `lrs` database and user).
+3. Start it: `docker compose -f docker-compose.dev.yml up -d lrs`. Check: http://127.0.0.1:8080/xapi/about shows the versions.
+4. Its admin page (this laptop only): http://127.0.0.1:8080/admin, user and password are the LRS_ADMIN_* lines of .env.
+5. Official conformance check (optional, about 1 minute): `docker compose -f docker-compose.dev.yml --profile tools run --rm lrs-conformance`
+   (needs the ADL suite cloned in .local/tools/lrs-conformance-test-suite). It writes test data into the LRS.
