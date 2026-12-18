@@ -1,6 +1,6 @@
 # Group 7 plan: the teacher's course builder, groups, and assigning to classes, groups or students
 
-Status (2026-12-18): DRAFT, waiting for the owner's decisions (section 2). No code before they are approved.
+Status (2026-12-18): APPROVED, all decisions and the 3 questions of section 8 as recommended (DECISIONS 2026-12-18).
 Asked by the owner on 2026-12-18: "course builder first", and design how to make groups, assign to a group, and assign to
 specific students. Builds on: classes and rosters (group 4), "Our content" with grants and licences (group 5), tracking
 and progress per student (group 6). Research of six LMSs: docs/COURSE-BUILDER-FINDINGS.md (its section 2 is the
