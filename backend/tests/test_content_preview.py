@@ -184,13 +184,16 @@ async def test_ranges_for_audio_and_video(content):
 
 
 async def test_content_types_come_from_our_table(content):
-    assert set(cs.CONTENT_TYPES) == set(package_check.CONTENT_TYPES)
+    assert set(cs.CONTENT_TYPES) == set(package_check.CONTENT_TYPES) | cs.DOWNLOAD_ONLY  # + office files of teachers' courses (7a)
     for ext, ctype in package_check.CONTENT_TYPES.items():
         assert cs.CONTENT_TYPES[ext].split(";")[0] == ctype, ext
     put_version(PFX, {"index.html": b"x", "fake.png": b"<script>alert(1)</script>"})
     loc = await session_for(content)
     r = await content.get(loc.rsplit("/", 1)[0] + "/fake.png")
     assert r.headers["content-type"] == "image/png" and r.headers["x-content-type-options"] == "nosniff"
+    # an office file in a publisher package is not served (only in a teacher's course, as a download)
+    put_version(PFX, {"index.html": b"x", "plan.docx": b"PK\x03\x04"})
+    assert (await content.get(loc.rsplit("/", 1)[0] + "/plan.docx")).status_code == 404
 
 
 async def test_rate_limits(content, monkeypatch):

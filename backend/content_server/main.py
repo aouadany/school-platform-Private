@@ -38,7 +38,14 @@ CONTENT_TYPES = {
     "woff": "font/woff", "woff2": "font/woff2", "ttf": "font/ttf", "otf": "font/otf", "eot": "application/vnd.ms-fontobject",
     "mp3": "audio/mpeg", "m4a": "audio/mp4", "ogg": "audio/ogg", "wav": "audio/wav", "aac": "audio/aac",
     "mp4": "video/mp4", "webm": "video/webm", "ogv": "video/ogg", "pdf": "application/pdf",
+    # group 7a: office files a teacher adds to a course. Always DOWNLOADED, never shown here (see DOWNLOAD_ONLY).
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "odt": "application/vnd.oasis.opendocument.text", "odp": "application/vnd.oasis.opendocument.presentation",
+    "ods": "application/vnd.oasis.opendocument.spreadsheet",
 }
+DOWNLOAD_ONLY = {"docx", "pptx", "xlsx", "odt", "odp", "ods"}
 
 CHUNK = 256 * 1024
 LAUNCHES_PER_MINUTE_PER_IP = 30
@@ -185,6 +192,8 @@ async def serve(request: Request) -> Response:
         return PlainTextResponse("Too many requests", status_code=429, headers=_headers())
     rel = safe_relative(request.path_params.get("path", ""))
     ctype = CONTENT_TYPES.get(_ext(rel)) if rel else None
+    if ctype and _ext(rel) in DOWNLOAD_ONLY and not claims["pfx"].startswith("schools/"):
+        ctype = None  # office files only in a teacher's course (7a); a publisher package is served as before
     target = _file_for(claims["pfx"], rel) if rel and ctype else None
     if target is None:
         log.info("serve 404 version=%s path_len=%d", claims["vid"], len(request.path_params.get("path", "")))
@@ -206,6 +215,8 @@ async def serve(request: Request) -> Response:
         status = 206
     length = end - start + 1
     headers = _headers({"Accept-Ranges": "bytes", "Content-Length": str(length)})
+    if _ext(rel) in DOWNLOAD_ONLY:
+        headers["Content-Disposition"] = f'attachment; filename="{rel.rsplit("/", 1)[-1]}"'
     if status == 206:
         headers["Content-Range"] = f"bytes {start}-{end}/{size}"
     log.info("serve %d version=%s path_len=%d", status, claims["vid"], len(rel or ""))

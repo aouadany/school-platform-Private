@@ -28,6 +28,9 @@ import { MyCoursesPage } from "./student/MyCoursesPage";
 import { ClassProgressPage } from "./admin/ClassProgressPage";
 import { SchoolProvider, useSchool } from "./schools/SchoolContext";
 import { SchoolScoped } from "./schools/SchoolScoped";
+import { CourseBuilderPage } from "./teaching/CourseBuilderPage";
+import { CoursesPage } from "./teaching/CoursesPage";
+import { PageEditorPage } from "./teaching/PageEditorPage";
 import { SchoolSwitcher } from "./schools/SchoolSwitcher";
 import { ARABIC_ENABLED } from "./shared/features";
 import { LanguageSwitcher } from "./shared/LanguageSwitcher";
@@ -99,6 +102,7 @@ function Shell() {
           {people && <Link to="/people">{t("admin.users.title")}</Link>}
           {coordinator && <Link to="/my-teachers">{t("nav.myTeachers")}</Link>}
           {classesNav && <Link to="/classes">{t("nav.classes")}</Link>}
+          {classesNav && <Link to="/courses">{t("nav.teachingCourses")}</Link>}
           {ourContent && <Link to="/our-content">{t("nav.ourContent")}</Link>}
           {admin && <Link to="/import">{t("nav.import")}</Link>}
           {myCourses && <Link to="/my-courses">{t("nav.myCourses")}</Link>}
@@ -267,6 +271,30 @@ export default function App() {
             element={
               <RequireRole roles={["owner", "school_admin"]} inSchool={["school_admin"]}>
                 <SchoolScoped><SchoolSettingsPage /></SchoolScoped>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/courses"
+            element={
+              <RequireRole roles={["owner", "school_admin", "teacher", "coordinator"]} inSchool={["school_admin", "teacher", "coordinator"]}>
+                <SchoolScoped><CoursesPage /></SchoolScoped>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/courses/:id"
+            element={
+              <RequireRole roles={["owner", "school_admin", "teacher", "coordinator"]} inSchool={["school_admin", "teacher", "coordinator"]}>
+                <SchoolScoped><CourseBuilderPage /></SchoolScoped>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/courses/:id/pages/:itemId"
+            element={
+              <RequireRole roles={["owner", "school_admin", "teacher", "coordinator"]} inSchool={["school_admin", "teacher", "coordinator"]}>
+                <SchoolScoped><PageEditorPage /></SchoolScoped>
               </RequireRole>
             }
           />
