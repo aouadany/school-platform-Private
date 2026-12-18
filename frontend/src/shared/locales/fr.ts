@@ -1008,6 +1008,10 @@ export const fr = {
       empty: "Rien n'est ouvert aux élèves pour l'instant.",
     },
     open: {
+      pdfHelp: "Un PDF s'ouvre dans un nouvel onglet.",
+      pdf: "Ouvrir {{name}} dans un nouvel onglet",
+      notShowing: "Rien ne s'affiche ?",
+      newTab: "Ouvrez-le dans un nouvel onglet",
       notRecorded: "Consultation par le personnel : rien n'est enregistré.",
       linkLeaves: "Ce lien quitte la plateforme :",
       openLink: "Ouvrir le lien dans un nouvel onglet",
@@ -1064,6 +1068,7 @@ export const fr = {
       needBoth: "Choisissez une image et écrivez son texte de remplacement.",
     },
     error: {
+      dateIncomplete: "Une date est incomplète : indiquez le jour ET l'heure, ou videz le champ.",
       titleNeeded: "Écrivez un titre.",
       course_not_found: "Ce cours n'existe pas, ou vous ne pouvez pas le voir.",
       read_only: "Vous pouvez consulter ce cours mais pas le modifier.",

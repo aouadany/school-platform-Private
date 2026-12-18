@@ -47,3 +47,12 @@ Test files and links: folder `.local/test-files/7a` on the laptop (its README.md
 28. Server rules (page whitelist, file checks, who may see what, other school): covered by tests, skip.
 
 Report: `# | Result (OK / Failed / Partly / Not reached) | What I saw | Screenshot`
+
+## Retest after the fixes (2026-12-18)
+Reload the page first (Ctrl+F5) so the new screens load.
+R1. (item 4) **Open** "Notes" (PDF): the window says "A PDF opens in a new tab." with a link **Open 01-notes.pdf in a new tab**. Click it: the PDF shows in a new tab, 2 pages. Click it again a second time: it opens again.
+R2. (text file) **Open** "Reading" (08-reading.txt): if the text shows in the window, OK. Under the window: "Not showing? **Open it in a new tab**": the text shows in a new tab. Same check for the sound file.
+R3. (item 15) Section **Edit**: type only a day in "Opens on" (no time) > **Save**: "A date is not complete: fill in the day AND the time, or empty the field." and the dialog stays open. Then a full "Opens on" 20 Dec 08:00 and "Closes on" 15 Dec 08:00 > **Save**: "The closing date must come after the opening date." Nothing is saved (Cancel, the section shows no dates).
+R4. (item 5) The **Download** link of the .docx still works; leave the window open 2 minutes and click it: it still works.
+R5. (item 26) The theme: on the **Classes** page, does the theme button change the colours? If it does there but not on Courses, Failed. If it changes nothing anywhere, write "theme button does nothing" (not a 7a item).
+Item 16 is not a bug: giving a course to a class comes in the next step (7b). Items 1 and 2 are for the owner (terminal).

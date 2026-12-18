@@ -1007,6 +1007,10 @@ export const en = {
       empty: "Nothing is open to students right now.",
     },
     open: {
+      pdfHelp: "A PDF opens in a new tab.",
+      pdf: "Open {{name}} in a new tab",
+      notShowing: "Not showing?",
+      newTab: "Open it in a new tab",
       notRecorded: "A look as staff: nothing is recorded.",
       linkLeaves: "This link leaves the platform:",
       openLink: "Open the link in a new tab",
@@ -1063,6 +1067,7 @@ export const en = {
       needBoth: "Choose a picture and write its text alternative.",
     },
     error: {
+      dateIncomplete: "A date is not complete: fill in the day AND the time, or empty the field.",
       titleNeeded: "Write a title.",
       course_not_found: "This course does not exist, or you may not see it.",
       read_only: "You may look at this course but not change it.",

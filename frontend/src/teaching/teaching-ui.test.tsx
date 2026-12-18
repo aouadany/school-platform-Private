@@ -216,26 +216,53 @@ describe("course builder screens (7a)", () => {
     expect(a.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
-  it("a file opens in a sandboxed frame from the content server; an office file is a download", async () => {
+  it("a picture opens in a sandboxed frame with a new-tab link; a PDF opens in a new tab; an office file is a download", async () => {
     who = me(["teacher"]);
     current = course({ sections: [{ id: "s1", title: "Start", state: "published", available_from: null, available_until: null, in_order: false,
       items: [
-        item("f1", { kind: "file", url: null, file: { id: "x1", name: "notes.pdf", ext: "pdf", size: 2048, opens: "viewer" } }),
+        item("f1", { kind: "file", url: null, file: { id: "x1", name: "wave.png", ext: "png", size: 2048, opens: "viewer" } }),
         item("f2", { kind: "file", url: null, file: { id: "x2", name: "plan.docx", ext: "docx", size: 2048, opens: "download" } }),
+        item("f3", { kind: "file", url: null, file: { id: "x3", name: "notes.pdf", ext: "pdf", size: 2048, opens: "viewer" } }),
       ] }] });
-    answer = (m, u) => m === "POST" && u === `${API}/courses/c1/items/f1/open`
-      ? json(200, { url: "http://127.0.0.1:8100/launch?t=a", opens: "viewer", expires_in: 60 })
-      : m === "POST" && u === `${API}/courses/c1/items/f2/open`
-        ? json(200, { url: "http://127.0.0.1:8100/launch?t=b", opens: "download", expires_in: 60 }) : null;
+    let n = 0;
+    answer = (m, u) => {
+      const hit = /\/items\/(f\d)\/open$/.exec(u);
+      return m === "POST" && hit ? json(200, { url: `http://127.0.0.1:8100/launch?t=${hit[1]}-${++n}`, opens: hit[1] === "f2" ? "download" : "viewer", expires_in: 60 }) : null;
+    };
+    const close = () => {
+      const closers = within(screen.getByRole("dialog")).getAllByRole("button", { name: "Close" });
+      fireEvent.click(closers[closers.length - 1]);
+    };
     open("/courses/c1");
     fireEvent.click(await screen.findByRole("button", { name: "Open Item f1" }));
     const frame = await screen.findByTitle("Content: Item f1");
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-same-origin");
-    expect(frame.getAttribute("src")).toBe("http://127.0.0.1:8100/launch?t=a");
-    const closers = within(screen.getByRole("dialog")).getAllByRole("button", { name: "Close" });
-    fireEvent.click(closers[closers.length - 1]);
+    expect(frame.getAttribute("src")).toMatch(/launch\?t=f1-/);
+    const tab = await screen.findByRole("link", { name: "Open it in a new tab" });
+    expect(tab.getAttribute("target")).toBe("_blank");
+    expect(tab.getAttribute("href")).not.toBe(frame.getAttribute("src")); // each link works once: its own
+    close();
     fireEvent.click(screen.getByRole("button", { name: "Open Item f2" }));
-    expect((await screen.findByRole("link", { name: "Download plan.docx" })).getAttribute("href")).toBe("http://127.0.0.1:8100/launch?t=b");
+    expect((await screen.findByRole("link", { name: "Download plan.docx" })).getAttribute("href")).toMatch(/launch\?t=f2-/);
+    close();
+    fireEvent.click(screen.getByRole("button", { name: "Open Item f3" }));
+    const pdf = await screen.findByRole("link", { name: "Open notes.pdf in a new tab" });
+    expect(pdf.getAttribute("target")).toBe("_blank");
+    expect(pdf.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(screen.queryByTitle("Content: Item f3")).toBeNull();
+  });
+
+  it("a section's closing date before its opening date is refused in the dialog, nothing is saved", async () => {
+    who = me(["teacher"]);
+    open("/courses/c1");
+    fireEvent.click(await screen.findByRole("button", { name: "More for section Start" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Edit the section" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit the section" });
+    fireEvent.change(within(dialog).getByLabelText("Opens on (optional)"), { target: { value: "2026-12-20T08:00" } });
+    fireEvent.change(within(dialog).getByLabelText("Closes on (optional)"), { target: { value: "2026-12-15T08:00" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("The closing date must come after the opening date.")).toBeTruthy();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
   });
 
   it("the page editor loads the page, shows Arabic right to left and saves JSON without addresses", async () => {

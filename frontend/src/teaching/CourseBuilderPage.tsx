@@ -214,7 +214,7 @@ export function CourseBuilderPage() {
           }
         }} />
       {dialog?.kind === "section" && (
-        <SectionDialog section={dialog.section} onClose={() => setDialog(null)}
+        <SectionDialog section={dialog.section} error={error} onClose={() => (setDialog(null), setError(null))}
           save={(b) => act(() => api.teaching.patchSection(sid, id, dialog.section.id, b), "teaching.notice.saved")} />
       )}
       {dialog?.kind === "deleteSection" && (
@@ -516,6 +516,15 @@ function CopyDialog({ open, course, onClose, copy }: { open: boolean; course: Te
   );
 }
 
+/** The date fields of a dialog: a half-typed date (day without time, for example) is refused instead of being saved as
+ *  "no date" (tester 2026-12-18, item 15), and the closing date must come after the opening date. */
+export function datesProblem(idp: string, from: string, until: string): string | null {
+  const half = [`${idp}-from`, `${idp}-until`].some((id) => (document.getElementById(id) as HTMLInputElement | null)?.validity.badInput);
+  if (half) return "teaching.error.dateIncomplete";
+  if (from && until && from >= until) return "teaching.error.dates";
+  return null;
+}
+
 function StateAndDates({ state, setState, from, setFrom, until, setUntil, idp }: {
   state: TeachingState; setState: (s: TeachingState) => void; from: string; setFrom: (v: string) => void;
   until: string; setUntil: (v: string) => void; idp: string;
@@ -546,8 +555,8 @@ function StateAndDates({ state, setState, from, setFrom, until, setUntil, idp }:
   );
 }
 
-function SectionDialog({ section, onClose, save }: {
-  section: TeachingSection; onClose: () => void;
+function SectionDialog({ section, onClose, save, error }: {
+  section: TeachingSection; onClose: () => void; error: string | null;
   save: (b: { title: string; state: TeachingState; available_from: string | null; available_until: string | null }) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
@@ -555,18 +564,25 @@ function SectionDialog({ section, onClose, save }: {
   const [state, setState] = useState<TeachingState>(section.state);
   const [from, setFrom] = useState(toLocalInput(section.available_from));
   const [until, setUntil] = useState(toLocalInput(section.available_until));
+  const [problem, setProblem] = useState<string | null>(null);
+  function go() {
+    const p = datesProblem("section", from, until);
+    setProblem(p);
+    if (!p) void save({ title: title.trim(), state, available_from: fromLocalInput(from), available_until: fromLocalInput(until) });
+  }
+  const shown = problem ?? error;
   return (
     <Modal open onClose={onClose} title={t("teaching.section.edit")}
       footer={<>
         <SpButton variant="secondary" onClick={onClose}>{t("dialog.cancel")}</SpButton>
-        <SpButton disabled={!title.trim()} onClick={() => void save({ title: title.trim(), state,
-          available_from: fromLocalInput(from), available_until: fromLocalInput(until) })}>{t("teaching.save")}</SpButton>
+        <SpButton disabled={!title.trim()} onClick={go}>{t("teaching.save")}</SpButton>
       </>}>
       <div className="field">
         <label htmlFor="section-title">{t("teaching.field.title")}</label>
         <SpInput id="section-title" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
       </div>
       <StateAndDates idp="section" state={state} setState={setState} from={from} setFrom={setFrom} until={until} setUntil={setUntil} />
+      {shown && <p role="alert" className="error-text">{t(shown)}</p>}
     </Modal>
   );
 }
@@ -598,6 +614,8 @@ function ItemDialog({ schoolId, courseId, section, item, courseLanguage, onClose
 
   async function go() {
     if (!title.trim()) return setError("teaching.error.titleNeeded");
+    const p = item ? datesProblem("item", from, until) : null;
+    if (p) return setError(p);
     setBusy(true);
     setError(null);
     try {
