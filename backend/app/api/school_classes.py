@@ -17,8 +17,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import classes as rules
-from app import licences, people
+from app import class_progress, licences, people
 from app.api.schemas import (
+    ClassProgressOut,
     AssignTeachersIn,
     ClassCourseOut,
     ClassDetailOut,
@@ -222,3 +223,13 @@ async def reset_student_password(class_id: uuid.UUID, student_id: uuid.UUID, bod
         raise HTTPException(status.HTTP_403_FORBIDDEN, "you may not reset this account")
     kind = "admin_reset" if actor.is_admin else "staff_reset"  # a teacher or coordinator is told apart in the history
     return PasswordResetOut(temporary_password=await people.reset_password(session, actor.user, student, body.new_password, kind))
+
+
+@router.get("/classes/{class_id}/progress", response_model=ClassProgressOut)
+async def class_progress_table(class_id: uuid.UUID, actor: Actor = Depends(ANY_MEMBER),
+                               session: AsyncSession = Depends(get_session)) -> ClassProgressOut:
+    """6c: the people who see the class's students (school admin, teachers of the class, coordinators of its teacher)."""
+    acc = await rules.access(session, actor, class_id)
+    if not acc.can_roster:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "only the class's teachers, coordinators and school admins see its progress")
+    return ClassProgressOut(**await class_progress.table(session, acc.cls))

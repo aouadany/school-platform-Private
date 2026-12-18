@@ -40,7 +40,7 @@ export function ContentPage() {
     const more = i.count > i.names.length ? ` ${t("content.andMore", { count: i.count - i.names.length })}` : "";
     return (
       t(`content.${kind}.${i.code}`, {
-        names: shown + more, extension: i.extension, hosts: i.hosts?.join(", "), ids: i.ids?.join(", "), count: i.count,
+        names: shown + more, extension: i.extension, hosts: i.hosts?.join(", "), ids: i.ids?.join(", "), params: i.params, count: i.count,
       }) as string
     );
   }

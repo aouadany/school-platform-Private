@@ -85,6 +85,8 @@ class ContentVersion(Base):
     au_count: Mapped[int] = mapped_column(Integer, nullable=False)
     au_ids: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
     warnings: Mapped[list] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    # 6c: [{"block_id": <publisher id>, "au_ids": [<every AU inside, nested blocks too>]}] in course order
+    blocks: Mapped[list] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
     uploaded_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = created_at_column()
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

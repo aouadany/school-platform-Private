@@ -117,6 +117,7 @@ export function ClassPage() {
           {cls.licensed_for.map((c) => (c.waiting > 0 ? t("classes.detail.licensedWaiting", { title: c.title, count: c.waiting }) : c.title)).join(", ")}
         </p>
       )}
+      {students !== null && <p><Link to={`/classes/${cls.id}/progress`}>{t("classProgress.link")}</Link></p>}
       {error && <p role="alert" style={{ color: "var(--sp-danger)" }}>{t(error)}</p>}
       {cls.archived && <p role="status">{t("classes.detail.archivedNote")}</p>}
 

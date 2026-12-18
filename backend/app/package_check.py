@@ -66,6 +66,7 @@ _IRI = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*:\S+$")
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*:")
 _DRIVE = re.compile(r"^[A-Za-z]:")
 _HOST = re.compile(r"https?://([A-Za-z0-9._-]+)", re.I)
+_QUERY = re.compile(r"^[A-Za-z0-9._~%!$&'()*+,;=:@/?-]{1,900}$")
 _EVAL = re.compile(r"\beval\s*\(|\bnew\s+Function\s*\(")
 
 
@@ -156,6 +157,7 @@ def parse_cmi5(data: bytes, files: set[str], res: Result) -> None:
     aus = _descendants(root, "au")
     if not aus:
         res.error("no_au", "cmi5.xml")
+    blocks = _check_blocks_and_objectives(root, res)
     seen: set[str] = set()
     au_ids: list[str] = []
     au_rows: list[dict] = []
@@ -204,9 +206,54 @@ def parse_cmi5(data: bytes, files: set[str], res: Result) -> None:
         return
     lang, title = next(((l, t) for l, t in titles if l.lower().startswith("en")), titles[0])
     res.facts.update(cmi5_course_id=cid, title=title[:300], language=lang[:35] if lang else None, au_ids=au_ids,
-                     au_count=len(au_ids), aus=au_rows)
+                     au_count=len(au_ids), aus=au_rows, blocks=blocks)
     if any(a["move_on"] in ("Passed", "CompletedAndPassed", "CompletedOrPassed") and a["mastery_score"] is None for a in au_rows):
         res.warn("no_mastery_score")
+
+
+# cmi5 8.1: the platform adds these to the launch link; a lesson's own query string must not use them.
+RESERVED_PARAMS = frozenset(("endpoint", "fetch", "actor", "registration", "activityId"))
+
+
+def _check_blocks_and_objectives(root, res: Result) -> list[dict]:
+    """Block and objective ids: IRIs, each used once (cmi5 3.0, 13.1.2, 13.1.3). Returns every block with the ids of ALL the
+    AUs inside it (nested blocks too), inner blocks first: the platform says when a block is satisfied (cmi5 9.3.9)."""
+    blocks: list[dict] = []
+    seen: set[str] = set()
+
+    def walk(el) -> list[str]:
+        inside: list[str] = []
+        for child in el:
+            name = _local(child.tag)
+            if name == "au":
+                aid = (child.get("id") or "").strip()
+                if aid:
+                    inside.append(aid)
+            elif name == "block":
+                bid = (child.get("id") or "").strip()
+                if not bid or len(bid) > 1000 or not _IRI.match(bid):
+                    res.error("bad_block_id", bid[:80] or None)
+                elif bid in seen:
+                    res.error("duplicate_block_id", bid[:80])
+                seen.add(bid)
+                found = walk(child)
+                blocks.append({"block_id": bid, "au_ids": found})  # after its inner blocks: they are satisfied first
+                inside.extend(found)
+        return inside
+
+    walk(root)
+    objectives: set[str] = set()
+    for obj in _descendants(root, "objective"):
+        oid = obj.get("id")
+        if oid is None:
+            continue  # an AU's or block's <objective idref="..."/> points to one; only definitions carry "id"
+        oid = oid.strip()
+        if not oid or len(oid) > 1000 or not _IRI.match(oid):
+            res.error("bad_objective_id", oid[:80] or None)
+        elif oid in objectives:
+            res.error("duplicate_objective_id", oid[:80])
+        objectives.add(oid)
+    return blocks
 
 
 def _launch_path(url: str, files: set[str], au_id: str, res: Result) -> str | None:
@@ -217,6 +264,11 @@ def _launch_path(url: str, files: set[str], au_id: str, res: Result) -> str | No
         res.error("au_external_url", url[:120])
         return None
     path_part = re.split(r"[?#]", url, maxsplit=1)[0]
+    query = url.split("#", 1)[0].split("?", 1)[1] if "?" in url.split("#", 1)[0] else ""
+    clash = sorted({unquote(p.split("=", 1)[0]) for p in query.split("&") if p} & RESERVED_PARAMS)
+    if clash:
+        res.error("au_url_reserved_param", url[:120], params=", ".join(clash))
+        return None
     path = clean_name(unquote(path_part))
     if not path:
         res.error("au_bad_url", url[:120])
@@ -224,7 +276,11 @@ def _launch_path(url: str, files: set[str], au_id: str, res: Result) -> str | No
     if path not in files:
         res.error("au_file_missing", path[:120])
         return None
-    return path
+    if query and not _QUERY.match(query):
+        res.error("au_bad_url", url[:120])
+        return None
+    # The AU's own query string is kept: the platform adds the cmi5 parameters after it (cmi5 8.1).
+    return path + (f"?{query}" if query else "")
 
 
 def parse_scorm_manifest(data: bytes, res: Result) -> None:

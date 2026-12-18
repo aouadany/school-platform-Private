@@ -152,7 +152,7 @@ async def publish_staged(session: AsyncSession, owner: User, upload_id: str, pub
         version = ContentVersion(
             course_id=course.id, number=number, status="published" if publish else "draft", storage_prefix=prefix,
             sha256=facts["sha256"], size_bytes=facts["size_bytes"], file_count=facts["file_count"], has_scorm=facts["has_scorm"],
-            scorm_version=facts.get("scorm_version"), au_count=facts["au_count"], au_ids=facts["au_ids"],
+            scorm_version=facts.get("scorm_version"), au_count=facts["au_count"], au_ids=facts["au_ids"], blocks=facts.get("blocks", []),
             warnings=report["warnings"], uploaded_by=owner.id, published_at=now if publish else None)
         session.add(version)
         await session.flush()

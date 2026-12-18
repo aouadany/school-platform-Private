@@ -10,6 +10,27 @@ Applies to every activity type (packages from content developers AND activities 
 - Audio / video:        <au id>:audio:<file-name>
 - Language-independent grouping (for reports across EN/FR/AR): urn:g11-physics:s2s:ch13
 
+## What the platform gives the lesson (6c, cmi5 Quartz, checked with the ADL test suite)
+- The `activityId` launch parameter is the PLATFORM's id for the AU (made from the platform's course row and the AU id
+  above; it never changes for a course). Every cmi5 defined statement (initialized, completed, passed, failed,
+  terminated) MUST use it as the object id, and the State API calls use it. Using the AU id above as the object of a
+  defined statement is refused.
+- The AU id above (the "publisher id") is in `contextTemplate.contextActivities.grouping` (with the course id). Copy the
+  context template into every statement. Section, question and media ids may stay under the AU id above.
+- The platform says "satisfied" for blocks and the course with its own ids; the lesson never sends satisfied.
+
+## Statement shape the platform enforces (a broken rule refuses the WHOLE request, 403)
+- Every statement: an `id` (UUID), a `timestamp` in UTC (ending in Z), the session id extension from the context
+  template (allowed statements too), and a raw score only with its min and max.
+- Read the learner preferences (Agent Profile `cmi5LearnerPreferences`, a 404 is fine) BEFORE sending initialized.
+- completed: `result.completion: true`, no success, no score. passed / failed: `result.success` (true / false), a score
+  is optional; with a masteryScore, a scaled score must agree with it and the masteryscore extension must be sent.
+- The moveOn category (`.../categories/moveon`) goes on EXACTLY the statements with result.success or result.completion
+  (completed, passed AND failed), and on no other statement.
+- One of passed / failed per session; completed once per registration; nothing after terminated (the platform still
+  accepts section / media records for 60 seconds after terminated, see DECISIONS 6a FIX 3).
+- The AU's own query string (index.html?mode=a) is kept; it must not use endpoint, fetch, actor, registration, activityId.
+
 ## Statements
 | When | Verb | Object | Result |
 | --- | --- | --- | --- |
