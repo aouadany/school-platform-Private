@@ -6,7 +6,7 @@ Branch `work/group-7a-builder`. **Migration 0009** (five new tables). Check firs
 3. Signed in as Tom Teacher, the top menu shows **Courses**.
 
 Use http://127.0.0.1:5173. Accounts (School A): Tom Teacher, Tina Teacher, Theo Teacher, Alice Admin, Carla Coordinator (looks after Tom and Tina), Sam Student, you (owner). Passwords: .local/dev-logins.txt (do not paste passwords into your report).
-Have ready: a small PDF, a picture (PNG or JPG), a .docx file, and a text file renamed to `fake.pdf`.
+Test files and links: folder `.local/test-files/7a` on the laptop (its README.md says which file goes with which item and what to expect). Attach the files in the tester's own chat. 01-notes.pdf = "the PDF", 02-picture.png = "the picture", 03-worksheet.docx = "the .docx", 05-fake.pdf = "fake.pdf".
 
 ## Tom: make a course
 1. **Courses** > **New course**, title "Forces", language English > **Create the course**. The builder opens: tag **Draft** (circle icon + word), "Draft: only staff see this course.", "No section yet."
