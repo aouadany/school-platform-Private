@@ -2,10 +2,16 @@
 
 Updated by Claude Code at the end of every task. Newest first inside each section.
 
-## Group 6 status (2026-12-17) — READ FIRST
+## Group 7a status (2026-12-18) — built, NOT committed to main, NOT pushed
+- Branch `work/group-7a-builder` (from work/group-7-plan). Course builder: migration 0009 (applied on the laptop), app/teaching.py, app/teaching_page.py, app/api/school_teaching.py, content server teacher folders; frontend src/teaching/ (list, builder, page editor with TipTap, renderer, opener, student view), routes /courses...
+- Backend 387 passed (1 skipped), frontend 256; tsc, eslint clean. Offline SQL: docs/migrations-sql/0009_teaching_courses.sql. Test list: docs/test-lists/2026-12-18-course-builder.md. PR text: docs/pr/group-7a-builder.md. DECISIONS "7a LIBRARIES", "7a course builder".
+- Tester run 2026-12-18: items 3, 5-14, 17-25 OK. Fixed (DECISIONS '7a FIX'): PDFs open in a new tab (Chrome shows no PDF in a sandboxed frame), a new-tab link under every viewed file (text file seen blank by the tester), half-typed or reversed dates refused in the dialogs. Retest R1-R5 2026-12-18: all OK (a text file can still show blank inside the window in the tester's browser; the new-tab link works; look again in 7b). Frontend now 257. Test files for the tester: .local/test-files/7a (git-ignored, README inside).
+- Next: owner asks to push 7a, merges the PR; then 7b (groups, giving a course, students' view, its own migration).
+
+## Group 6 status (2026-12-18) — GROUP 6 COMPLETE, all merged. Next: group 7 plan (owner to choose)
 - 5a-5d MERGED (PRs 8, 10, 11, 9). **6a MERGED (PR 12)**: SQL LRS v0.9.13 in Docker (own database `lrs`, 127.0.0.1:8080, ADL conformance 1365/1365), migration 0007 (applied on dev), cmi5 launch + one-time fetch + xAPI gateway through the content server (app/cmi5.py rules, app/lrs.py, app/cmi5_launch.py, app/xapi_gateway.py, app/progress.py), "Test (tracked)" / "Your test" / "Start my test again", the owner's refused-records card, three fixes after the tester's run (state documents need If-Match / If-None-Match; audio-clip "completed" is an allowed statement; late section/audio records accepted for 60 s after terminated). Rules: DECISIONS "6a step 2/3/4", "6a FIX", "6a FIX 2", "6a FIX 3". Content developer note: docs/content-packages/2026-12-17-capacitors-adapter-fix.md. work/cleanup-reset-dialog still not merged.
 - **6b MERGED (PR 13)**: students' My courses (app/my_courses.py, app/api/my_courses.py, student/MyCoursesPage.tsx, shared/ProgressBadge.tsx), fix: an ended licence is listed only when the student opened the course. DECISIONS "6b", "6b FIX".
-- **6c in progress on branch work/group-6c-progress (NOT pushed)**, all three steps done; test list docs/test-lists/2026-12-17-class-progress.md, PR text docs/pr/group-6c-progress.md:
+- **6c MERGED (PR 14) 2026-12-18**, all three steps done; test list docs/test-lists/2026-12-17-class-progress.md, PR text docs/pr/group-6c-progress.md:
   - step 1: class **Progress** page /classes/<id>/progress (app/class_progress.py, GET /api/schools/{id}/classes/{class}/progress; admin/ClassProgressPage.tsx; link on the class page for roster viewers).
   - step 2: `python -m app.rebuild_progress` (dry run unless --apply). Laptop dry run 2026-12-17: 140 registrations, 1 would change (an ADL test registration hit by the deadlock fixed in step 3).
   - step 3: ADL cmi5 test suite (CATAPULT) run on the laptop: packages 20/21, lessons 46/50 (was 20 and 18). Fixes: platform-made activity ids (AU, block, course), block "satisfied", NotApplicable at registration, `/xapi//`, the AU's own query string, more package checks, the cmi5 statement rules, fetch errors 200, gateway lock order (deadlock). **Migration 0008** (4 columns; applied on the laptop; SQL docs/migrations-sql/0008_cmi5_conformance.sql). The 4 remaining failures are kept by the owner's decision (DECISIONS "6c step 3, OWNER DECISION": external-site lessons, launch URL without our token, no Browse/Review, the 60 s grace; revisit the grace once the Capacitors adapter is fixed). Next: owner pushes 6c, tester runs the test list. How to rerun the suite: .local/tools/catapult-bridge/README.md; the CATAPULT courses on the laptop are retired after each run.
@@ -86,11 +92,10 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 - Backlog: two-step sign-in for owner and school admins before the first real school; Google/Microsoft sign-in with the Classroom/Teams phase.
 
 ## Next steps
-1. Owner: test 5a with a real package (docs/test-lists/2026-12-09-content-upload.md), then push and merge work/reuse-5-content.
-2. Owner: run docs/test-lists/2026-12-16-reset-dialog.md on work/cleanup-reset-dialog, push and merge it (independent of 5a; it touches UsersPage.tsx, which 5a also changes by 2 lines: whichever merges second may need a small conflict fix).
-3. Owner: review and test 5b (docs/test-lists/2026-12-16-content-grants.md) and 5c (docs/test-lists/2026-12-16-content-preview.md); merge 5a, 5b, 5c in that order. Then the 5d plan (seats and licences, GROUP-5-PLAN.md section 11), then group 6 (LRS + cmi5 launch + progress).
-4. Group 6: LRS + cmi5 launch + progress (choose the LRS with the owner first; check xAPI 1.0.3, State API, cmi5 token flow). Group 7: assignments.
-5. At going live: subdomains, optional own domains, Host-based tenant resolution (see ARCHITECTURE.md).
+1. **7a built 2026-12-18 (see Group 7a status); then 7b, 7c.** Group 7 plan written 2026-12-18: docs/GROUP-7-PLAN.md** (branch work/group-7-plan, not pushed). Owner chose course builder first, plus groups inside a class and giving a course to a class / groups / chosen students. Steps 7a builder, 7b groups + giving + student view, 7c completion rules, conditions, teacher grid, overrides. APPROVED 2026-12-18, all as recommended. Next: 7a (builder); first the page-editor and drag-and-drop licence checks. Quizzes and homework = group 8.
+2. Still not merged: work/cleanup-reset-dialog (worktree school-platform-cleanup, 1 commit 8dd4b71, one Reset password dialog; test list docs/test-lists/2026-12-16-reset-dialog.md). It predates groups 5-6: rebase on main and rerun the tests before pushing.
+3. Phase 2 leftovers, not planned yet: HTML-only lessons (no cmi5.xml) and H5P; teacher / school reports beyond the class Progress page.
+4. At going live: subdomains, optional own domains, Host-based tenant resolution (see ARCHITECTURE.md); online LRS and backups.
 
 ## Open questions for the owner
 - Hosting provider and data location for the school.

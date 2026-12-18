@@ -28,7 +28,8 @@ import time
 LAUNCH_SECONDS = 60
 SESSION_SECONDS = 3 * 60 * 60
 MIN_KEY_LENGTH = 32
-_PREFIX = re.compile(r"^courses/[0-9a-f-]{36}/v[1-9][0-9]{0,5}$")
+# a publisher course version (group 5), or a teacher's course of one school (group 7a: its files and page images)
+_PREFIX = re.compile(r"^(courses/[0-9a-f-]{36}/v[1-9][0-9]{0,5}|schools/[0-9a-f-]{36}/tcourses/[0-9a-f-]{36})$")
 
 
 class TokenError(Exception):

@@ -456,6 +456,114 @@ export interface NewUser {
   role: string;
 }
 
+/** Group 7a: the teacher's own courses (course builder). */
+export type TeachingState = "draft" | "published" | "hidden";
+export type TeachingKind = "page" | "file" | "link" | "lesson";
+export type PageLanguage = "en" | "fr" | "ar";
+export interface TeachingCourseRow {
+  id: string;
+  title: string;
+  description: string | null;
+  language: PageLanguage;
+  state: TeachingState;
+  ever_published: boolean;
+  author_id: string | null;
+  author_name: string | null;
+  updated_at: string;
+  sections: number;
+  items: number;
+  can_edit: boolean;
+  can_manage: boolean;
+}
+export interface TeachingFileInfo {
+  id: string;
+  name: string;
+  ext: string;
+  size: number;
+  opens: "viewer" | "download";
+}
+export interface TeachingLessonInfo {
+  content_course_id: string | null;
+  au_id: string | null;
+  course_title: string | null;
+  au_title: string | null;
+  available: boolean;
+}
+export interface TeachingItem {
+  id: string;
+  section_id: string;
+  kind: TeachingKind;
+  title: string;
+  state: TeachingState;
+  available_from: string | null;
+  available_until: string | null;
+  language?: PageLanguage | null;
+  file?: TeachingFileInfo | null;
+  url?: string | null;
+  lesson?: TeachingLessonInfo | null;
+}
+export interface TeachingSection {
+  id: string;
+  title: string;
+  state: TeachingState;
+  available_from: string | null;
+  available_until: string | null;
+  in_order: boolean;
+  items: TeachingItem[];
+}
+export interface TeachingCourse extends Omit<TeachingCourseRow, "sections" | "items"> {
+  editors: { id: string; display_name: string }[];
+  sections: TeachingSection[];
+}
+/** A page: the editor's JSON document (never HTML) and where its images are on the content server. */
+export interface PageDoc {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: PageDoc[];
+  text?: string;
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
+}
+export interface TeachingPage {
+  id: string;
+  title: string;
+  language: PageLanguage;
+  doc: PageDoc;
+  can_edit: boolean;
+  media_base: string;
+  images: Record<string, string>;
+}
+export interface TeachingUpload {
+  id: string;
+  name: string;
+  ext: string;
+  size: number;
+  kind: "file" | "image";
+  path: string;
+}
+export interface TeachingOpen {
+  url: string;
+  opens: "viewer" | "download" | "lesson";
+  expires_in: number;
+}
+export interface LessonChoice {
+  content_course_id: string;
+  title: string;
+  aus: { au_id: string; title: string; position: number }[];
+}
+export interface ItemChanges {
+  title?: string;
+  state?: TeachingState;
+  available_from?: string | null;
+  available_until?: string | null;
+  payload?: Record<string, unknown>;
+}
+export interface SectionChanges {
+  title?: string;
+  state?: TeachingState;
+  available_from?: string | null;
+  available_until?: string | null;
+}
+
 export class ApiError extends Error {
   status: number;
   detail: string;
@@ -712,6 +820,49 @@ export const api = {
     refusals: (courseId: string) => request<Refusal[]>("GET", `/api/admin/content/courses/${courseId}/refusals`),
     /** What one school may use now (school admins and teachers; the owner too). */
     ours: (schoolId: string) => request<SchoolCourse[]>("GET", `/api/schools/${schoolId}/content`),
+  },
+  /** Group 7a: the course builder (teachers, school admins; coordinators read). Every change returns the course. */
+  teaching: {
+    list: (schoolId: string) => request<TeachingCourseRow[]>("GET", `/api/schools/${schoolId}/teaching/courses`),
+    create: (schoolId: string, body: { title: string; description?: string | null; language: PageLanguage }) =>
+      request<TeachingCourse>("POST", `/api/schools/${schoolId}/teaching/courses`, body),
+    get: (schoolId: string, id: string) => request<TeachingCourse>("GET", `/api/schools/${schoolId}/teaching/courses/${id}`),
+    patch: (schoolId: string, id: string, body: { title?: string; description?: string | null; language?: PageLanguage; state?: TeachingState }) =>
+      request<TeachingCourse>("PATCH", `/api/schools/${schoolId}/teaching/courses/${id}`, body),
+    remove: async (schoolId: string, id: string) => {
+      await send("DELETE", `/api/schools/${schoolId}/teaching/courses/${id}`);
+    },
+    copy: (schoolId: string, id: string, title: string) =>
+      request<TeachingCourse>("POST", `/api/schools/${schoolId}/teaching/courses/${id}/copy`, { title }),
+    setEditors: (schoolId: string, id: string, teacher_ids: string[]) =>
+      request<TeachingCourse>("PUT", `/api/schools/${schoolId}/teaching/courses/${id}/editors`, { teacher_ids }),
+    teachers: (schoolId: string) => request<{ id: string; display_name: string }[]>("GET", `/api/schools/${schoolId}/teaching/teachers`),
+    lessons: (schoolId: string) => request<LessonChoice[]>("GET", `/api/schools/${schoolId}/teaching/lessons`),
+    order: (schoolId: string, id: string, sections: { id: string; items: string[] }[]) =>
+      request<TeachingCourse>("PUT", `/api/schools/${schoolId}/teaching/courses/${id}/order`, { sections }),
+    addSection: (schoolId: string, id: string, title: string) =>
+      request<TeachingCourse>("POST", `/api/schools/${schoolId}/teaching/courses/${id}/sections`, { title }),
+    patchSection: (schoolId: string, id: string, sectionId: string, body: SectionChanges) =>
+      request<TeachingCourse>("PATCH", `/api/schools/${schoolId}/teaching/courses/${id}/sections/${sectionId}`, body),
+    deleteSection: (schoolId: string, id: string, sectionId: string) =>
+      request<TeachingCourse>("DELETE", `/api/schools/${schoolId}/teaching/courses/${id}/sections/${sectionId}`),
+    addItem: (schoolId: string, id: string, body: { section_id: string; kind: TeachingKind; title: string; payload: Record<string, unknown> }) =>
+      request<TeachingItem>("POST", `/api/schools/${schoolId}/teaching/courses/${id}/items`, body),
+    patchItem: (schoolId: string, id: string, itemId: string, body: ItemChanges) =>
+      request<TeachingItem>("PATCH", `/api/schools/${schoolId}/teaching/courses/${id}/items/${itemId}`, body),
+    deleteItem: async (schoolId: string, id: string, itemId: string) => {
+      await send("DELETE", `/api/schools/${schoolId}/teaching/courses/${id}/items/${itemId}`);
+    },
+    page: (schoolId: string, id: string, itemId: string) =>
+      request<TeachingPage>("GET", `/api/schools/${schoolId}/teaching/courses/${id}/items/${itemId}/page`),
+    upload: async (schoolId: string, id: string, file: File, kind: "file" | "image") => {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("kind", kind);
+      return (await (await send("POST", `/api/schools/${schoolId}/teaching/courses/${id}/files`, undefined, form)).json()) as TeachingUpload;
+    },
+    open: (schoolId: string, id: string, itemId: string) =>
+      request<TeachingOpen>("POST", `/api/schools/${schoolId}/teaching/courses/${id}/items/${itemId}/open`),
   },
   /** Group 6b: a student's own courses; Open / Continue is a REAL (counted) launch, same link shape as a preview. */
   myCourses: {
