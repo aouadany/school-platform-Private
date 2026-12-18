@@ -28,7 +28,7 @@ Data: Sam has a live Capacitors licence and finished it. Sally's licence depends
     It ends with "<n> registrations checked, 1 would change. DRY RUN: nothing was written (add --apply to write)." The one line that starts with CHANGED is a "test" line (an ADL test course from my run; explained in the PR). Do NOT add --apply.
 
 ## cmi5 fixes (step 3, the ADL test suite)
-14. As **Alice**: Our content > Capacitors > **Start my test again**, then **Test (tracked)**. Go through the whole lesson to the end (all sections), then Close. The test status says **Completed**.
+14. As **Alice**: Our content > Capacitors > **Start my test again**, then **Test (tracked)**. Play EVERY section to its end: the lesson counts a section only when its narration has finished (the bar under the picture is full and the Next button pulses). Opening a section and moving on at once does not count, even though the % goes up (the % counts sections opened). After the last section has finished, Close. The test status says **Completed**.
 15. As the owner: Capacitors course page, card **Records the platform refused**: no new line from today's runs (old lines may stay).
 16. As **Sam**: My courses > Capacitors > **Open again**: the lesson opens (from the start, see "Good to know"), Close: still **Completed**.
 17. Upload checks for the new package rules (block / objective ids, reserved launch names): covered by tests, skip.
