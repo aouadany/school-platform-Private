@@ -12,6 +12,7 @@ from .licences import (
 )
 from .join_codes import CODE_STATUSES, JOIN_ACTIONS, ClassCode, JoinEvent
 from .memberships import SCHOOL_ROLES, Membership
+from .giving import AFTER_UNTIL, ASSIGN_TARGETS, OVERRIDES, ClassGroup, ClassGroupMember, CourseAssignment, ItemProgress
 from .parent_links import ParentLink
 from .password_events import PASSWORD_EVENT_KINDS, PasswordEvent
 from .schools import ASSET_KINDS, MembershipEvent, School, SchoolAsset
@@ -23,7 +24,8 @@ from .teaching import (
 from .tracking import COURSE_PROGRESS, LAUNCH_MODES, Cmi5Launch, Cmi5Refusal, Cmi5Registration, ProgressAu, ProgressCourse
 from .users import PLATFORM_ROLES, User
 
-__all__ = ["ASSET_KINDS", "AuthRateLimit", "Base", "CLASS_STUDENT_STATUSES", "CONTENT_ACTIONS", "COURSE_STATUSES", "Class", "ClassStudent",
+__all__ = ["AFTER_UNTIL", "ASSIGN_TARGETS", "OVERRIDES", "ClassGroup", "ClassGroupMember", "CourseAssignment", "ItemProgress",
+           "ASSET_KINDS", "AuthRateLimit", "Base", "CLASS_STUDENT_STATUSES", "CONTENT_ACTIONS", "COURSE_STATUSES", "Class", "ClassStudent",
            "ClassTeacher", "ContentAu", "ContentClassLicence", "ContentCourse", "ContentLicence", "ContentLicenceNotice", "LICENCE_END_REASONS",
            "LICENCE_ROLES", "LICENCE_SOURCES", "LICENCE_STATES", "NOTICE_KINDS", "ContentEvent", "ContentGrant", "ContentVersion", "GRANT_STATUSES", "LAUNCH_METHODS", "MOVE_ON",
            "VERSION_STATUSES",

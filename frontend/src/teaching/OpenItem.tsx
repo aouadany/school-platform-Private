@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api, type TeachingItem, type TeachingOpen, type TeachingPage } from "../shared/api";
+import { api, type MyPage, type TeachingItem, type TeachingOpen } from "../shared/api";
 import { Modal } from "../shared/Modal";
 import { SpButton } from "../shared/primitives";
 import { PageView } from "./PageView";
@@ -28,8 +28,10 @@ function useFreshLink(load: (() => Promise<TeachingOpen>) | null) {
   return { link, error, renew: () => window.setTimeout(() => setTick((n) => n + 1), 500) };
 }
 
+/** What the viewer needs of an item (a builder item or a student's item). */
+export type OpenableItem = Pick<TeachingItem, "id" | "kind" | "title" | "file" | "url">;
 export interface Opening {
-  item: TeachingItem;
+  item: OpenableItem;
 }
 
 /** Group 7a: opens an item for a look (staff: nothing is recorded).
@@ -42,14 +44,29 @@ export interface Opening {
 export function OpenItem({ schoolId, courseId, opening, onClose }: {
   schoolId: string; courseId: string; opening: Opening | null; onClose: () => void;
 }) {
+  const loadPage = useCallback((itemId: string) => api.teaching.page(schoolId, courseId, itemId), [schoolId, courseId]);
+  const loadOpen = useCallback((itemId: string) => api.teaching.open(schoolId, courseId, itemId), [schoolId, courseId]);
+  return <ItemViewer opening={opening} onClose={onClose} loadPage={loadPage} loadOpen={loadOpen} />;
+}
+
+/** The viewer itself. ``student``: the student's own course (7b): what they open is recorded by the server, a link
+ *  calls ``onLinkOpened`` (the platform never sees the outside page). */
+export function ItemViewer({ opening, onClose, loadPage, loadOpen, student = false, onLinkOpened }: {
+  opening: Opening | null;
+  onClose: () => void;
+  loadPage: (itemId: string) => Promise<MyPage>;
+  loadOpen: (itemId: string) => Promise<TeachingOpen>;
+  student?: boolean;
+  onLinkOpened?: () => void;
+}) {
   const { t } = useTranslation();
   const item = opening?.item ?? null;
-  const [page, setPage] = useState<TeachingPage | null>(null);
+  const [page, setPage] = useState<MyPage | null>(null);
   const [link, setLink] = useState<TeachingOpen | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const isPdf = item?.kind === "file" && item.file?.ext === "pdf";
-  const opener = useCallback(() => api.teaching.open(schoolId, courseId, item!.id), [schoolId, courseId, item]);
+  const opener = useCallback(() => loadOpen(item!.id), [loadOpen, item]);
   // A file: a separate link for a new tab (a PDF always opens there: Chrome shows no PDF in a sandboxed frame) or the download.
   const tab = useFreshLink(item?.kind === "file" ? opener : null);
 
@@ -60,14 +77,14 @@ export function OpenItem({ schoolId, courseId, opening, onClose }: {
     if (!item) return;
     let live = true;
     const fail = (e: unknown) => live && setError(teachingErrorKey(e));
-    if (item.kind === "page") api.teaching.page(schoolId, courseId, item.id).then((p) => live && setPage(p)).catch(fail);
+    if (item.kind === "page") loadPage(item.id).then((p) => live && setPage(p)).catch(fail);
     else if (item.kind === "lesson" || (item.kind === "file" && item.file?.opens === "viewer" && !isPdf)) {
       opener().then((l) => live && setLink(l)).catch(fail);
     }
     return () => {
       live = false;
     };
-  }, [item, schoolId, courseId, isPdf, opener]);
+  }, [item, isPdf, opener, loadPage]);
 
   useEffect(() => {
     if (!link || link.opens !== "lesson") return;
@@ -83,7 +100,7 @@ export function OpenItem({ schoolId, courseId, opening, onClose }: {
   return (
     <Modal open={item !== null} onClose={onClose} wide={item?.kind !== "link"} title={item?.title ?? ""}
       footer={<SpButton variant="secondary" onClick={onClose}>{t("dialog.close")}</SpButton>}>
-      <p style={{ marginBlock: "0 8px" }}><strong>{t("teaching.open.notRecorded")}</strong></p>
+      {!student && <p style={{ marginBlock: "0 8px" }}><strong>{t("teaching.open.notRecorded")}</strong></p>}
       {(error ?? tab.error) && <p role="alert" className="error-text">{t((error ?? tab.error)!)}</p>}
       {!error && item && (item.kind === "page" || item.kind === "lesson" || (item.kind === "file" && item.file?.opens === "viewer" && !isPdf)) && !page && !link && <p role="status">{t("common.loading")}</p>}
       {page && <PageView doc={page.doc} language={page.language} mediaBase={page.media_base} images={page.images} />}
@@ -91,7 +108,7 @@ export function OpenItem({ schoolId, courseId, opening, onClose }: {
         <>
           <p>{t("teaching.open.linkLeaves")}</p>
           <p style={{ overflowWrap: "anywhere" }}><bdi dir="ltr">{item.url}</bdi></p>
-          <p><a href={item.url} target="_blank" rel="noopener noreferrer">{t("teaching.open.openLink")}</a></p>
+          <p><a href={item.url} target="_blank" rel="noopener noreferrer" onClick={onLinkOpened}>{t("teaching.open.openLink")}</a></p>
         </>
       )}
       {item?.kind === "file" && item.file && item.file.opens === "download" && (

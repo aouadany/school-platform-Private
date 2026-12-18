@@ -322,6 +322,7 @@ class ClassDetailOut(ClassOut):
     # None for a student: a student sees the class and its teachers, never the other students.
     students: list[RosterRowOut] | None = None
     licensed_for: list[ClassCourseOut] | None = None  # 5d: None for a student
+    my_groups: list[str] | None = None  # 7b: a student only: the groups they are in that the teacher made visible
 
 
 class StudentChoiceOut(BaseModel):

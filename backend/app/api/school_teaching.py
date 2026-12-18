@@ -1,5 +1,6 @@
-"""The teacher's course builder (group 7a): /api/schools/{school_id}/teaching/... Behind ``school_actor`` like every school
-route; who may see and change what is in app/teaching.py. Students and parents have no route here in 7a."""
+"""The teacher's course builder (group 7a) and giving a course to classes, groups and students (7b):
+/api/schools/{school_id}/teaching/... Behind ``school_actor`` like every school route; who may see and change what is in
+app/teaching.py and app/teaching_give.py. Students and parents have no route here (theirs: app/api/my_courses.py)."""
 
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import content_preview as preview
 from app import teaching
+from app import teaching_give as give
 from app.api.errors import CodedError
 from app.db import get_session
 from app.models import ContentAu, ContentVersion, TeachingFile
@@ -146,6 +148,7 @@ class CourseRowOut(BaseModel):
     updated_at: datetime
     sections: int
     items: int
+    given_to: list[str] = []
     can_edit: bool
     can_manage: bool
 
@@ -462,3 +465,100 @@ async def _au_position(session: AsyncSession, content_course_id: str, au_id: str
         ContentAu.au_id == au_id))).scalar_one_or_none()
     return row
 
+
+
+# --- Giving the course (7b) --------------------------------------------------------------------------------------------
+
+AfterUntil = Literal["read_only", "closed"]
+
+
+class WindowIn(BaseModel):
+    available_from: datetime | None = None
+    available_until: datetime | None = None
+    after_until: AfterUntil = "read_only"
+
+    def window(self) -> give.Window:
+        return give.Window(self.available_from, self.available_until, self.after_until)
+
+
+class GiveIn(WindowIn):
+    class_id: uuid.UUID
+    whole_class: bool = False
+    group_ids: list[uuid.UUID] = Field(default=[], max_length=50)
+    student_ids: list[uuid.UUID] = Field(default=[], max_length=300)
+
+
+class AssignmentOut(BaseModel):
+    id: uuid.UUID
+    class_id: uuid.UUID
+    class_name: str
+    class_archived: bool
+    target: Literal["class", "group", "student"]
+    group_id: uuid.UUID | None
+    group_name: str | None
+    group_archived: bool
+    student_id: uuid.UUID | None
+    student_name: str | None
+    available_from: datetime | None
+    available_until: datetime | None
+    after_until: AfterUntil
+    state: Literal["open", "upcoming", "read_only", "closed"]
+    can_change: bool
+
+
+class LicenceWarningOut(BaseModel):
+    content_course_id: uuid.UUID
+    title: str
+    missing: int
+    total: int
+
+
+class GivenOut(BaseModel):
+    assignments: list[AssignmentOut]
+    warnings: list[LicenceWarningOut]
+    reached: int  # students the course reaches now (live classes and groups, chosen students still in the class)
+
+
+class ClassChoiceOut(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+async def _given(session: AsyncSession, actor: Actor, course_id: uuid.UUID) -> GivenOut:
+    return GivenOut(**await give.list_given(session, actor, course_id))
+
+
+@router.get("/courses/{course_id}/given", response_model=GivenOut)
+async def given(course_id: uuid.UUID, actor: Actor = Depends(STAFF), session: AsyncSession = Depends(get_session)) -> GivenOut:
+    return await _given(session, actor, course_id)
+
+
+@router.get("/courses/{course_id}/give-classes", response_model=list[ClassChoiceOut])
+async def give_classes(course_id: uuid.UUID, actor: Actor = Depends(STAFF),
+                       session: AsyncSession = Depends(get_session)) -> list[ClassChoiceOut]:
+    """The classes this person may give the course to: a school admin any live class, a teacher the classes they teach."""
+    return [ClassChoiceOut(**c) for c in await give.give_choices(session, actor, course_id)]
+
+
+@router.post("/courses/{course_id}/given", response_model=GivenOut)
+async def give_course(course_id: uuid.UUID, body: GiveIn, actor: Actor = Depends(STAFF),
+                      session: AsyncSession = Depends(get_session)) -> GivenOut:
+    await give.give(session, actor, course_id, body.class_id, body.whole_class, body.group_ids, body.student_ids, body.window())
+    await session.commit()
+    return await _given(session, actor, course_id)
+
+
+@router.patch("/courses/{course_id}/given/{assignment_id}", response_model=GivenOut)
+async def change_given(course_id: uuid.UUID, assignment_id: uuid.UUID, body: WindowIn, actor: Actor = Depends(STAFF),
+                       session: AsyncSession = Depends(get_session)) -> GivenOut:
+    await give.change(session, actor, course_id, assignment_id, body.window())
+    await session.commit()
+    return await _given(session, actor, course_id)
+
+
+@router.delete("/courses/{course_id}/given/{assignment_id}", response_model=GivenOut)
+async def take_back(course_id: uuid.UUID, assignment_id: uuid.UUID, actor: Actor = Depends(STAFF),
+                    session: AsyncSession = Depends(get_session)) -> GivenOut:
+    await give.take_back(session, actor, course_id, assignment_id)
+    await session.commit()
+    return await _given(session, actor, course_id)

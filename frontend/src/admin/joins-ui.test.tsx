@@ -49,6 +49,7 @@ beforeEach(() => {
     calls.push({ method, url, body });
     if (url === "/api/schools/s1/classes/c1" && method === "GET") return json(200, CLASS);
     if (url === "/api/schools/s1/classes/c1/requests") return json(200, requests);
+    if (url.startsWith("/api/schools/s1/classes/c1/groups")) return json(200, []);
     if (url === "/api/schools/s1/classes/c1/codes" && method === "GET") return json(200, codes);
     if (url === "/api/schools/s1/classes/c1/codes" && method === "POST") {
       codes = [{ ...CODE, id: "cd2", code: "WXYZ6789", uses: 0, max_uses: body?.max_uses ?? null }, ...codes];

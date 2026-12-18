@@ -49,6 +49,7 @@ export function CoursesPage() {
                 <th scope="col" style={th}>{t("teaching.list.state")}</th>
                 <th scope="col" style={th}>{t("teaching.list.author")}</th>
                 <th scope="col" style={th}>{t("teaching.list.contents")}</th>
+                <th scope="col" style={th}>{t("teaching.list.givenTo")}</th>
                 <th scope="col" style={th}>{t("teaching.list.changed")}</th>
               </tr>
             </thead>
@@ -59,6 +60,7 @@ export function CoursesPage() {
                   <td style={td}><StateTag state={r.state} /></td>
                   <td style={td}>{r.author_name ?? t("teaching.list.noAuthor")}{!r.can_edit && <> · {t("teaching.list.readOnly")}</>}</td>
                   <td style={td}>{t("teaching.list.counts", { sections: r.sections, items: r.items })}</td>
+                  <td style={td}>{r.given_to && r.given_to.length ? r.given_to.join(", ") : t("teaching.list.givenToNone")}</td>
                   <td style={td}>{new Date(r.updated_at).toLocaleDateString(i18n.language, { day: "numeric", month: "short", year: "numeric" })}</td>
                 </tr>
               ))}

@@ -51,3 +51,21 @@ Applies to every activity type (packages from content developers AND activities 
 - Batch statements (section change, page close with keepalive), not one request per click.
 - SCORM mode (in other LMSs) keeps working; per-question data via cmi.interactions.n.*.
 - Test: one full run against a test LRS, export the statement list, and run the ADL cmi5 test suite once.
+
+## The teacher's own items (group 7b, platform statements)
+A page, file or link in a teacher's course (docs/GROUP-7-PLAN.md decision 13). The PLATFORM sends these statements (no
+cmi5 launch, no registration); a lesson from Our content inside a teacher's course is tracked by cmi5 as above.
+- Activity ids: course `<home>/xapi/activities/tcourse/<teaching course id>`, item
+  `<home>/xapi/activities/tcourse/<teaching course id>/item/<item id>` (database ids of the platform; never change).
+- Actor: the student's random tracking account (same as cmi5 launches): never a name, an email or a database id.
+- No titles or content in the statement (the ids are enough; the platform knows the rest).
+
+| When | Verb | Object | Context |
+| --- | --- | --- | --- |
+| First time the student opens a page / file / link | experienced (http://adlnet.gov/expapi/verbs/experienced) | item | contextActivities.parent = course |
+| The student clicks "Mark as done" (once, final in 7b) | completed (http://adlnet.gov/expapi/verbs/completed) | item | contextActivities.parent = course; result.completion = true |
+
+- Only for a student the course is given to, while it is open (after "until" in read-only mode nothing is recorded).
+- Staff opening an item (the builder, "See it as a student") records nothing.
+- The same facts are kept in `item_progress` (viewed_at, done_at). If the LRS cannot be reached the student is not
+  blocked: the progress row keeps the fact, the statement is not sent again.

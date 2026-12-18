@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 
 import { PreviewDialog } from "../admin/PreviewDialog";
 import { contentErrorKey } from "../admin/importErrors";
 import { useSchool } from "../schools/SchoolContext";
-import { api, type MyCourse } from "../shared/api";
+import { api, type MyCourse, type MyTeachingRow } from "../shared/api";
 import { ProgressBadge } from "../shared/ProgressBadge";
 import { SpButton, SpCard } from "../shared/primitives";
 
@@ -19,12 +20,14 @@ export function MyCoursesPage() {
   const { t, i18n } = useTranslation();
   const { current } = useSchool();
   const [rows, setRows] = useState<MyCourse[] | null>(null);
+  const [taught, setTaught] = useState<MyTeachingRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [opened, setOpened] = useState<{ course: MyCourse; au?: number } | null>(null);
 
   const reload = useCallback(() => {
     if (!current) return;
     api.myCourses.list(current.id).then((r) => (setRows(r), setError(null))).catch((e) => setError(contentErrorKey(e)));
+    api.myTeaching.list(current.id).then(setTaught).catch(() => setTaught([]));
   }, [current]);
 
   useEffect(() => {
@@ -43,7 +46,35 @@ export function MyCoursesPage() {
       <p>{t("myCourses.intro")}</p>
       {error && <p role="alert" style={{ color: "var(--sp-danger)" }}>{t(error)}</p>}
       {rows === null && !error && <p role="status">{t("common.loading")}</p>}
-      {rows !== null && rows.length === 0 && <p>{t("myCourses.none")}</p>}
+      {rows !== null && rows.length === 0 && taught !== null && taught.length === 0 && <p>{t("myCourses.none")}</p>}
+      {taught !== null && taught.length > 0 && (
+        <>
+          <h2>{t("myTeaching.title")}</h2>
+          <ul style={{ listStyle: "none", padding: 0, margin: "0 0 16px", display: "grid", gap: 12 }}>
+            {taught.map((c) => (
+              <li key={c.course_id}>
+                <SpCard>
+                  <h3 style={{ fontSize: "1.15rem", marginBlock: "0 4px" }}>
+                    {c.state === "upcoming" ? c.title : (
+                      <Link to={`/my-courses/t/${c.course_id}`} aria-label={t("myTeaching.openNamed", { title: c.title })}>{c.title}</Link>
+                    )}
+                  </h3>
+                  {c.description && <p style={{ marginBlock: "0 8px" }}><small>{c.description}</small></p>}
+                  {c.state === "upcoming" && c.available_from && <p style={{ margin: 0 }}>{t("myCourses.notYet", { date: when(c.available_from, i18n.language) })}</p>}
+                  {c.state !== "upcoming" && (
+                    <p style={{ margin: 0 }}>
+                      <small>{t("myTeaching.doneCount", { done: c.items_done, total: c.items_counted })}</small>
+                      {c.state === "open" && c.available_until && <small> · {t("myCourses.until", { date: when(c.available_until, i18n.language) })}</small>}
+                      {c.state === "read_only" && <small> · {t("myTeaching.readOnly")}</small>}
+                    </p>
+                  )}
+                </SpCard>
+              </li>
+            ))}
+          </ul>
+          {(rows ?? []).length > 0 && <h2>{t("myTeaching.licensedTitle")}</h2>}
+        </>
+      )}
       <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 12 }}>
         {(rows ?? []).map((c) => {
           const meta = [c.subject, c.grade, c.chapter].filter(Boolean).join(" · ");

@@ -5,7 +5,8 @@ Who sees and changes a course of a school (a person with several roles gets the 
 - teacher: creates courses (becomes the author); the author and the co-editors edit; only the author (or a school admin)
   deletes the course or chooses co-editors. Rights hold only while the person is a teacher of the school.
 - coordinator: reads the courses whose author is one of THEIR assigned teachers.
-- students and parents: nothing in 7a (students see published courses given to them from 7b).
+- 7b: a teacher of a class the course is given to READS it (and who it is given to); editing needs the author to add them.
+- students and parents: no door here (students see the courses given to them through app/my_teaching.py).
 Anything else is a 404, also another school's course.
 
 Items (decision 3): page (structured JSON, app/teaching_page.py), file (this course's upload), link (https), lesson
@@ -28,8 +29,8 @@ from app import teaching_page as pages
 from app.api.errors import CodedError
 from app.content_store import get_store
 from app.models import (
-    ContentAu, ContentCourse, ContentVersion, CoordinatorTeacher, Membership, TeachingCourse, TeachingCourseEditor,
-    TeachingFile, TeachingItem, TeachingSection, User,
+    ClassTeacher, ContentAu, ContentCourse, ContentVersion, CoordinatorTeacher, CourseAssignment, ItemProgress, Membership,
+    TeachingCourse, TeachingCourseEditor, TeachingFile, TeachingItem, TeachingSection, User,
 )
 from app.school_access import Actor
 
@@ -92,6 +93,9 @@ def visible_filter(actor: Actor):
         conds.append(TeachingCourse.author_id == actor.user.id)
         conds.append(TeachingCourse.id.in_(select(TeachingCourseEditor.course_id).where(
             TeachingCourseEditor.school_id == actor.school.id, TeachingCourseEditor.teacher_id == actor.user.id)))
+        conds.append(TeachingCourse.id.in_(select(CourseAssignment.course_id).where(  # 7b: given to a class they teach
+            CourseAssignment.school_id == actor.school.id, CourseAssignment.class_id.in_(select(ClassTeacher.class_id).where(
+                ClassTeacher.school_id == actor.school.id, ClassTeacher.teacher_id == actor.user.id)))))
     if "coordinator" in actor.roles:
         conds.append(TeachingCourse.author_id.in_(select(CoordinatorTeacher.teacher_id).where(
             CoordinatorTeacher.school_id == actor.school.id, CoordinatorTeacher.coordinator_id == actor.user.id)))
@@ -144,12 +148,14 @@ async def list_courses(session: AsyncSession, actor: Actor) -> list[dict]:
             TeachingItem.course_id.in_(ids)).group_by(TeachingItem.course_id))).all())
         counts = {i: (secs.get(i, 0), its.get(i, 0)) for i in ids}
     names = await _names(session, [c.author_id for c in rows if c.author_id])
+    from app.teaching_give import given_to_names  # noqa: PLC0415 (7b module builds on this one)
+    given = await given_to_names(session, ids)
     out = []
     for c in rows:
         mine = c.author_id == actor.user.id and is_teacher(actor)
         editing = is_teacher(actor) and actor.user.id in editors[c.id]
         out.append(dict(_course_fields(c), author_name=names.get(c.author_id), sections=counts[c.id][0], items=counts[c.id][1],
-                        can_edit=actor.is_admin or mine or editing, can_manage=actor.is_admin or mine))
+                        given_to=given[c.id], can_edit=actor.is_admin or mine or editing, can_manage=actor.is_admin or mine))
     return out
 
 
@@ -399,10 +405,17 @@ async def update_section(session: AsyncSession, actor: Actor, course_id: uuid.UU
     return s
 
 
+async def _refuse_if_used(session: AsyncSession, item_ids: list[uuid.UUID]) -> None:
+    """7b (decision 5): an item a student has opened is hidden, never deleted (its results are kept)."""
+    if item_ids and (await session.execute(select(ItemProgress.item_id).where(ItemProgress.item_id.in_(item_ids)).limit(1))).first():
+        raise _err(status.HTTP_409_CONFLICT, "has_results", "students have opened it: hide it instead")
+
+
 async def delete_section(session: AsyncSession, actor: Actor, course_id: uuid.UUID, section_id: uuid.UUID) -> None:
     c = await editable(session, actor, course_id)
     s = await _section(session, c, section_id)
     items = list((await session.execute(select(TeachingItem).where(TeachingItem.section_id == s.id))).scalars())
+    await _refuse_if_used(session, [it.id for it in items])
     for it in items:
         await _forget_files(session, c, it)
     await session.delete(s)
@@ -494,6 +507,7 @@ async def update_item(session: AsyncSession, actor: Actor, course_id: uuid.UUID,
 async def delete_item(session: AsyncSession, actor: Actor, course_id: uuid.UUID, item_id: uuid.UUID) -> None:
     c = await editable(session, actor, course_id)
     it = await _item(session, c, item_id)
+    await _refuse_if_used(session, [it.id])
     await _forget_files(session, c, it)
     await session.delete(it)
     _touch(c)

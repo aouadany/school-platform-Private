@@ -13,23 +13,15 @@ import {
 import { Modal } from "../shared/Modal";
 import { RowMenu } from "../shared/RowMenu";
 import { SpButton, SpInput, SpSelect } from "../shared/primitives";
+import { datesProblem, fromLocalInput, toLocalInput } from "./dates";
 import { dropOnItem, moveItem, moveSection, orderOf, sameOrder, type Order } from "./builderOrder";
+import { GivePanel } from "./GivePanel";
 import { OpenItem, type Opening } from "./OpenItem";
 import { StateTag } from "./StateTag";
 import { StudentView } from "./StudentView";
 import { teachingErrorKey } from "./teachingErrors";
 import "./teaching.css";
 
-/** "2027-01-10T08:00" (the person's own time) from an ISO date, and back. */
-export function toLocalInput(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-export function fromLocalInput(v: string): string | null {
-  return v ? new Date(v).toISOString() : null;
-}
 
 function DatesText({ from, until }: { from: string | null; until: string | null }) {
   const { t, i18n } = useTranslation();
@@ -185,6 +177,7 @@ export function CourseBuilderPage() {
               <SpButton type="submit" disabled={!newSection.trim()}>{t("teaching.builder.addSection")}</SpButton>
             </form>
           )}
+          <GivePanel schoolId={sid} course={course} />
         </>
       )}
 
@@ -514,15 +507,6 @@ function CopyDialog({ open, course, onClose, copy }: { open: boolean; course: Te
       </div>
     </Modal>
   );
-}
-
-/** The date fields of a dialog: a half-typed date (day without time, for example) is refused instead of being saved as
- *  "no date" (tester 2026-12-18, item 15), and the closing date must come after the opening date. */
-export function datesProblem(idp: string, from: string, until: string): string | null {
-  const half = [`${idp}-from`, `${idp}-until`].some((id) => (document.getElementById(id) as HTMLInputElement | null)?.validity.badInput);
-  if (half) return "teaching.error.dateIncomplete";
-  if (from && until && from >= until) return "teaching.error.dates";
-  return null;
 }
 
 function StateAndDates({ state, setState, from, setFrom, until, setUntil, idp }: {

@@ -25,6 +25,7 @@ import { roleKeys } from "./auth/roles";
 import { JoinClassPage } from "./student/JoinClassPage";
 import { MyClassesPage } from "./student/MyClassesPage";
 import { MyCoursesPage } from "./student/MyCoursesPage";
+import { MyTeachingCoursePage } from "./student/MyTeachingCoursePage";
 import { ClassProgressPage } from "./admin/ClassProgressPage";
 import { SchoolProvider, useSchool } from "./schools/SchoolContext";
 import { SchoolScoped } from "./schools/SchoolScoped";
@@ -255,6 +256,14 @@ export default function App() {
             element={
               <RequireRole roles={["student"]} inSchool={["student"]}>
                 <SchoolScoped><MyCoursesPage /></SchoolScoped>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/my-courses/t/:id"
+            element={
+              <RequireRole roles={["student"]} inSchool={["student"]}>
+                <SchoolScoped><MyTeachingCoursePage /></SchoolScoped>
               </RequireRole>
             }
           />

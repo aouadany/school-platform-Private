@@ -8,6 +8,7 @@ import { api, peopleApi, type ClassDetail, type StudentChoice, type TeacherRow }
 import { Modal } from "../shared/Modal";
 import { SpBadge, SpButton, SpCard, SpInput } from "../shared/primitives";
 import { classErrorKey } from "./classErrors";
+import { ClassGroups } from "./ClassGroups";
 import { ClassJoins } from "./ClassJoins";
 import { ResetStudentPassword } from "./ResetStudentPassword";
 
@@ -120,6 +121,7 @@ export function ClassPage() {
       {students !== null && <p><Link to={`/classes/${cls.id}/progress`}>{t("classProgress.link")}</Link></p>}
       {error && <p role="alert" style={{ color: "var(--sp-danger)" }}>{t(error)}</p>}
       {cls.archived && <p role="status">{t("classes.detail.archivedNote")}</p>}
+      {cls.my_groups && cls.my_groups.length > 0 && <p>{t("groups.mine", { names: cls.my_groups.join(", ") })}</p>}
 
       {cls.can_edit && (
         <SpCard>
@@ -191,6 +193,12 @@ export function ClassPage() {
             </div>
           )}
         </>
+      )}
+
+      {students !== null && (
+        <SpCard>
+          <ClassGroups key={students.map((x) => x.id).join()} schoolId={sid} classId={id} students={students} canEdit={cls.can_edit && !cls.archived} />
+        </SpCard>
       )}
 
       {cls.can_edit && !cls.archived && (
