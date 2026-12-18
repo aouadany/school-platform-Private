@@ -5,7 +5,7 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 ## Group 7a status (2026-12-18) — built, NOT committed to main, NOT pushed
 - Branch `work/group-7a-builder` (from work/group-7-plan). Course builder: migration 0009 (applied on the laptop), app/teaching.py, app/teaching_page.py, app/api/school_teaching.py, content server teacher folders; frontend src/teaching/ (list, builder, page editor with TipTap, renderer, opener, student view), routes /courses...
 - Backend 387 passed (1 skipped), frontend 256; tsc, eslint clean. Offline SQL: docs/migrations-sql/0009_teaching_courses.sql. Test list: docs/test-lists/2026-12-18-course-builder.md. PR text: docs/pr/group-7a-builder.md. DECISIONS "7a LIBRARIES", "7a course builder".
-- Not yet seen in a real browser (sign-in needs a tester's password): the tester's run is the first real check. Open point: whether a PDF shows inside the sandboxed window in Chrome (test list item 4); if not, PDFs open in a new tab.
+- Tester run 2026-12-18: items 3, 5-14, 17-25 OK. Fixed (DECISIONS '7a FIX'): PDFs open in a new tab (Chrome shows no PDF in a sandboxed frame), a new-tab link under every viewed file (text file seen blank by the tester), half-typed or reversed dates refused in the dialogs. Retest R1-R5 at the end of the test list. Frontend now 257. Test files for the tester: .local/test-files/7a (git-ignored, README inside).
 - Next: owner pushes / tester runs the list; then 7b (groups, giving a course, students' view, its own migration).
 
 ## Group 6 status (2026-12-18) — GROUP 6 COMPLETE, all merged. Next: group 7 plan (owner to choose)

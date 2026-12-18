@@ -15,9 +15,14 @@ Branch: `work/group-7a-builder` (on top of main after 6c, PR 14, with the approv
 
 ## Checked
 - Backend: **387 passed**, 1 skipped (real-LRS run, on demand). New tests/test_teaching.py (8): who sees and changes, co-editors, sections/items/states/delete, page whitelist (10 bad documents refused), order, files (type checks, content server, docx attachment, deleted with the item), page pictures and copy, lessons and licences, another school never reaches a course.
-- Frontend: **256 passed** (teaching/teaching-ui.test.tsx, 10 new); tsc and eslint clean.
+- Frontend: **257 passed** (teaching/teaching-ui.test.tsx, 11 new); tsc and eslint clean.
 - Rules I chose: DECISIONS "7a course builder".
-- Not yet checked in a real browser: the tester's list docs/test-lists/2026-12-18-course-builder.md (item 4: a PDF in the sandboxed window in Chrome).
+- Tester run 2026-12-18 (docs/test-lists/2026-12-18-course-builder.md): items 3, 5-14, 17-25 OK; 4 and 15 fixed (retest R1-R5); 16 is 7b.
+
+## Fixed after the tester's run (2026-12-18)
+- A PDF stayed blank in the viewer (Chrome shows no PDF in a sandboxed frame): a PDF now opens in a new tab, from the content server.
+- Every file shown in the viewer has "Not showing? Open it in a new tab" (the tester saw a text file blank). New-tab and download links are fresh one-time links (renewed every 50 s and after each click).
+- A half-typed date was saved as "no date" with "Saved.": the dialogs now refuse it, and a closing date before the opening date is refused in the dialog.
 
 ## Not in this PR
 - Groups inside a class, giving a course to a class / groups / students, the students' view: 7b (its own migration).
