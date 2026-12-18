@@ -450,6 +450,11 @@ async def test_full_tracked_run_through_the_content_server(client, content, fake
     # a late batch (sent before the end, arriving just after terminated): its section / audio records are accepted ...
     late = st(PROGRESSED, AU_IRI + ":section:s02", actor=lesson.actor, reg=lesson.q["registration"], sid=sid, cmi5_cat=False)
     assert (await lesson.send(late)).status_code == 200
+    # ... and so is the lesson's last save of its place (sent on Close), but not a delete
+    place = {"activityId": lesson.au, "agent": json.dumps(lesson.actor), "registration": lesson.q["registration"], "stateId": "cmi.suspend"}
+    assert (await lesson.content.put("/xapi/activities/state", headers=lesson.auth, params=place, content=b'{"page":7}')).status_code == 204
+    assert (await lesson.content.get("/xapi/activities/state", headers=lesson.auth, params=place)).json() == {"page": 7}
+    assert (await lesson.content.delete("/xapi/activities/state", headers=lesson.auth, params=place)).status_code == 403
     # ... but never a result, even late
     r = await lesson.send(lesson.st("completed", sid))
     assert r.status_code == 403 and r.json()["rule"] == "after_terminated"
@@ -459,6 +464,7 @@ async def test_full_tracked_run_through_the_content_server(client, content, fake
         await s.commit()
     r = await lesson.send(late)
     assert r.status_code == 403 and r.json()["rule"] == "after_terminated"
+    assert (await lesson.content.put("/xapi/activities/state", headers=lesson.auth, params=place, content=b'{"page":8}')).status_code == 403
     async with AsyncSessionLocal() as s:
         ref = (await s.execute(select(Cmi5Refusal))).scalar_one()
     assert (ref.rule, ref.count, ref.au_iri) == ("after_terminated", 2, AU_IRI)

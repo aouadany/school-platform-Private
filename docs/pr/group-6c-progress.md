@@ -61,6 +61,11 @@ Down: drops the four columns. No existing value changes.
 - Capacitors on the laptop with the new rules: starts, saves its place, 0 refusals.
 - Rebuild dry run on the laptop: 140 registrations, 1 would change. That one is an ADL test registration hit by the deadlock before the fix (its "terminated" reached the LRS, not the progress): the tool shows exactly the case it is for.
 
+## Fixed after the tester's run (2026-12-18)
+- The lesson's last save of its place, sent on Close, could arrive just after "terminated" and was refused. Now a place save is accepted for 60 seconds after the end (the same minute as late section records, 6a FIX 3). Test added.
+- Item 14 "never Completed" was not a platform bug: sections 2-6 were skipped (about 0.1 s each); the lesson counts a section only when its narration ends. The test step now says how to see that a section is done.
+- Owner checks on the laptop: branch, migration 0008, rebuild dry run (141 registrations, 1 would change, the known test one): OK.
+
 ## Not in this PR
 - Waive, Browse / Review modes, external-site lessons (see above).
 - Laptop data from before keeps the old activity ids; a lesson's saved place from before starts over once (no production yet, nothing to convert).

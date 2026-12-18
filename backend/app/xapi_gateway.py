@@ -173,7 +173,11 @@ async def handle(session: AsyncSession, *, method: str, path: str, params: dict,
         if resource == "statements":
             return await _statements(session, ctx, method, params, body)
         writing = method in ("PUT", "POST", "DELETE")
-        if writing and ctx.launch.terminated_at is not None:
+        # After "terminated" a lesson writes nothing more, except its own saved place for LATE_GRACE: the save it sends on
+        # Close can arrive just after its last batch (same race as 6a FIX 3; found in the 6c tester run).
+        if writing and ctx.launch.terminated_at is not None and not (
+                resource == "activities/state" and method in ("PUT", "POST")
+                and now_utc() - ctx.launch.terminated_at <= cmi5.LATE_GRACE):
             return _json(403, {"error": "after_terminated"})
         if resource == "activities/state" and method in ("GET", "PUT", "POST", "DELETE"):
             if params.get("activityId") != au_iri(ctx.course, ctx.au) or params.get("registration") != str(ctx.reg.id) or not _own_agent(params, ctx):
