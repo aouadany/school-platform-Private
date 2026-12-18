@@ -56,3 +56,5 @@ R3. (item 15) Section **Edit**: type only a day in "Opens on" (no time) > **Save
 R4. (item 5) The **Download** link of the .docx still works; leave the window open 2 minutes and click it: it still works.
 R5. (item 26) The theme: on the **Classes** page, does the theme button change the colours? If it does there but not on Courses, Failed. If it changes nothing anywhere, write "theme button does nothing" (not a 7a item).
 Item 16 is not a bug: giving a course to a class comes in the next step (7b). Items 1 and 2 are for the owner (terminal).
+
+Retest result (2026-12-18): R1-R5 all OK. Note on R2: in the tester's browser the text file still shows blank inside the window; the "Open it in a new tab" link shows it correctly. Kept as is for 7a (the new-tab link is the way in); look again when students open files in 7b.

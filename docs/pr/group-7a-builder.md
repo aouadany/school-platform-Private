@@ -17,7 +17,7 @@ Branch: `work/group-7a-builder` (on top of main after 6c, PR 14, with the approv
 - Backend: **387 passed**, 1 skipped (real-LRS run, on demand). New tests/test_teaching.py (8): who sees and changes, co-editors, sections/items/states/delete, page whitelist (10 bad documents refused), order, files (type checks, content server, docx attachment, deleted with the item), page pictures and copy, lessons and licences, another school never reaches a course.
 - Frontend: **257 passed** (teaching/teaching-ui.test.tsx, 11 new); tsc and eslint clean.
 - Rules I chose: DECISIONS "7a course builder".
-- Tester run 2026-12-18 (docs/test-lists/2026-12-18-course-builder.md): items 3, 5-14, 17-25 OK; 4 and 15 fixed (retest R1-R5); 16 is 7b.
+- Tester run 2026-12-18 (docs/test-lists/2026-12-18-course-builder.md): items 3, 5-14, 17-25 OK; 4 and 15 fixed; retest R1-R5 all OK (a text file can still show blank inside the window; its new-tab link works); 16 is 7b.
 
 ## Fixed after the tester's run (2026-12-18)
 - A PDF stayed blank in the viewer (Chrome shows no PDF in a sandboxed frame): a PDF now opens in a new tab, from the content server.
