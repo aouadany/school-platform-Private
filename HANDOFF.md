@@ -2,9 +2,9 @@
 
 Updated by Claude Code at the end of every task. Newest first inside each section.
 
-## Group 8 plan (2026-12-19) — DRAFT on `work/group-8-plan`, NOT pushed
-- docs/GROUP-8-PLAN.md: assignments in three steps, 8a quizzes (5 question types, attempts, server-side time limit, right answers hidden until allowed), 8b homework (text and / or files, marking, feedback, Return), 8c due dates, late rules, extensions, To do, To mark, marks book with CSV. Typed answers and hand-ins are not sent to the LRS.
-- Waiting for the owner: decisions of section 2 and the 3 questions of section 8 (keeping hand-in files, mark visible before Return, what coordinators see). Then record in DECISIONS and start 8a.
+## Group 8 plan (2026-12-19) — DRAFT 2 on `work/group-8-plan`, NOT pushed
+- docs/GROUP-8-PLAN.md, rewritten after the owner's changes plus research (Blackboard Ultra, Canvas, Moodle, Google Classroom, Teams; sources in its section 2). One item kind "Assignment" (instructions only, or questions each with its own answer box, points and optional rubric); late accepted + "Late" by default or refused; "students can attach files" switch; group hand-ins (one mark, per-member change); rubrics per question / whole; formative (not counted) / summative; one document editor everywhere (maths with MathLive as in LearnStick, shown as MathML without innerHTML; YouTube/Vimeo embeds; attachments; HTML block in a sealed frame on the content domain, teachers only). Steps 8a editor, 8b assignments, 8c marking + rubrics, 8d groups + marks book.
+- Waiting for the owner: section 3 decisions and the 5 questions of section 9. Then record in DECISIONS and start 8a.
 
 ## Group 7c status (2026-12-19) — MERGED (PR 17)
 - Branch `work/group-7c-progress` from main after the 7b merge (PR 16). Rules per section and item (completion rule, conditions ALL/ANY, in order, only for groups/students, hide when locked), padlock + reason for students, the teacher's grid (/courses/<id>/progress) with why-locked and overrides (mark as done, excuse). **No migration.** Rules: DECISIONS "7c rules, locks, the grid"; TRACKING-SPEC line on overrides.
