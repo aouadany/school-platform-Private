@@ -8,7 +8,8 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 - Tests: backend 395 passed, 1 skipped (tests/test_giving.py, 8 new; the migration down/up tests caught a wrong drop order in 0010's downgrade, fixed); frontend 264 (teaching/giving-ui.test.tsx, 7 new); tsc, eslint clean. Test list: docs/test-lists/2026-12-18-groups-giving.md. PR text: docs/pr/group-7b-groups.md.
 - Tester run 2026-12-19: items 3-27, 29, 30 OK; 28 Partly = not a bug (Tina is a co-editor of Forces since 7a); 31 Partly = phone width not reachable by the tester's browser. Retest R1 (Theo, a non-editor co-teacher) and R2 (owner, phone width in Chrome DevTools) at the end of the test list. Sam's and Sally's dev passwords were reset by the tester (dev-logins.txt out of date for them).
 - R2 OK (owner 2026-12-19; remark: wide tables such as the roster need a sideways scroll on phones, later improvement = rows as cards). Dev server restarted in a terminal tab after it had stopped.
-- Next: R1 (tester running it); owner runs items 1-2; then push and PR; then 7c (completion rules, conditions, locks with a reason, the teacher's grid, overrides).
+- R1 OK (tester 2026-12-19). 7b testing complete.
+- Next: owner pushes 7b and merges; then push and PR; then 7c (completion rules, conditions, locks with a reason, the teacher's grid, overrides).
 
 ## Group 7a status (2026-12-18) — MERGED (PR 15)
 - Branch `work/group-7a-builder` (from work/group-7-plan). Course builder: migration 0009 (applied on the laptop), app/teaching.py, app/teaching_page.py, app/api/school_teaching.py, content server teacher folders; frontend src/teaching/ (list, builder, page editor with TipTap, renderer, opener, student view), routes /courses...

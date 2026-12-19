@@ -17,7 +17,7 @@ Branch: `work/group-7b-groups` (on top of main after 7a, PR 15). **Migration 001
 - Backend: **395 passed**, 1 skipped (real-LRS run, on demand). New tests/test_giving.py (8): who makes and sees groups, split / copy / archive / leaving the class, visible group names, who gives to which class (and co-teachers read only), whole class + groups + chosen students add up and follow the roster, draft / dates / read only / closed, the student course page with viewed / done / statements / LRS down / delete refused, lessons need the student's licence and the warning counts.
 - Frontend: **264 passed** (teaching/giving-ui.test.tsx, 7 new); tsc and eslint clean.
 - Rules I chose: DECISIONS "7b groups and giving a course". Test list: docs/test-lists/2026-12-18-groups-giving.md.
-- Tester run 2026-12-19: items 3-27, 29, 30 OK; 28 and 31 partly, no bug (28: the tester used a co-editor; 31: phone width out of the tool's reach). Retest R1 / R2.
+- Tester run 2026-12-19: items 3-27, 29, 30 OK; 28 and 31 partly, no bug (28: the tester used a co-editor; 31: phone width out of the tool's reach). Retest R1 (a non-editor co-teacher sees it read only) and R2 (phone width, owner) OK on 2026-12-19.
 
 ## Not in this PR
 - Completion rules, conditions, locks with a reason, the teacher's grid (students x items), overrides: 7c.
