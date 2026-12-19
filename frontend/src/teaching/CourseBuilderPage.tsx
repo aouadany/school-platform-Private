@@ -7,7 +7,7 @@ import { draggable, dropTargetForElements, monitorForElements } from "@atlaskit/
 import { useAuth } from "../auth/AuthContext";
 import { useSchool } from "../schools/SchoolContext";
 import {
-  api, type LessonChoice, type PageLanguage, type TeachingCourse, type TeachingItem, type TeachingKind, type TeachingSection,
+  api, ApiError, type LessonChoice, type PageLanguage, type TeachingCourse, type TeachingItem, type TeachingKind, type TeachingSection,
   type TeachingState,
 } from "../shared/api";
 import { Modal } from "../shared/Modal";
@@ -17,6 +17,8 @@ import { datesProblem, fromLocalInput, toLocalInput } from "./dates";
 import { dropOnItem, moveItem, moveSection, orderOf, sameOrder, type Order } from "./builderOrder";
 import { GivePanel } from "./GivePanel";
 import { OpenItem, type Opening } from "./OpenItem";
+import { conditionReasons, ReasonList, useRuleText } from "./Reasons";
+import { RulesDialog, type RulesTarget } from "./RulesDialog";
 import { StateTag } from "./StateTag";
 import { StudentView } from "./StudentView";
 import { teachingErrorKey } from "./teachingErrors";
@@ -35,7 +37,32 @@ type Dialog =
   | { kind: "details" } | { kind: "editors" } | { kind: "copy" } | { kind: "deleteCourse" }
   | { kind: "section"; section: TeachingSection } | { kind: "deleteSection"; section: TeachingSection }
   | { kind: "newItem"; section: TeachingSection } | { kind: "item"; item: TeachingItem } | { kind: "deleteItem"; item: TeachingItem }
+  | { kind: "rules"; target: RulesTarget }
   | null;
+
+/** 7c: a row's rules in words under its title (what makes it done, when it opens, who it is for). */
+function RulesSummary({ course, conditions, rule, inOrder, hide }: {
+  course: TeachingCourse; conditions: TeachingItem["conditions"]; rule?: string; inOrder?: boolean; hide?: boolean;
+}) {
+  const { t } = useTranslation();
+  const ruleText = useRuleText();
+  const reasons = conditionReasons(conditions, course);
+  const only = conditions?.only;
+  const names = course.audience_names ?? {};
+  const onlyNames = only ? [...only.group_ids, ...only.student_ids].map((x) => names[x] ?? "?") : [];
+  const showRule = rule !== undefined && rule !== "viewed" && rule !== "moveon";
+  if (!showRule && !reasons.length && !onlyNames.length && !inOrder && !hide) return null;
+  return (
+    <div className="rules-summary">
+      {showRule && <small>{ruleText(rule)}</small>}
+      {inOrder && <small>{t("rules.summary.inOrder")}</small>}
+      {reasons.length > 0 && <small>{t("rules.summary.conditions")}</small>}
+      <ReasonList reasons={reasons} />
+      {onlyNames.length > 0 && <small>{t("rules.summary.only", { names: onlyNames.join("; ") })}</small>}
+      {hide && <small>{t("rules.summary.hide")}</small>}
+    </div>
+  );
+}
 
 /** Group 7a: the course builder. Sections and items, each a draft / published / hidden, with opening dates; reorder by
  *  drag and drop (mouse) AND by the Move buttons and menus (keyboard, screen readers); "See it as a student". A
@@ -48,6 +75,7 @@ export function CourseBuilderPage() {
   const nav = useNavigate();
   const [course, setCourse] = useState<TeachingCourse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorTitles, setErrorTitles] = useState<string[]>([]);  // 7c: the conditions that use what was to be deleted
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [studentView, setStudentView] = useState(false);
@@ -64,6 +92,7 @@ export function CourseBuilderPage() {
 
   async function act(run: () => Promise<TeachingCourse | void>, done?: string) {
     setError(null);
+    setErrorTitles([]);
     try {
       const c = await run();
       if (c) setCourse(c);
@@ -73,6 +102,7 @@ export function CourseBuilderPage() {
       return true;
     } catch (e) {
       setError(teachingErrorKey(e));
+      if (e instanceof ApiError) setErrorTitles(e.titles);
       if ((e as { code?: string }).code === "order_changed") load();
       return false;
     }
@@ -130,6 +160,7 @@ export function CourseBuilderPage() {
         {course.can_edit && !studentView && course.state !== "published" && stateButton("published", "teaching.builder.publish")}
         {course.can_edit && !studentView && course.state === "published" && stateButton("hidden", "teaching.builder.hide")}
         {course.can_edit && !studentView && course.state === "hidden" && stateButton("draft", "teaching.builder.toDraft")}
+        <Link className="sp-btn sp-btn--secondary" to={`/courses/${id}/progress`}>{t("grid.open")}</Link>
         <SpButton variant="secondary" aria-pressed={studentView} onClick={() => setStudentView((v) => !v)}>
           {studentView ? t("teaching.builder.backToBuilder") : t("teaching.builder.studentView")}
         </SpButton>
@@ -144,7 +175,12 @@ export function CourseBuilderPage() {
         )}
       </div>
       <p><small>{t(`teaching.builder.stateHelp.${course.state}`)}</small></p>
-      {error && <p role="alert" className="error-text">{t(error)}</p>}
+      {error && (
+        <div role="alert" className="error-text">
+          <p>{t(error)}</p>
+          {errorTitles.length > 0 && <ul>{errorTitles.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+        </div>
+      )}
       <p role="status" aria-live="polite">{notice}</p>
 
       {studentView ? (
@@ -154,7 +190,7 @@ export function CourseBuilderPage() {
           {course.sections.length === 0 && <p>{t("teaching.builder.noSections")}</p>}
           {course.sections.map((s, si) => (
             <SectionBlock key={s.id} section={s} index={si} count={course.sections.length} edit={edit}
-              sections={course.sections}
+              sections={course.sections} course={course}
               onMove={(to) => saveOrder(moveSection(order, s.id, to))}
               onMoveItem={(itemId, section, to) => saveOrder(moveItem(order, itemId, section, to))}
               onDialog={setDialog} onOpen={setOpening}
@@ -214,7 +250,7 @@ export function CourseBuilderPage() {
         <Confirm open title={t("teaching.section.delete")} onClose={() => setDialog(null)}
           text={t(dialog.section.items.length ? "teaching.confirm.sectionWithItems" : "teaching.confirm.section",
             { title: dialog.section.title, count: dialog.section.items.length })}
-          confirm={() => act(() => api.teaching.deleteSection(sid, id, dialog.section.id), "teaching.notice.deleted").then(() => undefined)} />
+          confirm={() => act(() => api.teaching.deleteSection(sid, id, dialog.section.id), "teaching.notice.deleted").then((ok) => { if (!ok) setDialog(null); })} />
       )}
       {dialog?.kind === "newItem" && current && (
         <ItemDialog schoolId={sid} courseId={id} section={dialog.section} courseLanguage={course.language} onClose={() => setDialog(null)}
@@ -238,15 +274,24 @@ export function CourseBuilderPage() {
       {dialog?.kind === "deleteItem" && (
         <Confirm open title={t("teaching.item.delete")} text={t("teaching.confirm.item", { title: dialog.item.title })}
           onClose={() => setDialog(null)}
-          confirm={() => act(() => api.teaching.deleteItem(sid, id, dialog.item.id), "teaching.notice.deleted").then(() => undefined)} />
+          confirm={() => act(() => api.teaching.deleteItem(sid, id, dialog.item.id), "teaching.notice.deleted").then((ok) => { if (!ok) setDialog(null); })} />
+      )}
+      {dialog?.kind === "rules" && (
+        <RulesDialog schoolId={sid} course={course} target={dialog.target} onClose={() => setDialog(null)}
+          saved={() => {
+            setDialog(null);
+            setNotice(t("rules.saved"));
+            load();
+          }} />
       )}
       <OpenItem schoolId={sid} courseId={id} opening={opening} onClose={() => setOpening(null)} />
     </main>
   );
 }
 
-function SectionBlock({ section, index, count, edit, sections, onMove, onMoveItem, onDialog, onOpen, onState, onSectionState, onPage }: {
+function SectionBlock({ section, index, count, edit, sections, course, onMove, onMoveItem, onDialog, onOpen, onState, onSectionState, onPage }: {
   section: TeachingSection;
+  course: TeachingCourse;
   index: number;
   count: number;
   edit: boolean;
@@ -286,6 +331,7 @@ function SectionBlock({ section, index, count, edit, sections, onMove, onMoveIte
           <StateTag state={section.state} />
           <DatesText from={section.available_from} until={section.available_until} />
         </div>
+        <RulesSummary course={course} conditions={section.conditions} inOrder={section.in_order} />
         {edit && (
           <div className="builder-meta">
             <SpButton variant="secondary" onClick={() => onDialog({ kind: "newItem", section })}
@@ -294,6 +340,7 @@ function SectionBlock({ section, index, count, edit, sections, onMove, onMoveIte
               ...(section.state !== "published" ? [{ key: "pub", label: t("teaching.section.publish"), onSelect: () => onSectionState("published") }] : []),
               ...(section.state === "published" ? [{ key: "hide", label: t("teaching.section.hide"), onSelect: () => onSectionState("hidden") }] : []),
               { key: "edit", label: t("teaching.section.edit"), onSelect: () => onDialog({ kind: "section", section }) },
+              { key: "rules", label: t("rules.open"), onSelect: () => onDialog({ kind: "rules", target: { kind: "section", section } }) },
               ...(index > 0 ? [{ key: "up", label: t("teaching.move.up"), onSelect: () => onMove(index - 1) }] : []),
               ...(index < count - 1 ? [{ key: "down", label: t("teaching.move.down"), onSelect: () => onMove(index + 1) }] : []),
               { key: "delete", label: t("teaching.section.delete"), onSelect: () => onDialog({ kind: "deleteSection", section }) },
@@ -304,7 +351,7 @@ function SectionBlock({ section, index, count, edit, sections, onMove, onMoveIte
       {section.items.length === 0 ? <p><small>{t("teaching.section.empty")}</small></p> : (
         <ul className="builder-items">
           {section.items.map((it, ii) => (
-            <ItemRow key={it.id} item={it} index={ii} section={section} sections={sections} edit={edit}
+            <ItemRow key={it.id} item={it} index={ii} section={section} sections={sections} edit={edit} course={course}
               onMoveItem={onMoveItem} onDialog={onDialog} onOpen={onOpen} onState={onState} onPage={onPage} />
           ))}
         </ul>
@@ -313,8 +360,9 @@ function SectionBlock({ section, index, count, edit, sections, onMove, onMoveIte
   );
 }
 
-function ItemRow({ item, index, section, sections, edit, onMoveItem, onDialog, onOpen, onState, onPage }: {
+function ItemRow({ item, index, section, sections, edit, course, onMoveItem, onDialog, onOpen, onState, onPage }: {
   item: TeachingItem;
+  course: TeachingCourse;
   index: number;
   section: TeachingSection;
   sections: TeachingSection[];
@@ -359,6 +407,7 @@ function ItemRow({ item, index, section, sections, edit, onMoveItem, onDialog, o
         {detail && <small>{detail}</small>}
         <DatesText from={item.available_from} until={item.available_until} />
       </div>
+      <RulesSummary course={course} conditions={item.conditions} rule={item.completion_rule} hide={item.hide_when_locked} />
       <div className="builder-meta">
         <SpButton variant="secondary" onClick={() => onOpen({ item })} aria-label={t("teaching.item.openNamed", { title: item.title })}
           disabled={item.kind === "lesson" && !item.lesson?.available}>
@@ -368,6 +417,7 @@ function ItemRow({ item, index, section, sections, edit, onMoveItem, onDialog, o
           <RowMenu label={t("teaching.builder.more")} ariaLabel={t("teaching.item.moreNamed", { title: item.title })} items={[
             ...(item.kind === "page" ? [{ key: "write", label: t("teaching.item.write"), onSelect: () => onPage(item) }] : []),
             { key: "edit", label: t("teaching.item.edit"), onSelect: () => onDialog({ kind: "item", item }) },
+            { key: "rules", label: t("rules.open"), onSelect: () => onDialog({ kind: "rules", target: { kind: "item", item } }) },
             ...(item.state !== "published" ? [{ key: "pub", label: t("teaching.item.publish"), onSelect: () => onState(item, "published") }] : []),
             ...(item.state === "published" ? [{ key: "hide", label: t("teaching.item.hide"), onSelect: () => onState(item, "hidden") }] : []),
             ...(index > 0 ? [{ key: "up", label: t("teaching.move.up"), onSelect: () => onMoveItem(item.id, section.id, index - 1) }] : []),

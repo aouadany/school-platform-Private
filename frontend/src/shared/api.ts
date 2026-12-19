@@ -521,7 +521,28 @@ export interface TeachingItem {
   file?: TeachingFileInfo | null;
   url?: string | null;
   lesson?: TeachingLessonInfo | null;
+  /** 7c: "viewed" / "done" / "none" (page, file, link); "moveon" / "completed" / "passed" / "score:N" / "none" (lesson). */
+  completion_rule?: string;
+  conditions?: Conditions;
+  hide_when_locked?: boolean;
 }
+/** 7c: conditions to open a section or an item, and "only for" (groups and students). */
+export type Need = "complete" | "passed" | "failed" | "score_min" | "score_max";
+export type ConditionRule =
+  | { type: "item"; item_id: string; need: Need; value?: number }
+  | { type: "section"; section_id: string };
+export interface Conditions {
+  op?: "all" | "any";
+  rules?: ConditionRule[];
+  only?: { group_ids: string[]; student_ids: string[] };
+}
+/** 7c: why something is locked, as codes the screen turns into words. */
+export type LockReason =
+  | { code: "opens" | "closed"; at: string }
+  | { code: "item"; need: Need; title: string; item_id: string; value?: number }
+  | { code: "section" | "section_locked"; title: string; section_id?: string }
+  | { code: "in_order"; title: string; item_id: string }
+  | { code: "any"; of: LockReason[] };
 export interface TeachingSection {
   id: string;
   title: string;
@@ -529,11 +550,30 @@ export interface TeachingSection {
   available_from: string | null;
   available_until: string | null;
   in_order: boolean;
+  conditions?: Conditions;
   items: TeachingItem[];
 }
 export interface TeachingCourse extends Omit<TeachingCourseRow, "sections" | "items"> {
   editors: { id: string; display_name: string }[];
   sections: TeachingSection[];
+  audience_names?: Record<string, string>;
+}
+/** 7c: the teacher's grid for one class. */
+export type CellStatus = "excused" | "complete" | "failed" | "started" | "not_started" | "not_for";
+export interface GridCell {
+  status: CellStatus;
+  locked: boolean;
+  reasons: LockReason[];
+  override: "complete" | "excused" | null;
+  hidden: boolean;
+}
+export interface Grid {
+  classes: { id: string; name: string; archived: boolean }[];
+  class_id: string | null;
+  can_override: boolean;
+  items: { id: string; title: string; kind: TeachingKind; section_title: string; completion_rule: string }[];
+  groups: { id: string; name: string; member_ids: string[] }[];
+  students: { id: string; display_name: string; done: number; counted: number; cells: Record<string, GridCell> }[];
 }
 /** A page: the editor's JSON document (never HTML) and where its images are on the content server. */
 export interface PageDoc {
@@ -625,6 +665,13 @@ export interface MyTeachingItem {
   lesson?: { course_title: string | null; au_title: string | null; available: boolean; licensed: boolean; status: string } | null;
   viewed: boolean;
   done: boolean;
+  completion_rule?: string;
+  status?: CellStatus;
+  complete?: boolean;
+  counted?: boolean;
+  locked?: boolean;
+  reasons?: LockReason[];
+  can_mark?: boolean;
 }
 export interface MyTeachingCourse {
   course_id: string;
@@ -633,7 +680,7 @@ export interface MyTeachingCourse {
   language: PageLanguage;
   state: "open" | "read_only";
   available_until: string | null;
-  sections: { id: string; title: string; items: MyTeachingItem[] }[];
+  sections: { id: string; title: string; locked?: boolean; reasons?: LockReason[]; items: MyTeachingItem[] }[];
 }
 export type MyPage = Omit<TeachingPage, "can_edit">;
 export interface ItemChanges {
@@ -642,23 +689,31 @@ export interface ItemChanges {
   available_from?: string | null;
   available_until?: string | null;
   payload?: Record<string, unknown>;
+  completion_rule?: string | null;
+  conditions?: Conditions;
+  hide_when_locked?: boolean;
 }
 export interface SectionChanges {
   title?: string;
   state?: TeachingState;
   available_from?: string | null;
   available_until?: string | null;
+  in_order?: boolean;
+  conditions?: Conditions;
 }
 
 export class ApiError extends Error {
   status: number;
   detail: string;
   code: string | null;
-  constructor(status: number, detail: string, code: string | null = null) {
+  /** 7c: the titles some answers name (the items a condition uses, the items that wait for each other). */
+  titles: string[];
+  constructor(status: number, detail: string, code: string | null = null, titles: string[] = []) {
     super(detail);
     this.status = status;
     this.detail = detail;
     this.code = code;
+    this.titles = titles;
   }
 }
 
@@ -679,15 +734,17 @@ export function getIdleTimeoutSeconds(): number | null {
 async function parseError(res: Response): Promise<ApiError> {
   let detail = res.statusText;
   let code: string | null = null;
+  let titles: string[] = [];
   try {
     const body = await res.json();
     if (typeof body?.detail === "string") detail = body.detail;
     else if (Array.isArray(body?.detail)) detail = body.detail.map((d: { msg?: string }) => d.msg).join("; ");
     if (typeof body?.error_code === "string") code = body.error_code;
+    if (Array.isArray(body?.titles)) titles = body.titles.filter((x: unknown): x is string => typeof x === "string");
   } catch {
     /* not JSON */
   }
-  return new ApiError(res.status, detail, code);
+  return new ApiError(res.status, detail, code, titles);
 }
 
 interface TokenOut {
@@ -959,6 +1016,11 @@ export const api = {
       request<Given>("PATCH", `/api/schools/${schoolId}/teaching/courses/${id}/given/${assignmentId}`, body),
     takeBack: (schoolId: string, id: string, assignmentId: string) =>
       request<Given>("DELETE", `/api/schools/${schoolId}/teaching/courses/${id}/given/${assignmentId}`),
+    /** 7c: the grid of one class (the first class when none is given) and the teacher's overrides. */
+    grid: (schoolId: string, id: string, classId?: string | null) =>
+      request<Grid>("GET", `/api/schools/${schoolId}/teaching/courses/${id}/grid${classId ? `?class_id=${encodeURIComponent(classId)}` : ""}`),
+    override: (schoolId: string, id: string, body: { class_id: string; student_id: string; item_id: string; override: "complete" | "excused" | null }) =>
+      request<Grid>("PUT", `/api/schools/${schoolId}/teaching/courses/${id}/grid/override`, body),
   },
   /** Group 7b: groups inside a class. Every change returns the class's groups. */
   groups: {

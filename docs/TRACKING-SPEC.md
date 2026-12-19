@@ -69,3 +69,6 @@ cmi5 launch, no registration); a lesson from Our content inside a teacher's cour
 - Staff opening an item (the builder, "See it as a student") records nothing.
 - The same facts are kept in `item_progress` (viewed_at, done_at). If the LRS cannot be reached the student is not
   blocked: the progress row keeps the fact, the statement is not sent again.
+- 7c: no new statement. Locks, completion rules and the grid are computed from `item_progress` and the lessons' cmi5
+  progress. A teacher's override (mark as done, excuse) is kept in `item_progress` only and is NOT sent to the LRS: the
+  LRS holds what the student did, never a teacher's decision about it.

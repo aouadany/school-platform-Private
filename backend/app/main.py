@@ -68,7 +68,7 @@ def create_app() -> FastAPI:
     @app.exception_handler(CodedError)
     async def _coded(_: Request, exc: CodedError) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, headers=exc.headers,
-                            content={"detail": exc.detail, "error_code": exc.error_code})
+                            content={**exc.extra, "detail": exc.detail, "error_code": exc.error_code})
 
     @app.get("/health")
     async def health() -> dict[str, str]:

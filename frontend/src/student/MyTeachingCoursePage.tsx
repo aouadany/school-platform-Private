@@ -7,15 +7,20 @@ import { api, type MyTeachingCourse, type MyTeachingItem, type ProgressStatus } 
 import { ProgressBadge } from "../shared/ProgressBadge";
 import { SpButton } from "../shared/primitives";
 import { ItemViewer, type Opening } from "../teaching/OpenItem";
+import { Locked } from "../teaching/Reasons";
 import { teachingErrorKey } from "../teaching/teachingErrors";
 import "../teaching/teaching.css";
 
 /** The student's status for an item: an icon AND a word, never colour alone. */
 function ItemStatus({ item }: { item: MyTeachingItem }) {
   const { t } = useTranslation();
-  if (item.kind === "lesson") return <ProgressBadge status={(item.lesson?.status ?? "not_started") as ProgressStatus} />;
-  const key = item.done ? "done" : item.viewed ? "viewed" : "new";
-  const icon = { done: "✓", viewed: "◐", new: "○" }[key];
+  const st = item.status;
+  if (item.kind === "lesson" && st !== "excused" && !(st === "complete" && item.lesson?.status === "not_started")) {
+    return <ProgressBadge status={(item.lesson?.status ?? "not_started") as ProgressStatus} />;
+  }
+  const key = st === "excused" ? "excused" : (st ? st === "complete" : item.done) ? "done"
+    : (st ? st === "started" : item.viewed) ? "viewed" : "new";
+  const icon = { done: "✓", viewed: "◐", new: "○", excused: "–" }[key];
   return <span className="state-tag"><span aria-hidden="true">{icon}</span> {t(`myTeaching.status.${key}`)}</span>;
 }
 
@@ -80,6 +85,7 @@ export function MyTeachingCoursePage() {
       {course.sections.map((s) => (
         <section key={s.id} className="builder-section" aria-labelledby={`ms-${s.id}`}>
           <h2 id={`ms-${s.id}`} style={{ margin: 0, fontSize: "1.2em" }}>{s.title}</h2>
+          {s.locked && <Locked reasons={s.reasons ?? []} />}
           {s.items.length === 0 ? <p><small>{t("teaching.section.empty")}</small></p> : (
             <ul className="builder-items">
               {s.items.map((it) => (
@@ -89,13 +95,15 @@ export function MyTeachingCoursePage() {
                     <strong>{it.title}</strong>
                     <ItemStatus item={it} />
                   </span>
+                  {it.locked && !s.locked && <Locked reasons={it.reasons ?? []} id={`lock-${it.id}`} />}
                   <span className="builder-meta">
-                    {it.kind === "lesson" && it.lesson && !it.lesson.licensed && <small>{t("myTeaching.noLicence")}</small>}
+                    {it.kind === "lesson" && it.lesson && !it.lesson.licensed && !it.locked && <small>{t("myTeaching.noLicence")}</small>}
                     <SpButton variant="secondary"
-                      disabled={it.kind === "lesson" && !(it.lesson?.available && it.lesson.licensed)}
+                      disabled={!!it.locked || (it.kind === "lesson" && !(it.lesson?.available && it.lesson.licensed))}
                       onClick={() => setOpening({ item: it })}
+                      aria-describedby={it.locked && !s.locked ? `lock-${it.id}` : undefined}
                       aria-label={t("teaching.item.openNamed", { title: it.title })}>{t("teaching.item.open")}</SpButton>
-                    {open && it.kind !== "lesson" && !it.done && (
+                    {(it.can_mark ?? (open && it.kind !== "lesson" && !it.done)) && (
                       <SpButton variant="tertiary" onClick={() => void done(it)} aria-label={t("myTeaching.markNamed", { title: it.title })}>
                         {t("myTeaching.mark")}
                       </SpButton>

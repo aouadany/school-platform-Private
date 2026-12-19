@@ -77,11 +77,20 @@ class MyItemOut(BaseModel):
     lesson: MyLessonOut | None = None
     viewed: bool
     done: bool
+    completion_rule: str = "viewed"  # 7c
+    status: str = "not_started"  # excused / complete / failed / started / not_started
+    complete: bool = False
+    counted: bool = True
+    locked: bool = False
+    reasons: list[dict] = []  # why it is locked, in codes the screen turns into words
+    can_mark: bool = False
 
 
 class MySectionOut(BaseModel):
     id: uuid.UUID
     title: str
+    locked: bool = False
+    reasons: list[dict] = []
     items: list[MyItemOut]
 
 

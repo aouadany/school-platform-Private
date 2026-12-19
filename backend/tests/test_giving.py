@@ -264,7 +264,7 @@ async def test_the_student_course_page_viewed_done_and_statements(client, fake_l
     assert st["result"] == {"completion": True} and "mbox" not in st["actor"] and "name" not in st["actor"]
     assert st["context"]["contextActivities"]["parent"][0]["id"].endswith(f"/tcourse/{c['id']}")
     rows = (await client.get(f"{base(w)}/my-courses/teaching", headers=await h(client, S0))).json()
-    assert (rows[0]["items_done"], rows[0]["items_counted"]) == (1, 2)
+    assert (rows[0]["items_done"], rows[0]["items_counted"]) == (2, 2)  # 7c: the default rule is "viewed"
     # an item a student opened is hidden, never deleted
     r = await client.delete(f"{tb(w)}/courses/{c['id']}/items/{page['id']}", headers=await h(client, T0))
     assert r.status_code == 409 and r.json()["error_code"] == "has_results"

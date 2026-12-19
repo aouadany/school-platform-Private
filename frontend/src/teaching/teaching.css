@@ -47,3 +47,16 @@
 .group-card { border: 1px solid var(--sp-border); border-radius: 10px; padding: 8px 12px; }
 .group-card .teaching-row { margin-block: 0; align-items: center; }
 .field-stack .field { display: flex; flex-direction: column; gap: 4px; margin-block: 6px; }
+/* Group 7c: rules, locks, the grid. */
+.rules-summary { display: flex; flex-direction: column; gap: 2px; flex-basis: 100%; }
+.reason-list { margin: 4px 0; padding-inline-start: 20px; }
+.locked-box { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; flex-basis: 100%; }
+.locked-box .reason-list { margin: 0; }
+.condition-list { padding-inline-start: 20px; }
+.condition-list > li { align-items: flex-end; }
+.chosen-list { padding-inline-start: 20px; }
+.grid-table th { min-inline-size: 120px; }
+.grid-table th[scope="row"] { white-space: nowrap; }
+.grid-cell { background: none; border: 1px solid var(--sp-border); border-radius: 8px; padding: 4px 8px; color: inherit;
+  font: inherit; text-align: start; cursor: pointer; inline-size: 100%; }
+.grid-cell:focus-visible { outline: 2px solid var(--sp-focus, currentColor); outline-offset: 2px; }
