@@ -49,3 +49,13 @@ Use http://127.0.0.1:5173. Accounts (School A): Tom Teacher (teaches 7A Maths), 
 32. Phone width (375 px): the Given-to table scrolls sideways, the Give dialog and the group dialog fit, every button can be reached. Theme button: both themes readable (tags show icon AND word).
 
 Report: `# | OK / Failed / Partly / Not reached | What I saw | Screenshot`. Items 1-2 are for the owner (terminal).
+
+## Tester run 2026-12-19: items 3-27, 29, 30 OK; 28 and 31 Partly (no bug)
+- 28: Tina is a CO-EDITOR of Forces (added in the 7a test), so she rightly saw and edited it and could give it to her own class 8B Science. The read-only case is a teacher who is NOT an editor: retest R1 with Theo.
+- 31: the tester's browser cannot go below about 850 px wide: phone width is R2, for the owner.
+- 22: the lesson item is a draft, so students do not see it (correct). 16: the licence warning also counts lesson items that are still drafts (on purpose: the teacher is warned before publishing).
+- Note: the tester reset Sam's and Sally's passwords during the run (through Tom); .local/dev-logins.txt is out of date for them.
+
+## Retest (2026-12-19)
+R1. Alice > Forces > **Give to a class** > **9C History**, whole class > Give. Theo Teacher (teaches 9C History, not an editor) > **Courses**: Forces is listed with "read only" and Given to "7A Maths, 8B Science, 9C History". On its page: no Publish / Hide button, no Add section, no "Give to a class", no Actions in the Given-to table.
+R2. (owner, Chrome) Open Tom's Forces page, press F12, click the phone icon (device toolbar), choose a 375 px wide phone: the Given-to table scrolls sideways, "Give to a class" opens a window that fits, every button can be reached. Same on the class page 7A Maths (Groups card, New group window) and on Sam's course page.
