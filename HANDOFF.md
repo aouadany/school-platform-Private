@@ -2,11 +2,20 @@
 
 Updated by Claude Code at the end of every task. Newest first inside each section.
 
-## Group 7a status (2026-12-18) — built, NOT committed to main, NOT pushed
+## Group 7b status (2026-12-18) — built on `work/group-7b-groups`, NOT pushed
+- Branch `work/group-7b-groups` from main after the 7a merge (PR 15). Groups inside a class, giving a course to a class / groups / chosen students with dates, the student's course page, viewed / done recorded. **Migration 0010** (4 tables + a key on teaching_items; applied on the laptop; offline SQL docs/migrations-sql/0010_groups_and_giving.sql). Rules: DECISIONS "7b groups and giving a course"; tracking: TRACKING-SPEC "The teacher's own items".
+- Backend: app/class_groups.py, app/teaching_give.py, app/my_teaching.py, models/giving.py; routes in school_classes (groups), school_teaching (given, give-classes), my_courses (teaching/...). Frontend: admin/ClassGroups.tsx, teaching/GivePanel.tsx, student/MyTeachingCoursePage.tsx (/my-courses/t/:id), ItemViewer shared in teaching/OpenItem.tsx.
+- Tests: backend 395 passed, 1 skipped (tests/test_giving.py, 8 new; the migration down/up tests caught a wrong drop order in 0010's downgrade, fixed); frontend 264 (teaching/giving-ui.test.tsx, 7 new); tsc, eslint clean. Test list: docs/test-lists/2026-12-18-groups-giving.md. PR text: docs/pr/group-7b-groups.md.
+- Tester run 2026-12-19: items 3-27, 29, 30 OK; 28 Partly = not a bug (Tina is a co-editor of Forces since 7a); 31 Partly = phone width not reachable by the tester's browser. Retest R1 (Theo, a non-editor co-teacher) and R2 (owner, phone width in Chrome DevTools) at the end of the test list. Sam's and Sally's dev passwords were reset by the tester (dev-logins.txt out of date for them).
+- R2 OK (owner 2026-12-19; remark: wide tables such as the roster need a sideways scroll on phones, later improvement = rows as cards). Dev server restarted in a terminal tab after it had stopped.
+- R1 OK (tester 2026-12-19). 7b testing complete.
+- Next: owner pushes 7b and merges; then push and PR; then 7c (completion rules, conditions, locks with a reason, the teacher's grid, overrides).
+
+## Group 7a status (2026-12-18) — MERGED (PR 15)
 - Branch `work/group-7a-builder` (from work/group-7-plan). Course builder: migration 0009 (applied on the laptop), app/teaching.py, app/teaching_page.py, app/api/school_teaching.py, content server teacher folders; frontend src/teaching/ (list, builder, page editor with TipTap, renderer, opener, student view), routes /courses...
 - Backend 387 passed (1 skipped), frontend 256; tsc, eslint clean. Offline SQL: docs/migrations-sql/0009_teaching_courses.sql. Test list: docs/test-lists/2026-12-18-course-builder.md. PR text: docs/pr/group-7a-builder.md. DECISIONS "7a LIBRARIES", "7a course builder".
 - Tester run 2026-12-18: items 3, 5-14, 17-25 OK. Fixed (DECISIONS '7a FIX'): PDFs open in a new tab (Chrome shows no PDF in a sandboxed frame), a new-tab link under every viewed file (text file seen blank by the tester), half-typed or reversed dates refused in the dialogs. Retest R1-R5 2026-12-18: all OK (a text file can still show blank inside the window in the tester's browser; the new-tab link works; look again in 7b). Frontend now 257. Test files for the tester: .local/test-files/7a (git-ignored, README inside).
-- Next: owner asks to push 7a, merges the PR; then 7b (groups, giving a course, students' view, its own migration).
+- Merged into main as PR 15 on 2026-12-18.
 
 ## Group 6 status (2026-12-18) — GROUP 6 COMPLETE, all merged. Next: group 7 plan (owner to choose)
 - 5a-5d MERGED (PRs 8, 10, 11, 9). **6a MERGED (PR 12)**: SQL LRS v0.9.13 in Docker (own database `lrs`, 127.0.0.1:8080, ADL conformance 1365/1365), migration 0007 (applied on dev), cmi5 launch + one-time fetch + xAPI gateway through the content server (app/cmi5.py rules, app/lrs.py, app/cmi5_launch.py, app/xapi_gateway.py, app/progress.py), "Test (tracked)" / "Your test" / "Start my test again", the owner's refused-records card, three fixes after the tester's run (state documents need If-Match / If-None-Match; audio-clip "completed" is an allowed statement; late section/audio records accepted for 60 s after terminated). Rules: DECISIONS "6a step 2/3/4", "6a FIX", "6a FIX 2", "6a FIX 3". Content developer note: docs/content-packages/2026-12-17-capacitors-adapter-fix.md. work/cleanup-reset-dialog still not merged.

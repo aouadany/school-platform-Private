@@ -34,3 +34,16 @@
 .student-view-note { border: 1px solid var(--sp-border); border-radius: 10px; padding: 8px 12px; }
 .visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .teaching-main .field { display: flex; flex-direction: column; gap: 4px; margin-block: 6px; }
+/* Group 7b: giving a course, groups, the student's course page. */
+.check-line { display: block; margin-block: 6px; }
+.plain-fieldset { border: 0; padding: 0; margin: 8px 0; }
+.plain-fieldset legend { font-weight: 600; padding: 0; margin-block-end: 4px; }
+.give-panel { border: 1px solid var(--sp-border); border-radius: 12px; padding: 12px 16px; margin-block: 16px; }
+.give-table { inline-size: 100%; border-collapse: collapse; }
+.give-table th, .give-table td { text-align: start; vertical-align: top; padding: 6px 10px; border-block-end: 1px solid var(--sp-border); }
+.give-warning { border: 1px solid var(--sp-border-strong, var(--sp-border)); border-inline-start: 4px solid var(--sp-warning, currentColor);
+  border-radius: 8px; padding: 8px 12px; }
+.group-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
+.group-card { border: 1px solid var(--sp-border); border-radius: 10px; padding: 8px 12px; }
+.group-card .teaching-row { margin-block: 0; align-items: center; }
+.field-stack .field { display: flex; flex-direction: column; gap: 4px; margin-block: 6px; }

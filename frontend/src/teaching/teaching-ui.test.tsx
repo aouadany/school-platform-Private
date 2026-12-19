@@ -68,6 +68,7 @@ beforeEach(() => {
       return json(200, [{ ...current, sections: 2, items: 2 }]);
     }
     if (url === `${API}/courses` && method === "POST") return json(201, course({ id: "c9", title: (body as { title: string }).title }));
+    if (url === `${API}/courses/c1/given`) return json(200, { assignments: [], warnings: [], reached: 0 });
     if (url.startsWith(`${API}/courses/c1`) && method === "GET" && !url.includes("/items/")) return json(200, current);
     if (url === `${API}/courses/c9`) return json(200, course({ id: "c9", sections: [] }));
     if (url === `${API}/courses/c1` && method === "PATCH") return json(200, (current = { ...current, ...(body as object) }));

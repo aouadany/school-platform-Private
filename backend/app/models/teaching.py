@@ -110,6 +110,7 @@ class TeachingSection(Base):
 class TeachingItem(Base):
     __tablename__ = "teaching_items"
     __table_args__ = (
+        UniqueConstraint("id", "course_id", "school_id", name="uq_teaching_items_id_course_school"),  # 7b: item_progress
         CheckConstraint("length(btrim(title)) BETWEEN 1 AND 200", name="title"),
         CheckConstraint("kind IN ('page', 'file', 'link', 'lesson')", name="kind"),
         CheckConstraint(_STATE, name="state"),

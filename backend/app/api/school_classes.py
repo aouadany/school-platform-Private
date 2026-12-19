@@ -12,12 +12,13 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import classes as rules
-from app import class_progress, licences, people
+from app import class_groups, class_progress, licences, people
 from app.api.schemas import (
     ClassProgressOut,
     AssignTeachersIn,
@@ -47,7 +48,9 @@ async def _detail(session: AsyncSession, actor: Actor, acc: rules.ClassAccess) -
     students = await rules.roster(session, actor, acc) if acc.can_roster else None
     licensed = ([ClassCourseOut(course_id=c, title=t, waiting=n) for c, t, n in await licences.class_courses(session, acc.cls.id)]
                 if acc.can_roster else None)
-    return ClassDetailOut(**base.model_dump(), students=students, licensed_for=licensed)
+    mine = (await class_groups.my_visible_groups(session, acc.cls.id, actor.user.id)
+            if not acc.can_roster and "student" in actor.roles else None)
+    return ClassDetailOut(**base.model_dump(), students=students, licensed_for=licensed, my_groups=mine)
 
 
 async def _members(session: AsyncSession, actor: Actor, ids: list[uuid.UUID], role: str) -> None:
@@ -201,6 +204,8 @@ async def remove_student(class_id: uuid.UUID, student_id: uuid.UUID, actor: Acto
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "this student is not in this class")
     row.status, row.decided_by, row.decided_at = "left", actor.user.id, datetime.now(timezone.utc)
+    await session.flush()
+    await class_groups.drop_leavers(session, class_id)  # 7b: leaving the class = leaving its groups
     await licences.sync_student(session, actor.school.id, student_id, actor.user.id)  # 5d: the class licence ends
     await session.commit()
     return await _detail(session, actor, await rules.access(session, actor, class_id))
@@ -233,3 +238,109 @@ async def class_progress_table(class_id: uuid.UUID, actor: Actor = Depends(ANY_M
     if not acc.can_roster:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "only the class's teachers, coordinators and school admins see its progress")
     return ClassProgressOut(**await class_progress.table(session, acc.cls))
+
+
+# --- Groups inside a class (7b) ----------------------------------------------------------------------------------------
+
+
+def _group_name(v: str) -> str:
+    v = " ".join(v.split())
+    if not v:
+        raise ValueError("a name is needed")
+    return v
+
+
+class GroupMemberOut(BaseModel):
+    id: uuid.UUID
+    display_name: str
+
+
+class GroupOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    visible_to_members: bool
+    archived: bool
+    members: list[GroupMemberOut]
+    can_edit: bool
+
+
+class GroupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    student_ids: list[uuid.UUID] = Field(default=[], max_length=500)
+    visible_to_members: bool = False
+
+    @field_validator("name")
+    @classmethod
+    def _n(cls, v: str) -> str:
+        return _group_name(v)
+
+
+class GroupPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    student_ids: list[uuid.UUID] | None = Field(default=None, max_length=500)
+    visible_to_members: bool | None = None
+    archived: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _n(cls, v: str | None) -> str | None:
+        return v if v is None else _group_name(v)
+
+
+class SplitIn(BaseModel):
+    count: int = Field(ge=2, le=class_groups.MAX_SPLIT)
+    prefix: str = Field(default="Group", min_length=1, max_length=60)
+
+    @field_validator("prefix")
+    @classmethod
+    def _p(cls, v: str) -> str:
+        return _group_name(v)
+
+
+class CopyGroupsIn(BaseModel):
+    from_class_id: uuid.UUID
+
+
+async def _groups(session: AsyncSession, actor: Actor, class_id: uuid.UUID, include_archived: bool = False) -> list[GroupOut]:
+    return [GroupOut(**g) for g in await class_groups.list_groups(session, actor, class_id, include_archived)]
+
+
+@router.get("/classes/{class_id}/groups", response_model=list[GroupOut])
+async def list_groups(class_id: uuid.UUID, include_archived: bool = False, actor: Actor = Depends(ANY_MEMBER),
+                      session: AsyncSession = Depends(get_session)) -> list[GroupOut]:
+    """The class's teachers, coordinators of its teacher and school admins (never a student: groups are not shown to
+    students, except the names of their own visible groups on the class page)."""
+    return await _groups(session, actor, class_id, include_archived)
+
+
+@router.post("/classes/{class_id}/groups", response_model=list[GroupOut], status_code=status.HTTP_201_CREATED)
+async def create_group(class_id: uuid.UUID, body: GroupIn, include_archived: bool = False, actor: Actor = Depends(ANY_MEMBER),
+                       session: AsyncSession = Depends(get_session)) -> list[GroupOut]:
+    await class_groups.create(session, actor, class_id, body.name, body.student_ids, body.visible_to_members)
+    await session.commit()
+    return await _groups(session, actor, class_id, include_archived)
+
+
+@router.patch("/classes/{class_id}/groups/{group_id}", response_model=list[GroupOut])
+async def change_group(class_id: uuid.UUID, group_id: uuid.UUID, body: GroupPatch, include_archived: bool = False,
+                       actor: Actor = Depends(ANY_MEMBER), session: AsyncSession = Depends(get_session)) -> list[GroupOut]:
+    changes = {k: v for k, v in body.model_dump(exclude_unset=True).items() if v is not None}
+    await class_groups.update(session, actor, class_id, group_id, changes)
+    await session.commit()
+    return await _groups(session, actor, class_id, include_archived)
+
+
+@router.post("/classes/{class_id}/groups/split", response_model=list[GroupOut], status_code=status.HTTP_201_CREATED)
+async def split_groups(class_id: uuid.UUID, body: SplitIn, include_archived: bool = False, actor: Actor = Depends(ANY_MEMBER),
+                       session: AsyncSession = Depends(get_session)) -> list[GroupOut]:
+    await class_groups.split(session, actor, class_id, body.count, body.prefix)
+    await session.commit()
+    return await _groups(session, actor, class_id, include_archived)
+
+
+@router.post("/classes/{class_id}/groups/copy", response_model=list[GroupOut], status_code=status.HTTP_201_CREATED)
+async def copy_groups(class_id: uuid.UUID, body: CopyGroupsIn, include_archived: bool = False, actor: Actor = Depends(ANY_MEMBER),
+                      session: AsyncSession = Depends(get_session)) -> list[GroupOut]:
+    await class_groups.copy_from(session, actor, class_id, body.from_class_id)
+    await session.commit()
+    return await _groups(session, actor, class_id, include_archived)

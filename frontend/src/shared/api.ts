@@ -380,6 +380,24 @@ export interface ClassDetail extends ClassRow {
   students: RosterRow[] | null;
   /** 5d: courses this class is licensed for (null for a student); `waiting` = its students waiting for a seat. */
   licensed_for?: { course_id: string; title: string; waiting: number }[] | null;
+  /** 7b, a student only: the names of the groups they are in that the teacher made visible (null for staff). */
+  my_groups?: string[] | null;
+}
+
+/** Group 7b: a group inside a class. */
+export interface ClassGroup {
+  id: string;
+  name: string;
+  visible_to_members: boolean;
+  archived: boolean;
+  members: { id: string; display_name: string }[];
+  can_edit: boolean;
+}
+export interface GroupChanges {
+  name?: string;
+  student_ids?: string[];
+  visible_to_members?: boolean;
+  archived?: boolean;
 }
 
 /** A student in a class roster; `can_reset` is the server's answer for the person looking (same rule as the reset route). */
@@ -472,6 +490,8 @@ export interface TeachingCourseRow {
   updated_at: string;
   sections: number;
   items: number;
+  /** 7b: the live classes it is given to. */
+  given_to?: string[];
   can_edit: boolean;
   can_manage: boolean;
 }
@@ -550,6 +570,72 @@ export interface LessonChoice {
   title: string;
   aus: { au_id: string; title: string; position: number }[];
 }
+/** Group 7b: who a teacher's course is given to. */
+export type AfterUntil = "read_only" | "closed";
+export interface GiveWindow {
+  available_from: string | null;
+  available_until: string | null;
+  after_until: AfterUntil;
+}
+export interface Assignment extends GiveWindow {
+  id: string;
+  class_id: string;
+  class_name: string;
+  class_archived: boolean;
+  target: "class" | "group" | "student";
+  group_id: string | null;
+  group_name: string | null;
+  group_archived: boolean;
+  student_id: string | null;
+  student_name: string | null;
+  state: "open" | "upcoming" | "read_only" | "closed";
+  can_change: boolean;
+}
+export interface Given {
+  assignments: Assignment[];
+  warnings: { content_course_id: string; title: string; missing: number; total: number }[];
+  reached: number;
+}
+export interface GiveBody extends GiveWindow {
+  class_id: string;
+  whole_class: boolean;
+  group_ids: string[];
+  student_ids: string[];
+}
+/** Group 7b: a teacher's course as the student it is given to sees it. */
+export interface MyTeachingRow {
+  course_id: string;
+  title: string;
+  description: string | null;
+  language: PageLanguage;
+  state: "open" | "read_only" | "upcoming";
+  available_from: string | null;
+  available_until: string | null;
+  items_done: number;
+  items_counted: number;
+}
+export interface MyTeachingItem {
+  id: string;
+  section_id: string;
+  kind: TeachingKind;
+  title: string;
+  language?: PageLanguage | null;
+  file?: TeachingFileInfo | null;
+  url?: string | null;
+  lesson?: { course_title: string | null; au_title: string | null; available: boolean; licensed: boolean; status: string } | null;
+  viewed: boolean;
+  done: boolean;
+}
+export interface MyTeachingCourse {
+  course_id: string;
+  title: string;
+  description: string | null;
+  language: PageLanguage;
+  state: "open" | "read_only";
+  available_until: string | null;
+  sections: { id: string; title: string; items: MyTeachingItem[] }[];
+}
+export type MyPage = Omit<TeachingPage, "can_edit">;
 export interface ItemChanges {
   title?: string;
   state?: TeachingState;
@@ -863,6 +949,43 @@ export const api = {
     },
     open: (schoolId: string, id: string, itemId: string) =>
       request<TeachingOpen>("POST", `/api/schools/${schoolId}/teaching/courses/${id}/items/${itemId}/open`),
+    // 7b: giving the course
+    given: (schoolId: string, id: string) => request<Given>("GET", `/api/schools/${schoolId}/teaching/courses/${id}/given`),
+    giveClasses: (schoolId: string, id: string) =>
+      request<{ id: string; name: string }[]>("GET", `/api/schools/${schoolId}/teaching/courses/${id}/give-classes`),
+    give: (schoolId: string, id: string, body: GiveBody) =>
+      request<Given>("POST", `/api/schools/${schoolId}/teaching/courses/${id}/given`, body),
+    changeGiven: (schoolId: string, id: string, assignmentId: string, body: GiveWindow) =>
+      request<Given>("PATCH", `/api/schools/${schoolId}/teaching/courses/${id}/given/${assignmentId}`, body),
+    takeBack: (schoolId: string, id: string, assignmentId: string) =>
+      request<Given>("DELETE", `/api/schools/${schoolId}/teaching/courses/${id}/given/${assignmentId}`),
+  },
+  /** Group 7b: groups inside a class. Every change returns the class's groups. */
+  groups: {
+    list: (schoolId: string, classId: string, archived = false) =>
+      request<ClassGroup[]>("GET", `/api/schools/${schoolId}/classes/${classId}/groups${archived ? "?include_archived=true" : ""}`),
+    create: (schoolId: string, classId: string, body: { name: string; student_ids: string[]; visible_to_members: boolean }, archived = false) =>
+      request<ClassGroup[]>("POST", `/api/schools/${schoolId}/classes/${classId}/groups${archived ? "?include_archived=true" : ""}`, body),
+    change: (schoolId: string, classId: string, groupId: string, body: GroupChanges, archived = false) =>
+      request<ClassGroup[]>("PATCH", `/api/schools/${schoolId}/classes/${classId}/groups/${groupId}${archived ? "?include_archived=true" : ""}`, body),
+    split: (schoolId: string, classId: string, count: number, prefix: string, archived = false) =>
+      request<ClassGroup[]>("POST", `/api/schools/${schoolId}/classes/${classId}/groups/split${archived ? "?include_archived=true" : ""}`, { count, prefix }),
+    copy: (schoolId: string, classId: string, fromClassId: string, archived = false) =>
+      request<ClassGroup[]>("POST", `/api/schools/${schoolId}/classes/${classId}/groups/copy${archived ? "?include_archived=true" : ""}`, { from_class_id: fromClassId }),
+  },
+  /** Group 7b: the teachers' courses given to a student (viewed / done are recorded by the server). */
+  myTeaching: {
+    list: (schoolId: string) => request<MyTeachingRow[]>("GET", `/api/schools/${schoolId}/my-courses/teaching`),
+    get: (schoolId: string, id: string) => request<MyTeachingCourse>("GET", `/api/schools/${schoolId}/my-courses/teaching/${id}`),
+    page: (schoolId: string, id: string, itemId: string) =>
+      request<MyPage>("GET", `/api/schools/${schoolId}/my-courses/teaching/${id}/items/${itemId}/page`),
+    open: (schoolId: string, id: string, itemId: string) =>
+      request<TeachingOpen>("POST", `/api/schools/${schoolId}/my-courses/teaching/${id}/items/${itemId}/open`),
+    viewed: async (schoolId: string, id: string, itemId: string) => {
+      await send("POST", `/api/schools/${schoolId}/my-courses/teaching/${id}/items/${itemId}/viewed`);
+    },
+    done: (schoolId: string, id: string, itemId: string) =>
+      request<MyTeachingCourse>("POST", `/api/schools/${schoolId}/my-courses/teaching/${id}/items/${itemId}/done`),
   },
   /** Group 6b: a student's own courses; Open / Continue is a REAL (counted) launch, same link shape as a preview. */
   myCourses: {

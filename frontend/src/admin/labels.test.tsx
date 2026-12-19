@@ -48,6 +48,7 @@ beforeEach(() => {
     if (url === "/api/auth/me") return json(200, who);
     if (url === "/api/admin/schools") return json(200, SCHOOLS);
     if (url.includes("/users") || url.includes("/teachers")) return json(200, []);
+    if (url.includes("/classes/c1/groups")) return json(200, []);
     if (url.includes("/classes/c1")) return json(200, { id: "c1", name: "Year 7A", grade: null, subject: null, archived: false, teachers: [], student_count: 0, can_edit: true, can_reset: true, students: [] });
     if (url.includes("/classes")) return json(200, []);
     return json(404, { detail: "unknown" });
