@@ -2,9 +2,9 @@
 
 Updated by Claude Code at the end of every task. Newest first inside each section.
 
-## Group 8 plan (2026-12-19) — DRAFT 2 on `work/group-8-plan`, NOT pushed
+## Group 8 plan (2026-12-19) — APPROVED, all as recommended (on `work/group-8-plan`, NOT pushed)
 - docs/GROUP-8-PLAN.md, rewritten after the owner's changes plus research (Blackboard Ultra, Canvas, Moodle, Google Classroom, Teams; sources in its section 2). One item kind "Assignment" (instructions only, or questions each with its own answer box, points and optional rubric); late accepted + "Late" by default or refused; "students can attach files" switch; group hand-ins (one mark, per-member change); rubrics per question / whole; formative (not counted) / summative; one document editor everywhere (maths with MathLive as in LearnStick, shown as MathML without innerHTML; YouTube/Vimeo embeds; attachments; HTML block in a sealed frame on the content domain, teachers only). Steps 8a editor, 8b assignments, 8c marking + rubrics, 8d groups + marks book.
-- Waiting for the owner: section 3 decisions and the 5 questions of section 9. Then record in DECISIONS and start 8a.
+- Approved 2026-12-19, recorded in DECISIONS. Next: 8a document editor (first check MathLive licence / maintenance and the MathML display without innerHTML; record in DECISIONS, rule 11).
 
 ## Group 7c status (2026-12-19) — MERGED (PR 17)
 - Branch `work/group-7c-progress` from main after the 7b merge (PR 16). Rules per section and item (completion rule, conditions ALL/ANY, in order, only for groups/students, hide when locked), padlock + reason for students, the teacher's grid (/courses/<id>/progress) with why-locked and overrides (mark as done, excuse). **No migration.** Rules: DECISIONS "7c rules, locks, the grid"; TRACKING-SPEC line on overrides.
@@ -112,7 +112,7 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 - Backlog: two-step sign-in for owner and school admins before the first real school; Google/Microsoft sign-in with the Classroom/Teams phase.
 
 ## Next steps
-1. **Group 8 plan written 2026-12-19 (docs/GROUP-8-PLAN.md), waiting for the owner's approval.** Group 7 (7a, 7b, 7c) is MERGED (PRs 15-17). Earlier: **7a built 2026-12-18; then 7b, 7c.** Group 7 plan written 2026-12-18: docs/GROUP-7-PLAN.md** (branch work/group-7-plan, not pushed). Owner chose course builder first, plus groups inside a class and giving a course to a class / groups / chosen students. Steps 7a builder, 7b groups + giving + student view, 7c completion rules, conditions, teacher grid, overrides. APPROVED 2026-12-18, all as recommended. Next: 7a (builder); first the page-editor and drag-and-drop licence checks. Quizzes and homework = group 8.
+1. **Group 8 plan APPROVED 2026-12-19 (docs/GROUP-8-PLAN.md); next 8a document editor.** Group 7 (7a, 7b, 7c) is MERGED (PRs 15-17). Earlier: **7a built 2026-12-18; then 7b, 7c.** Group 7 plan written 2026-12-18: docs/GROUP-7-PLAN.md** (branch work/group-7-plan, not pushed). Owner chose course builder first, plus groups inside a class and giving a course to a class / groups / chosen students. Steps 7a builder, 7b groups + giving + student view, 7c completion rules, conditions, teacher grid, overrides. APPROVED 2026-12-18, all as recommended. Next: 7a (builder); first the page-editor and drag-and-drop licence checks. Quizzes and homework = group 8.
 2. Still not merged: work/cleanup-reset-dialog (worktree school-platform-cleanup, 1 commit 8dd4b71, one Reset password dialog; test list docs/test-lists/2026-12-16-reset-dialog.md). It predates groups 5-6: rebase on main and rerun the tests before pushing.
 3. Phase 2 leftovers, not planned yet: HTML-only lessons (no cmi5.xml) and H5P; teacher / school reports beyond the class Progress page.
 4. At going live: subdomains, optional own domains, Host-based tenant resolution (see ARCHITECTURE.md); online LRS and backups.

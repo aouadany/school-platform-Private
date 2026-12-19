@@ -1,6 +1,6 @@
 # Group 8 plan: assignments (questions, hand-ins, groups, rubrics, marks)
 
-Status (2026-12-19): DRAFT 2, waiting for the owner's decisions (section 3) and answers (section 9).
+Status (2026-12-19): APPROVED (owner: "All as recommended"), all decisions of section 3 and the 5 questions of section 9 as recommended (DECISIONS 2026-12-19).
 - Draft 1 (same day) split the work into "quiz" and "homework".
 - The owner then asked for:
   - one assignment that is either instructions only or questions;
