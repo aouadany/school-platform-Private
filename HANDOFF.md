@@ -2,7 +2,11 @@
 
 Updated by Claude Code at the end of every task. Newest first inside each section.
 
-## Group 7c status (2026-12-19) — built on `work/group-7c-progress`, NOT pushed
+## Group 8 plan (2026-12-19) — DRAFT on `work/group-8-plan`, NOT pushed
+- docs/GROUP-8-PLAN.md: assignments in three steps, 8a quizzes (5 question types, attempts, server-side time limit, right answers hidden until allowed), 8b homework (text and / or files, marking, feedback, Return), 8c due dates, late rules, extensions, To do, To mark, marks book with CSV. Typed answers and hand-ins are not sent to the LRS.
+- Waiting for the owner: decisions of section 2 and the 3 questions of section 8 (keeping hand-in files, mark visible before Return, what coordinators see). Then record in DECISIONS and start 8a.
+
+## Group 7c status (2026-12-19) — MERGED (PR 17)
 - Branch `work/group-7c-progress` from main after the 7b merge (PR 16). Rules per section and item (completion rule, conditions ALL/ANY, in order, only for groups/students, hide when locked), padlock + reason for students, the teacher's grid (/courses/<id>/progress) with why-locked and overrides (mark as done, excuse). **No migration.** Rules: DECISIONS "7c rules, locks, the grid"; TRACKING-SPEC line on overrides.
 - Backend: app/item_rules.py, app/teaching_grid.py; teaching.py, my_teaching.py changed. Frontend: teaching/RulesDialog.tsx, Reasons.tsx, ProgressGridPage.tsx; builder and student page changed.
 - Tests: backend 401 passed, 1 skipped (tests/test_rules.py, 6 new); frontend 268 (teaching/rules-ui.test.tsx, 4 new); tsc, eslint clean. Laptop containers rebuilt with 7c. Not clicked through in a browser yet (the tester's list does that). Test list: docs/test-lists/2026-12-19-rules-progress.md. PR text: docs/pr/group-7c-progress.md.
@@ -108,7 +112,7 @@ Updated by Claude Code at the end of every task. Newest first inside each sectio
 - Backlog: two-step sign-in for owner and school admins before the first real school; Google/Microsoft sign-in with the Classroom/Teams phase.
 
 ## Next steps
-1. **7a built 2026-12-18 (see Group 7a status); then 7b, 7c.** Group 7 plan written 2026-12-18: docs/GROUP-7-PLAN.md** (branch work/group-7-plan, not pushed). Owner chose course builder first, plus groups inside a class and giving a course to a class / groups / chosen students. Steps 7a builder, 7b groups + giving + student view, 7c completion rules, conditions, teacher grid, overrides. APPROVED 2026-12-18, all as recommended. Next: 7a (builder); first the page-editor and drag-and-drop licence checks. Quizzes and homework = group 8.
+1. **Group 8 plan written 2026-12-19 (docs/GROUP-8-PLAN.md), waiting for the owner's approval.** Group 7 (7a, 7b, 7c) is MERGED (PRs 15-17). Earlier: **7a built 2026-12-18; then 7b, 7c.** Group 7 plan written 2026-12-18: docs/GROUP-7-PLAN.md** (branch work/group-7-plan, not pushed). Owner chose course builder first, plus groups inside a class and giving a course to a class / groups / chosen students. Steps 7a builder, 7b groups + giving + student view, 7c completion rules, conditions, teacher grid, overrides. APPROVED 2026-12-18, all as recommended. Next: 7a (builder); first the page-editor and drag-and-drop licence checks. Quizzes and homework = group 8.
 2. Still not merged: work/cleanup-reset-dialog (worktree school-platform-cleanup, 1 commit 8dd4b71, one Reset password dialog; test list docs/test-lists/2026-12-16-reset-dialog.md). It predates groups 5-6: rebase on main and rerun the tests before pushing.
 3. Phase 2 leftovers, not planned yet: HTML-only lessons (no cmi5.xml) and H5P; teacher / school reports beyond the class Progress page.
 4. At going live: subdomains, optional own domains, Host-based tenant resolution (see ARCHITECTURE.md); online LRS and backups.
