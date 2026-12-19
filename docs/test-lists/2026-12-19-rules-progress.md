@@ -49,3 +49,4 @@ Report: `# | OK / Failed / Partly / Not reached | What I saw | Screenshot`. Item
 - 20: OK for both themes. The tester skipped phone width; that is the owner's check (still to do).
 - Note on 7: the refusal text showed below the visible part of the window in the tester's tool; they read it from the page text. Not an app bug.
 - The tester removed the temporary conditions used for 19-20; Quiz sheet is back to "Only for: Sally Student".
+- Owner, item 20 phone width (375 px): OK; the grid scrolls sideways as expected. **7c testing complete.**
