@@ -2,7 +2,14 @@
 
 Updated by Claude Code at the end of every task. Newest first inside each section.
 
-## Group 7b status (2026-12-18) — built on `work/group-7b-groups`, NOT pushed
+## Group 7c status (2026-12-19) — built on `work/group-7c-progress`, NOT pushed
+- Branch `work/group-7c-progress` from main after the 7b merge (PR 16). Rules per section and item (completion rule, conditions ALL/ANY, in order, only for groups/students, hide when locked), padlock + reason for students, the teacher's grid (/courses/<id>/progress) with why-locked and overrides (mark as done, excuse). **No migration.** Rules: DECISIONS "7c rules, locks, the grid"; TRACKING-SPEC line on overrides.
+- Backend: app/item_rules.py, app/teaching_grid.py; teaching.py, my_teaching.py changed. Frontend: teaching/RulesDialog.tsx, Reasons.tsx, ProgressGridPage.tsx; builder and student page changed.
+- Tests: backend 401 passed, 1 skipped (tests/test_rules.py, 6 new); frontend 268 (teaching/rules-ui.test.tsx, 4 new); tsc, eslint clean. Laptop containers rebuilt with 7c. Not clicked through in a browser yet (the tester's list does that). Test list: docs/test-lists/2026-12-19-rules-progress.md. PR text: docs/pr/group-7c-progress.md.
+- Behaviour change from 7b: the default rule for page/file/link is "opened", so "Mark as done" shows only where the teacher chose "marked done", and counts on My courses follow the rules.
+- Next: tester runs the 7c list; owner runs items 1-2 and the phone check; then push and PR. Group 7 is then complete; next plan: group 8 (assignments: quizzes and homework).
+
+## Group 7b status (2026-12-18) — MERGED (PR 16)
 - Branch `work/group-7b-groups` from main after the 7a merge (PR 15). Groups inside a class, giving a course to a class / groups / chosen students with dates, the student's course page, viewed / done recorded. **Migration 0010** (4 tables + a key on teaching_items; applied on the laptop; offline SQL docs/migrations-sql/0010_groups_and_giving.sql). Rules: DECISIONS "7b groups and giving a course"; tracking: TRACKING-SPEC "The teacher's own items".
 - Backend: app/class_groups.py, app/teaching_give.py, app/my_teaching.py, models/giving.py; routes in school_classes (groups), school_teaching (given, give-classes), my_courses (teaching/...). Frontend: admin/ClassGroups.tsx, teaching/GivePanel.tsx, student/MyTeachingCoursePage.tsx (/my-courses/t/:id), ItemViewer shared in teaching/OpenItem.tsx.
 - Tests: backend 395 passed, 1 skipped (tests/test_giving.py, 8 new; the migration down/up tests caught a wrong drop order in 0010's downgrade, fixed); frontend 264 (teaching/giving-ui.test.tsx, 7 new); tsc, eslint clean. Test list: docs/test-lists/2026-12-18-groups-giving.md. PR text: docs/pr/group-7b-groups.md.

@@ -30,6 +30,7 @@ import { ClassProgressPage } from "./admin/ClassProgressPage";
 import { SchoolProvider, useSchool } from "./schools/SchoolContext";
 import { SchoolScoped } from "./schools/SchoolScoped";
 import { CourseBuilderPage } from "./teaching/CourseBuilderPage";
+import { ProgressGridPage } from "./teaching/ProgressGridPage";
 import { CoursesPage } from "./teaching/CoursesPage";
 import { PageEditorPage } from "./teaching/PageEditorPage";
 import { SchoolSwitcher } from "./schools/SchoolSwitcher";
@@ -296,6 +297,14 @@ export default function App() {
             element={
               <RequireRole roles={["owner", "school_admin", "teacher", "coordinator"]} inSchool={["school_admin", "teacher", "coordinator"]}>
                 <SchoolScoped><CourseBuilderPage /></SchoolScoped>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/courses/:id/progress"
+            element={
+              <RequireRole roles={["owner", "school_admin", "teacher", "coordinator"]} inSchool={["school_admin", "teacher", "coordinator"]}>
+                <SchoolScoped><ProgressGridPage /></SchoolScoped>
               </RequireRole>
             }
           />

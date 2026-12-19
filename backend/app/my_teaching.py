@@ -2,8 +2,10 @@
 "viewed" / "Mark as done" recorded (item_progress + platform xAPI statements, docs/TRACKING-SPEC.md "teacher's own items").
 
 What a student sees of a course given to them (app/teaching_give.py decides which courses and their window):
-- open: the published sections and items inside their own dates (locks and rules come in 7c); opening a page, file or link
-  records "viewed" the first time; "Mark as done" (page, file, link) records "done", once and for good in 7b;
+- open: the published sections and items meant for them (7c "only for"); a locked one shows a padlock and the reason
+  (dates, conditions, "in order"; app/item_rules.py), or is not listed when the teacher chose "hide when locked";
+  opening a page, file or link records "viewed" the first time; "Mark as done" (items whose rule is "marked done")
+  records "done", once and for good (the teacher can override in 7c);
 - read_only (after "until", the default): the same page, items still open, nothing recorded, no "Mark as done";
 - upcoming: listed with its opening date, nothing to open.
 A lesson from Our content is a REAL launch of that course (my_courses.open_course): it needs the student's own licence
@@ -12,19 +14,18 @@ A lesson from Our content is a REAL launch of that course (my_courses.open_cours
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 
 from fastapi import status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import cmi5, lrs, my_courses, teaching
+from app import cmi5, item_rules, lrs, my_courses, teaching
 from app import content_grants as grants
 from app import teaching_give as give
 from app.api.errors import CodedError
 from app.cmi5_launch import homepage
 from app.models import (
-    Cmi5Registration, ContentGrant, ContentLicence, ItemProgress, ProgressAu, School, TeachingFile, TeachingItem, TeachingSection, User,
+    Cmi5Registration, ContentGrant, ContentLicence, ItemProgress, ProgressAu, School, TeachingFile, TeachingItem, User,
 )
 
 EXPERIENCED = "http://adlnet.gov/expapi/verbs/experienced"
@@ -36,14 +37,6 @@ def not_found() -> CodedError:
     return CodedError(status.HTTP_404_NOT_FOUND, "course_not_found", "course not found")
 
 
-def _open_now(x, now: datetime) -> bool:
-    if x.state != "published":
-        return False
-    if x.available_from and x.available_from > now:
-        return False
-    return not (x.available_until and x.available_until <= now)
-
-
 async def list_courses(session: AsyncSession, school: School, user: User) -> list[dict]:
     reached = await give.student_courses(session, school.id, user.id)
     out = []
@@ -51,13 +44,8 @@ async def list_courses(session: AsyncSession, school: School, user: User) -> lis
         c = r["course"]
         total = done = 0
         if r["state"] != "upcoming":
-            items = await _visible_items(session, c.id, teaching.now_utc())
-            counted = [i for i in items if i.kind in RECORDED_KINDS]
-            total = len(counted)
-            if counted:
-                done = len((await session.execute(select(ItemProgress.item_id).where(
-                    ItemProgress.student_id == user.id, ItemProgress.item_id.in_([i.id for i in counted]),
-                    ItemProgress.done_at.is_not(None)))).all())
+            _, views = await student_view(session, user, c.id)
+            done, total = item_rules.counts(views)
         out.append({"course_id": cid, "title": c.title, "description": c.description, "language": c.language,
                     "state": r["state"], "available_from": r["available_from"], "available_until": r["available_until"],
                     "items_done": done, "items_counted": total})
@@ -73,23 +61,12 @@ async def _reach(session: AsyncSession, school: School, user: User, course_id: u
     return r
 
 
-async def _visible(session: AsyncSession, course_id: uuid.UUID, now: datetime) -> list[tuple[TeachingSection, list[TeachingItem]]]:
-    sections = [s for s in (await session.execute(select(TeachingSection).where(TeachingSection.course_id == course_id)
-                                                  .order_by(TeachingSection.position, TeachingSection.id))).scalars()
-                if _open_now(s, now)]
-    if not sections:
-        return []
-    items = (await session.execute(select(TeachingItem).where(TeachingItem.section_id.in_([s.id for s in sections]))
-                                   .order_by(TeachingItem.position, TeachingItem.id))).scalars()
-    by: dict[uuid.UUID, list[TeachingItem]] = {s.id: [] for s in sections}
-    for it in items:
-        if _open_now(it, now):
-            by[it.section_id].append(it)
-    return [(s, by[s.id]) for s in sections]
-
-
-async def _visible_items(session: AsyncSession, course_id: uuid.UUID, now: datetime) -> list[TeachingItem]:
-    return [it for _, its in await _visible(session, course_id, now) for it in its]
+async def student_view(session: AsyncSession, user: User, course_id: uuid.UUID) -> tuple[item_rules.CourseRules, list]:
+    """The rules of the course evaluated for this student now (7c)."""
+    rules = await item_rules.CourseRules.load(session, course_id)
+    facts = (await item_rules.load_facts(session, course_id, rules.published_items(), [user.id]))[user.id]
+    groups = (await item_rules.load_groups(session, [user.id]))[user.id]
+    return rules, rules.for_student(user.id, groups, facts, teaching.now_utc())
 
 
 async def _lesson_info(session: AsyncSession, school: School, user: User, items: list[TeachingItem]) -> dict[tuple, dict]:
@@ -121,41 +98,51 @@ async def _lesson_info(session: AsyncSession, school: School, user: User, items:
 async def detail(session: AsyncSession, school: School, user: User, course_id: uuid.UUID) -> dict:
     r = await _reach(session, school, user, course_id)
     c = r["course"]
-    now = teaching.now_utc()
-    shown = await _visible(session, c.id, now)
-    items = [it for _, its in shown for it in its]
+    _, views = await student_view(session, user, c.id)
+    shown = [(sv, [v for v in sv.items if not v.hidden]) for sv in views if sv.applies]
+    items = [v.item for _, vs in shown for v in vs]
     files = {f.id: f for f in (await session.execute(select(TeachingFile).where(TeachingFile.course_id == c.id))).scalars()}
     progress = {p.item_id: p for p in (await session.execute(select(ItemProgress).where(
         ItemProgress.student_id == user.id, ItemProgress.course_id == c.id))).scalars()}
     lessons = await _lesson_info(session, school, user, items)
     sections = []
-    for s, its in shown:
+    for sv, vs in shown:
         out_items = []
-        for it in its:
+        for v in vs:
+            it = v.item
             d = teaching.item_out(it, files, {})
-            d.pop("state"), d.pop("available_from"), d.pop("available_until")
+            for k in ("state", "available_from", "available_until", "conditions", "hide_when_locked"):
+                d.pop(k)
             p = progress.get(it.id)
             d["viewed"] = bool(p and p.viewed_at)
             d["done"] = bool(p and p.done_at)
+            d["status"], d["complete"], d["counted"] = v.status, v.complete, v.counted
+            d["locked"], d["reasons"] = v.lock.locked, v.lock.reasons
+            d["can_mark"] = (r["state"] == "open" and not v.lock.locked and it.kind in RECORDED_KINDS
+                             and item_rules.rule_of(it) == "done" and not d["done"] and v.status != "excused")
             if it.kind == "lesson":
                 info = lessons.get((str(it.payload.get("content_course_id")), str(it.payload.get("au_id"))), {})
                 d["lesson"] = {"course_title": it.payload.get("course_title"), "au_title": it.payload.get("au_title"),
                                "available": bool(info.get("available")), "licensed": bool(info.get("licensed")),
                                "status": info.get("status", "not_started")}
             out_items.append(d)
-        sections.append({"id": s.id, "title": s.title, "items": out_items})
+        sections.append({"id": sv.section.id, "title": sv.section.title, "locked": sv.lock.locked,
+                         "reasons": sv.lock.reasons, "items": out_items})
     return {"course_id": c.id, "title": c.title, "description": c.description, "language": c.language, "state": r["state"],
             "available_until": r["available_until"], "sections": sections}
 
 
 async def visible_item(session: AsyncSession, school: School, user: User, course_id: uuid.UUID,
                        item_id: uuid.UUID) -> tuple[dict, TeachingItem]:
-    """The reach of the course and one item the student may open now, or 404."""
+    """The reach of the course and one item the student may open now: 404 if it is not theirs to see, 409 locked."""
     r = await _reach(session, school, user, course_id)
-    it = next((i for i in await _visible_items(session, course_id, teaching.now_utc()) if i.id == item_id), None)
-    if it is None:
+    _, views = await student_view(session, user, course_id)
+    v = next((v for sv in views if sv.applies for v in sv.items if v.item.id == item_id and not v.hidden), None)
+    if v is None:
         raise CodedError(status.HTTP_404_NOT_FOUND, "item_not_found", "item not found")
-    return r, it
+    if v.lock.locked:
+        raise CodedError(status.HTTP_409_CONFLICT, "locked", "this item is not open for you yet")
+    return r, v.item
 
 
 async def open_lesson(session: AsyncSession, school: School, user: User, it: TeachingItem) -> dict:

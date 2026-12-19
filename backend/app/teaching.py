@@ -6,6 +6,8 @@ Who sees and changes a course of a school (a person with several roles gets the 
   deletes the course or chooses co-editors. Rights hold only while the person is a teacher of the school.
 - coordinator: reads the courses whose author is one of THEIR assigned teachers.
 - 7b: a teacher of a class the course is given to READS it (and who it is given to); editing needs the author to add them.
+- 7c: rules on sections and items (completion rule, conditions to open, "only for", hide when locked; app/item_rules.py).
+  Conditions that make items wait for each other are refused; an item or section a condition uses is not deleted.
 - students and parents: no door here (students see the courses given to them through app/my_teaching.py).
 Anything else is a 404, also another school's course.
 
@@ -25,11 +27,12 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import content_grants as grants
+from app import item_rules as rules
 from app import teaching_page as pages
 from app.api.errors import CodedError
 from app.content_store import get_store
 from app.models import (
-    ClassTeacher, ContentAu, ContentCourse, ContentVersion, CoordinatorTeacher, CourseAssignment, ItemProgress, Membership,
+    ClassGroup, ClassStudent, ClassTeacher, ContentAu, ContentCourse, ContentVersion, CoordinatorTeacher, CourseAssignment, ItemProgress, Membership,
     TeachingCourse, TeachingCourseEditor, TeachingFile, TeachingItem, TeachingSection, User,
 )
 from app.school_access import Actor
@@ -184,20 +187,44 @@ async def detail(session: AsyncSession, actor: Actor, course_id: uuid.UUID) -> d
     by_section: dict[uuid.UUID, list[dict]] = {s.id: [] for s in sections}
     for it in items:
         by_section[it.section_id].append(item_out(it, files, lessons))
+    audience = await audience_names(session, c.school_id, [x.conditions for x in [*sections, *items]])
     return dict(_course_fields(c), author_name=names.get(c.author_id), can_edit=acc.can_edit, can_manage=acc.can_manage,
+                audience_names=audience,
                 editors=[{"id": e, "display_name": names.get(e, "")} for e in editor_ids],
                 sections=[dict(section_fields(s), items=by_section[s.id]) for s in sections])
 
 
 def section_fields(s: TeachingSection) -> dict:
     return dict(id=s.id, title=s.title, state=s.state, available_from=s.available_from, available_until=s.available_until,
-                in_order=s.in_order)
+                in_order=s.in_order, conditions=s.conditions or {})
+
+
+async def audience_names(session: AsyncSession, school_id: uuid.UUID, trees: list[dict]) -> dict[str, str]:
+    """id -> what to show for the groups ("Group A, 7A Maths") and students named in "only for"."""
+    gids, sids = set(), set()
+    for t in trees:
+        only = (t or {}).get("only") or {}
+        gids |= set(only.get("group_ids", []))
+        sids |= set(only.get("student_ids", []))
+    out: dict[str, str] = {}
+    if gids:
+        from app.models import Class  # noqa: PLC0415
+        for g, name, cls in (await session.execute(select(ClassGroup.id, ClassGroup.name, Class.name).join(
+                Class, Class.id == ClassGroup.class_id).where(ClassGroup.school_id == school_id,
+                                                              ClassGroup.id.in_([uuid.UUID(x) for x in gids])))).all():
+            out[str(g)] = f"{name}, {cls}"
+    if sids:
+        for u, name in (await session.execute(select(User.id, User.display_name).where(
+                User.id.in_([uuid.UUID(x) for x in sids])))).all():
+            out[str(u)] = name
+    return out
 
 
 def item_out(it: TeachingItem, files: dict[uuid.UUID, TeachingFile], lessons: dict[tuple, dict]) -> dict:
     p = it.payload or {}
     out = dict(id=it.id, section_id=it.section_id, kind=it.kind, title=it.title, state=it.state,
-               available_from=it.available_from, available_until=it.available_until)
+               available_from=it.available_from, available_until=it.available_until,
+               completion_rule=rules.rule_of(it), conditions=it.conditions or {}, hide_when_locked=it.hide_when_locked)
     if it.kind == "page":
         out["language"] = p.get("language")
     elif it.kind == "file":
@@ -344,25 +371,54 @@ async def copy_course(session: AsyncSession, actor: Actor, course_id: uuid.UUID,
         mapping[str(f.id)] = str(nf.id)
     sections = list((await session.execute(select(TeachingSection).where(TeachingSection.course_id == src.id))).scalars())
     section_map: dict[uuid.UUID, uuid.UUID] = {}
+    new_sections: list[TeachingSection] = []
     for s in sections:
         ns = TeachingSection(id=uuid.uuid4(), course_id=new.id, school_id=actor.school.id, position=s.position, title=s.title,
                              state=s.state, available_from=s.available_from, available_until=s.available_until,
-                             in_order=s.in_order, conditions={})
+                             in_order=s.in_order, conditions=s.conditions or {})
         section_map[s.id] = ns.id
+        new_sections.append(ns)
         session.add(ns)
     await session.flush()
-    for it in (await session.execute(select(TeachingItem).where(TeachingItem.course_id == src.id))).scalars():
+    src_items = list((await session.execute(select(TeachingItem).where(TeachingItem.course_id == src.id))).scalars())
+    item_map = {it.id: uuid.uuid4() for it in src_items}
+    new_items: list[TeachingItem] = []
+    for it in src_items:
         payload = dict(it.payload or {})
         if it.kind == "file" and payload.get("file_id") in mapping:
             payload["file_id"] = mapping[payload["file_id"]]
         if it.kind == "page" and isinstance(payload.get("doc"), dict):
             payload["doc"] = pages.rewrite_images(payload["doc"], mapping)
-        session.add(TeachingItem(section_id=section_map[it.section_id], course_id=new.id, school_id=actor.school.id,
-                                 position=it.position, kind=it.kind, title=it.title, state=it.state,
-                                 available_from=it.available_from, available_until=it.available_until, payload=payload,
-                                 created_by=actor.user.id))
+        ni = TeachingItem(id=item_map[it.id], section_id=section_map[it.section_id], course_id=new.id, school_id=actor.school.id,
+                          position=it.position, kind=it.kind, title=it.title, state=it.state,
+                          available_from=it.available_from, available_until=it.available_until, payload=payload,
+                          completion_rule=it.completion_rule, conditions=it.conditions or {},
+                          hide_when_locked=it.hide_when_locked, created_by=actor.user.id)
+        new_items.append(ni)
+        session.add(ni)
+    # 7c: the rules follow the copy (new ids); "only for" names students and groups of classes, so it is not copied.
+    smap = {str(k): str(v) for k, v in section_map.items()}
+    imap = {str(k): str(v) for k, v in item_map.items()}
+    for x in [*new_sections, *new_items]:
+        x.conditions = _remap(x.conditions, imap, smap)
     await session.flush()
     return new
+
+
+def _remap(cond: dict, imap: dict[str, str], smap: dict[str, str]) -> dict:
+    if not cond or not cond.get("rules"):
+        return {}
+    out = []
+    for r in cond["rules"]:
+        r = dict(r)
+        if r.get("type") == "item" and r.get("item_id") in imap:
+            r["item_id"] = imap[r["item_id"]]
+        elif r.get("type") == "section" and r.get("section_id") in smap:
+            r["section_id"] = smap[r["section_id"]]
+        else:
+            continue
+        out.append(r)
+    return {"op": cond.get("op", "all"), "rules": out} if out else {}
 
 
 # --- Sections ----------------------------------------------------------------------------------------------------------
@@ -400,9 +456,62 @@ async def update_section(session: AsyncSession, actor: Actor, course_id: uuid.UU
         if key in changes:
             setattr(s, key, changes[key])
     _check_dates(s.available_from, s.available_until)
+    if "conditions" in changes:
+        s.conditions = await _conditions(session, c, changes["conditions"], ("section", s.id), None)
+    if "conditions" in changes or "in_order" in changes:
+        await _refuse_loops(session, c)
     s.updated_at = now_utc()
     _touch(c)
     return s
+
+
+async def _conditions(session: AsyncSession, c: TeachingCourse, raw: dict | None, own: tuple[str, uuid.UUID],
+                      section_id: uuid.UUID | None) -> dict:
+    """7c: checked conditions, with the groups and students of "only for" checked against the school."""
+    items = {i.id: i for i in (await session.execute(select(TeachingItem).where(TeachingItem.course_id == c.id))).scalars()}
+    sections = {s.id: s for s in (await session.execute(select(TeachingSection).where(TeachingSection.course_id == c.id))).scalars()}
+    try:
+        out = rules.check_conditions(raw, own=own, section_id=section_id, items=items, sections=sections)
+    except rules.RuleError as exc:
+        raise _err(status.HTTP_422_UNPROCESSABLE_ENTITY, exc.code, str(exc)) from None
+    only = out.get("only") or {}
+    gids = [uuid.UUID(x) for x in only.get("group_ids", [])]
+    sids = [uuid.UUID(x) for x in only.get("student_ids", [])]
+    if gids and len(set((await session.execute(select(ClassGroup.id).where(
+            ClassGroup.school_id == c.school_id, ClassGroup.id.in_(gids)))).scalars())) != len(gids):
+        raise _err(status.HTTP_422_UNPROCESSABLE_ENTITY, "group_not_found", "a group is not one of this school's")
+    if sids and len(set((await session.execute(select(ClassStudent.student_id).where(
+            ClassStudent.school_id == c.school_id, ClassStudent.student_id.in_(sids)))).scalars())) != len(sids):
+        raise _err(status.HTTP_422_UNPROCESSABLE_ENTITY, "not_in_class", "a student is not in a class of this school")
+    return out
+
+
+async def _refuse_loops(session: AsyncSession, c: TeachingCourse) -> None:
+    await session.flush()
+    sections = list((await session.execute(select(TeachingSection).where(TeachingSection.course_id == c.id))).scalars())
+    items = list((await session.execute(select(TeachingItem).where(TeachingItem.course_id == c.id))).scalars())
+    loop = rules.find_loop(sections, items)
+    if loop:
+        raise CodedError(status.HTTP_422_UNPROCESSABLE_ENTITY, "condition_loop",
+                         "these items wait for each other, so nobody could open them", extra={"titles": loop[:10]})
+
+
+async def _refuse_if_referenced(session: AsyncSession, c: TeachingCourse, item_ids: set[uuid.UUID],
+                                section_id: uuid.UUID | None = None) -> None:
+    """7c (decision 5): an item or section that a condition uses is not deleted; the answer lists who uses it."""
+    wanted_items = {str(i) for i in item_ids}
+    users: list[str] = []
+    sections = list((await session.execute(select(TeachingSection).where(TeachingSection.course_id == c.id))).scalars())
+    items = list((await session.execute(select(TeachingItem).where(TeachingItem.course_id == c.id))).scalars())
+    for x in [*sections, *items]:
+        if x.id in item_ids or x.id == section_id or (isinstance(x, TeachingItem) and x.section_id == section_id):
+            continue
+        its, secs = rules.referenced(x.conditions)
+        if its & wanted_items or (section_id is not None and str(section_id) in secs):
+            users.append(x.title)
+    if users:
+        raise CodedError(status.HTTP_409_CONFLICT, "used_by_condition",
+                         "a condition uses it: change that condition first", extra={"titles": users[:10]})
 
 
 async def _refuse_if_used(session: AsyncSession, item_ids: list[uuid.UUID]) -> None:
@@ -416,6 +525,7 @@ async def delete_section(session: AsyncSession, actor: Actor, course_id: uuid.UU
     s = await _section(session, c, section_id)
     items = list((await session.execute(select(TeachingItem).where(TeachingItem.section_id == s.id))).scalars())
     await _refuse_if_used(session, [it.id for it in items])
+    await _refuse_if_referenced(session, c, {it.id for it in items}, s.id)
     for it in items:
         await _forget_files(session, c, it)
     await session.delete(s)
@@ -491,10 +601,19 @@ async def add_item(session: AsyncSession, actor: Actor, course_id: uuid.UUID, se
 async def update_item(session: AsyncSession, actor: Actor, course_id: uuid.UUID, item_id: uuid.UUID, changes: dict) -> TeachingItem:
     c = await editable(session, actor, course_id)
     it = await _item(session, c, item_id)
-    for key in ("title", "state", "available_from", "available_until"):
+    for key in ("title", "state", "available_from", "available_until", "hide_when_locked"):
         if key in changes:
             setattr(it, key, changes[key])
     _check_dates(it.available_from, it.available_until)
+    if "completion_rule" in changes:
+        try:
+            it.completion_rule = rules.check_rule(it.kind, changes["completion_rule"])
+        except rules.RuleError as exc:
+            raise _err(status.HTTP_422_UNPROCESSABLE_ENTITY, exc.code, str(exc)) from None
+    if "conditions" in changes:
+        it.conditions = await _conditions(session, c, changes["conditions"], ("item", it.id), it.section_id)
+    if "conditions" in changes or "completion_rule" in changes:
+        await _refuse_loops(session, c)
     if changes.get("payload") is not None:
         old_files = _files_of(it)
         it.payload = await _payload(session, actor, c, it.kind, changes["payload"])
@@ -508,6 +627,7 @@ async def delete_item(session: AsyncSession, actor: Actor, course_id: uuid.UUID,
     c = await editable(session, actor, course_id)
     it = await _item(session, c, item_id)
     await _refuse_if_used(session, [it.id])
+    await _refuse_if_referenced(session, c, {it.id})
     await _forget_files(session, c, it)
     await session.delete(it)
     _touch(c)
@@ -527,6 +647,7 @@ async def reorder(session: AsyncSession, actor: Actor, course_id: uuid.UUID, ord
         sections[sid].position = pos
         for ipos, iid in enumerate(its):
             items[iid].section_id, items[iid].position = sid, ipos
+    await _refuse_loops(session, c)  # 7c: "in order" sections and conditions after the move
     _touch(c)
 
 

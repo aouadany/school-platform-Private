@@ -34,6 +34,8 @@ class CodedError(HTTPException):
     matches ``error_code``, never ``detail`` text (the same rule as NoPersonalLicenseError, which keeps its own
     handler); ``app.main`` registers one handler for this class."""
 
-    def __init__(self, status_code: int, error_code: str, detail: str, headers: dict[str, str] | None = None):
+    def __init__(self, status_code: int, error_code: str, detail: str, headers: dict[str, str] | None = None,
+                 extra: dict | None = None):
         super().__init__(status_code=status_code, detail=detail, headers=headers)
         self.error_code = error_code
+        self.extra = extra or {}  # 7c: a few plain fields the screen shows (for example the titles a condition uses)

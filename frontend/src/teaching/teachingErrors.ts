@@ -9,6 +9,9 @@ const CODES = [
   // 7b: groups, giving a course, the student's side
   "not_your_class", "no_target", "class_archived", "group_not_found", "not_in_class", "assignment_not_found", "has_results",
   "no_licence", "course_closed", "cannot_mark", "name_taken", "too_many_groups", "split_count", "group_archived",
+  // 7c: rules, locks, the grid
+  "rule_invalid", "conditions_invalid", "condition_self", "condition_target", "condition_loop", "used_by_condition", "locked",
+  "student_not_found", "class_not_found", "bad_override",
 ];
 
 /** Plain-language key for a course builder error (group 7a; never the server's own text). */

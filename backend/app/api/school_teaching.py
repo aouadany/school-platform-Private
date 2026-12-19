@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import content_preview as preview
 from app import teaching
 from app import teaching_give as give
+from app import teaching_grid as grid_rules
 from app.api.errors import CodedError
 from app.db import get_session
 from app.models import ContentAu, ContentVersion, TeachingFile
@@ -90,6 +91,7 @@ class SectionPatch(BaseModel):
     available_from: datetime | None = None
     available_until: datetime | None = None
     in_order: bool | None = None
+    conditions: dict | None = None  # 7c
 
     @field_validator("title")
     @classmethod
@@ -115,6 +117,9 @@ class ItemPatch(BaseModel):
     available_from: datetime | None = None
     available_until: datetime | None = None
     payload: dict | None = None
+    completion_rule: str | None = Field(default=None, max_length=20)  # 7c (empty = the default)
+    conditions: dict | None = None  # 7c
+    hide_when_locked: bool | None = None  # 7c
 
     @field_validator("title")
     @classmethod
@@ -181,6 +186,9 @@ class ItemOut(BaseModel):
     file: FileOut | None = None
     url: str | None = None
     lesson: LessonOut | None = None
+    completion_rule: str = "viewed"
+    conditions: dict = {}
+    hide_when_locked: bool = False
 
 
 class SectionOut(BaseModel):
@@ -190,6 +198,7 @@ class SectionOut(BaseModel):
     available_from: datetime | None
     available_until: datetime | None
     in_order: bool
+    conditions: dict = {}
     items: list[ItemOut] = []
 
 
@@ -205,6 +214,7 @@ class CourseOut(BaseModel):
     updated_at: datetime
     can_edit: bool
     can_manage: bool
+    audience_names: dict[str, str] = {}  # 7c: names of the groups and students in "only for"
     editors: list[PersonOut]
     sections: list[SectionOut]
 
@@ -352,6 +362,8 @@ async def patch_section(course_id: uuid.UUID, section_id: uuid.UUID, body: Secti
     for key in ("title", "state", "in_order"):
         if key in changes and changes[key] is None:
             changes.pop(key)
+    if "conditions" in changes and changes["conditions"] is None:
+        changes["conditions"] = {}
     await teaching.update_section(session, actor, course_id, section_id, changes)
     await session.commit()
     return CourseOut(**await teaching.detail(session, actor, course_id))
@@ -377,9 +389,11 @@ async def add_item(course_id: uuid.UUID, body: ItemIn, actor: Actor = Depends(ST
 async def patch_item(course_id: uuid.UUID, item_id: uuid.UUID, body: ItemPatch, actor: Actor = Depends(STAFF),
                      session: AsyncSession = Depends(get_session)) -> ItemOut:
     changes = body.model_dump(exclude_unset=True)
-    for key in ("title", "state"):
+    for key in ("title", "state", "hide_when_locked"):
         if key in changes and changes[key] is None:
             changes.pop(key)
+    if "conditions" in changes and changes["conditions"] is None:
+        changes["conditions"] = {}
     await teaching.update_item(session, actor, course_id, item_id, changes)
     await session.commit()
     return await _item_out(session, actor, course_id, item_id)
@@ -562,3 +576,72 @@ async def take_back(course_id: uuid.UUID, assignment_id: uuid.UUID, actor: Actor
     await give.take_back(session, actor, course_id, assignment_id)
     await session.commit()
     return await _given(session, actor, course_id)
+
+
+# --- 7c: the teacher's grid and overrides ---------------------------------------------------------------------------------
+
+class GridClassOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    archived: bool
+
+
+class GridItemOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    kind: str
+    section_title: str
+    completion_rule: str
+
+
+class GridGroupOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    member_ids: list[uuid.UUID]
+
+
+class GridCellOut(BaseModel):
+    status: str  # excused / complete / failed / started / not_started / not_for
+    locked: bool
+    reasons: list[dict]
+    override: Literal["complete", "excused"] | None
+    hidden: bool
+
+
+class GridStudentOut(BaseModel):
+    id: uuid.UUID
+    display_name: str
+    done: int
+    counted: int
+    cells: dict[str, GridCellOut]
+
+
+class GridOut(BaseModel):
+    classes: list[GridClassOut]
+    class_id: uuid.UUID | None
+    can_override: bool
+    items: list[GridItemOut]
+    groups: list[GridGroupOut]
+    students: list[GridStudentOut]
+
+
+class OverrideIn(BaseModel):
+    class_id: uuid.UUID
+    student_id: uuid.UUID
+    item_id: uuid.UUID
+    override: Literal["complete", "excused"] | None
+
+
+@router.get("/courses/{course_id}/grid", response_model=GridOut)
+async def get_grid(course_id: uuid.UUID, class_id: uuid.UUID | None = None, actor: Actor = Depends(STAFF),
+                   session: AsyncSession = Depends(get_session)) -> Response:
+    body = GridOut(**await grid_rules.grid(session, actor, course_id, class_id))
+    return Response(body.model_dump_json(), media_type="application/json", headers={"Cache-Control": "no-store"})
+
+
+@router.put("/courses/{course_id}/grid/override", response_model=GridOut)
+async def put_override(course_id: uuid.UUID, body: OverrideIn, actor: Actor = Depends(STAFF),
+                       session: AsyncSession = Depends(get_session)) -> GridOut:
+    await grid_rules.set_override(session, actor, course_id, body.class_id, body.student_id, body.item_id, body.override)
+    await session.commit()
+    return GridOut(**await grid_rules.grid(session, actor, course_id, body.class_id))
