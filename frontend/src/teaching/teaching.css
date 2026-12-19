@@ -69,7 +69,8 @@
 .doc-callout--tip { border-inline-start-color: var(--sp-green); }
 .doc-callout--warning { border-inline-start-color: var(--sp-amber); }
 .doc-callout-label { margin-block: 0 4px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.doc-math-block { text-align: center; margin-block: 12px; overflow-x: auto; font-size: 1.15em; }
+.doc-math-block { text-align: center; margin-block: 12px; padding-block: 4px; overflow-x: auto; overflow-y: hidden;
+  font-size: 1.15em; }
 .doc-math { font-size: 1.05em; }
 .doc-math-source { font-family: monospace; }
 .doc-math-edit { border: 1px dashed transparent; border-radius: 6px; background: transparent; color: inherit; padding: 0 2px;
@@ -93,4 +94,4 @@
 .doc-palette .tool-btn { min-inline-size: 44px; font-size: 1.05em; }
 .doc-mathfield math-field { display: block; inline-size: 100%; min-block-size: 48px; font-size: 1.4em; padding: 4px 8px;
   border: 1px solid var(--sp-border-strong); border-radius: 10px; }
-.doc-math-preview { padding: 8px; border: 1px solid var(--sp-border); border-radius: 8px; overflow-x: auto; }
+.doc-math-preview { padding: 8px; border: 1px solid var(--sp-border); border-radius: 8px; overflow-x: auto; overflow-y: hidden; }

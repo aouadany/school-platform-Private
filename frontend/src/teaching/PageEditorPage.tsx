@@ -161,6 +161,8 @@ export function PageEditorPage() {
       setTitle(p.title);
       setLanguage(p.language);
       setImages(p.images);
+      // the cards are drawn as soon as the content is set: they must know the files already (tester 8a item 8)
+      filesRef.current = p.files ?? {};
       setFiles(p.files ?? {});
       setSavedEmbeds(embedIds(p.doc as JSONContent));
       editor?.commands.setContent(withSources(p.doc, p.media_base, p.images), { emitUpdate: false });
@@ -277,7 +279,10 @@ export function PageEditorPage() {
           <FileDialog open={dialog?.kind === "file"} onClose={() => setDialog(null)}
             upload={async (file) => {
               const up = await api.teaching.upload(current.id, id, file, "file");
-              setFiles((m) => ({ ...m, [up.id]: { path: up.path, name: up.name, ext: up.ext, size: up.size, opens: OFFICE.has(up.ext) ? "download" : "viewer" } }));
+              const added: PageFile = { path: up.path, name: up.name, ext: up.ext, size: up.size, opens: OFFICE.has(up.ext) ? "download" : "viewer" };
+              // known BEFORE the card is drawn (the card does not redraw when the list changes; tester 8a item 8)
+              filesRef.current = { ...filesRef.current, [up.id]: added };
+              setFiles(filesRef.current);
               insertHere(editor, { type: "attachment", attrs: { fileId: up.id } });
               setStatus("changed");
             }} />

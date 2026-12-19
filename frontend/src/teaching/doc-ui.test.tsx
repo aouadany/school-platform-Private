@@ -225,7 +225,9 @@ describe("document editor", { timeout: 30_000 }, () => {
     const file = new File(["%PDF-1.4"], "Lab sheet.pdf", { type: "application/pdf" });
     fireEvent.change(within(dialog).getByLabelText("File"), { target: { files: [file] } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Attach the file" }));
-    expect(await screen.findByText(/Lab sheet\.pdf/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Attach a file" })).toBeNull());
+    expect(screen.getByText("📎 Lab sheet.pdf")).toBeTruthy();
+    expect(screen.queryByText(/no longer in the course/)).toBeNull();
 
     const doc = await saved();
     const kinds = (doc.content ?? []).map((n) => n.type);

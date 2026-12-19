@@ -56,6 +56,7 @@ The 7a page editor becomes the "document" editor of the Group 8 plan (decision 2
 - Backend: **405 passed**, 1 skipped (real-LRS run, on demand); tests/test_documents.py, 4 new.
 - Frontend: **280 passed** (teaching/doc-ui.test.tsx, 12 new); tsc and eslint clean; production build OK (MathLive loads
   in its own chunks, only when a page shows maths or the formula window opens).
+- Manual test (2026-12-19): items 3-7, 9-15 OK. Item 8 (file card said "no longer in the course") fixed; dark-theme formulas reported unreadable but not reproduced (screenshot asked); formula scroll arrows fixed. Retest R1-R4 pending.
 - Rules I chose: DECISIONS "8a document editor". Test list: docs/test-lists/2026-12-19-document-editor.md.
 
 ## Not in this PR

@@ -63,3 +63,27 @@ open for her.
     button can be reached.
 
 Report: `# | OK / Failed / Partly / Not reached | What I saw | Screenshot`. Items 1-2 are for the owner (terminal).
+
+## Results (2026-12-19, tester)
+- 3-7, 9-15: OK.
+- 8: **Failed**. After "Attach the file" the card said "This file is no longer in the course." although the upload worked
+  (201). Cause: the card was drawn before the editor knew the new file, and it never redraws. Seen in a real browser with
+  the old and new code side by side. **Fixed**: the editor learns the file before drawing the card, also when a page is
+  opened. The automatic test now checks the card's exact text.
+- 11-12: OK except the file card (item 8).
+- 16: **Partly**. Boxes and cards readable in both themes. The tester saw formulas "near-black, illegible" in the dark
+  theme. I could NOT reproduce this: with the app's own styles in the dark theme, the formulas take the page's light text
+  colour (checked in the browser). Retest R2 asks for a screenshot. Found while checking: a formula on its own line showed
+  small scroll arrows (it was 4 px taller than its box). **Fixed**. Phone width: not reached (tool limit), owner's check.
+- Notes: the tester reset Sally's and Alice's passwords to sign in as them, and turned on "Offer Arabic (preview)" in
+  School A for item 14 (still on).
+
+## Retest (after the fix)
+Reload with Ctrl+F5 first.
+- R1 (item 8): Tom > Forces > Week 2 > Maths and media > page editor > **File** > choose a small PDF > Attach: the card
+  shows "📎 <file name>" at once. **Save the page**, reload the page (F5): the card still shows the name. Preview: "Open
+  <file name>" opens it in a new tab. Sally's page: the same card opens it.
+- R2 (item 16): Dark theme, the page's Preview and Sally's page: are the two formulas readable? Please attach a
+  **screenshot** of what you see, and say which page it was (editor, Preview, or Sally's page).
+- R3: the formula on its own line (Kinetic energy) shows no small scroll arrows beside it, in the editor and in Preview.
+- R4 (owner): phone width 375 px (Chrome F12 phone view), item 16.
