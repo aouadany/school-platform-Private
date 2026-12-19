@@ -82,6 +82,31 @@ def csp() -> str:
     ))
 
 
+def embed_csp() -> str:
+    """8a: a teacher's HTML block (an embed code from GeoGebra, a form, a simulation) is its own page here, shown in a
+    sandboxed frame. It may load and frame https sites (that is what embed codes do). It cannot reach the app (another
+    origin), and no address is sent on (no-referrer). Known limit: it shares this origin with lessons; online, HTML
+    blocks should move to their own origin before the first real school (DECISIONS 8a)."""
+    return "; ".join((
+        "default-src 'none'",
+        "script-src https: 'unsafe-inline'",
+        "style-src https: 'unsafe-inline'",
+        "img-src https: data:",
+        "media-src https:",
+        "font-src https: data:",
+        "frame-src https:",
+        "connect-src https:",
+        "form-action https:",
+        "base-uri 'none'",
+        "object-src 'none'",
+        f"frame-ancestors {_frame_ancestors()}",
+    ))
+
+
+def is_embed(prefix: str, rel: str) -> bool:
+    return prefix.startswith("schools/") and re.fullmatch(r"embeds/[0-9a-f]{32}\.html", rel) is not None
+
+
 def _headers(extra: dict | None = None) -> dict:
     h = {
         "Content-Security-Policy": csp(),
@@ -194,6 +219,9 @@ async def serve(request: Request) -> Response:
     ctype = CONTENT_TYPES.get(_ext(rel)) if rel else None
     if ctype and _ext(rel) in DOWNLOAD_ONLY and not claims["pfx"].startswith("schools/"):
         ctype = None  # office files only in a teacher's course (7a); a publisher package is served as before
+    embed = bool(rel) and is_embed(claims["pfx"], rel)
+    if ctype and claims["pfx"].startswith("schools/") and _ext(rel) in ("html", "htm", "js", "mjs", "css", "svg") and not embed:
+        ctype = None  # 8a: in a teacher's course, the only web pages served are its HTML blocks
     target = _file_for(claims["pfx"], rel) if rel and ctype else None
     if target is None:
         log.info("serve 404 version=%s path_len=%d", claims["vid"], len(request.path_params.get("path", "")))
@@ -215,6 +243,8 @@ async def serve(request: Request) -> Response:
         status = 206
     length = end - start + 1
     headers = _headers({"Accept-Ranges": "bytes", "Content-Length": str(length)})
+    if embed:
+        headers["Content-Security-Policy"] = embed_csp()
     if _ext(rel) in DOWNLOAD_ONLY:
         headers["Content-Disposition"] = f'attachment; filename="{rel.rsplit("/", 1)[-1]}"'
     if status == 206:

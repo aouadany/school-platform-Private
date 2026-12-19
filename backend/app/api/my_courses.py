@@ -111,6 +111,8 @@ class MyPageOut(BaseModel):
     doc: dict
     media_base: str
     images: dict[str, str]
+    files: dict[str, staff.PageFileOut] = {}
+    html_blocks: bool = True
 
 
 def _no_store(body: BaseModel) -> Response:
@@ -143,9 +145,10 @@ async def my_page(course_id: uuid.UUID, item_id: uuid.UUID, actor: Actor = Depen
     if it.kind != "page":
         raise CodedError(status.HTTP_404_NOT_FOUND, "item_not_found", "item not found")
     course = reach["course"]
-    body = MyPageOut(id=it.id, title=it.title, language=it.payload.get("language") or course.language,
-                     doc=it.payload.get("doc") or {"type": "doc", "content": [{"type": "paragraph"}]},
-                     media_base=staff._media_base(course), images={str(f.id): staff._rel(f) for f in await staff._images(session, course)})
+    doc = it.payload.get("doc") or {"type": "doc", "content": [{"type": "paragraph"}]}
+    body = MyPageOut(id=it.id, title=it.title, language=it.payload.get("language") or course.language, doc=doc,
+                     media_base=staff._media_base(course), images={str(f.id): staff._rel(f) for f in await staff._images(session, course)},
+                     files=await staff.page_files(session, course, doc), html_blocks=actor.school.html_blocks_enabled)
     await _record(session, actor, reach, it, False)
     return _no_store(body)
 

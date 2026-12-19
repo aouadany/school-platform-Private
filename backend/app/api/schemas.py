@@ -68,6 +68,7 @@ class SchoolOut(BaseModel):
     slug: str | None = None
     active: bool
     arabic_enabled: bool
+    html_blocks_enabled: bool = True
     brand_color: str | None = None
     assets: list[str] = []  # which branding images exist: logo, favicon, sign_in_image
     my_roles: list[str] = []  # the signed-in person's roles in this school ("school_admin" for the owner)
@@ -89,6 +90,7 @@ class SchoolOwnerPatchIn(BaseModel):
     slug: str | None = None
     active: bool | None = None
     arabic_enabled: bool | None = None
+    html_blocks_enabled: bool | None = None
     brand_color: str | None = None  # present and empty/null = clear
 
     @field_validator("slug")
@@ -106,6 +108,7 @@ class SchoolSettingsIn(BaseModel):
     """A school admin's edit of their own school."""
     name: str | None = Field(default=None, min_length=1, max_length=120)
     arabic_enabled: bool | None = None
+    html_blocks_enabled: bool | None = None
     brand_color: str | None = None  # present and empty/null = clear
 
     @field_validator("brand_color")

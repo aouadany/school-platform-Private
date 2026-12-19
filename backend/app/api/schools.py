@@ -27,7 +27,7 @@ SLUG_TAKEN = "this slug is already used by another school"
 async def school_out(session: AsyncSession, school: School, my_roles: set[str] | frozenset[str] = frozenset()) -> SchoolOut:
     kinds = (await session.execute(select(SchoolAsset.kind).where(SchoolAsset.school_id == school.id))).scalars()
     return SchoolOut(id=school.id, name=school.name, slug=school.slug, active=school.active,
-                     arabic_enabled=school.arabic_enabled, brand_color=school.brand_color, assets=sorted(kinds),
+                     arabic_enabled=school.arabic_enabled, html_blocks_enabled=school.html_blocks_enabled, brand_color=school.brand_color, assets=sorted(kinds),
                      my_roles=sorted(my_roles))
 
 
@@ -69,6 +69,8 @@ async def owner_edit_school(school_id: uuid.UUID, body: SchoolOwnerPatchIn, sess
         school.active = body.active
     if body.arabic_enabled is not None:
         school.arabic_enabled = body.arabic_enabled
+    if body.html_blocks_enabled is not None:
+        school.html_blocks_enabled = body.html_blocks_enabled
     if "brand_color" in sent:
         school.brand_color = body.brand_color
     await _commit_slug(session)
@@ -90,6 +92,8 @@ async def edit_settings(body: SchoolSettingsIn, actor: Actor = Depends(school_ac
         school.name = body.name.strip()
     if body.arabic_enabled is not None:
         school.arabic_enabled = body.arabic_enabled
+    if body.html_blocks_enabled is not None:
+        school.html_blocks_enabled = body.html_blocks_enabled
     if "brand_color" in sent:
         school.brand_color = body.brand_color
     await session.commit()

@@ -55,6 +55,7 @@ function SettingsForm({ school }: { school: SchoolRow }) {
   const [theme] = useTheme();
   const [name, setName] = useState(school.name);
   const [arabic, setArabic] = useState(school.arabic_enabled);
+  const [htmlBlocks, setHtmlBlocks] = useState(school.html_blocks_enabled !== false);
   const [colour, setColour] = useState(school.brand_color ?? "");
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +72,7 @@ function SettingsForm({ school }: { school: SchoolRow }) {
     setError(null);
     try {
       await api.schools.saveSettings(school.id, {
-        name: name.trim(), arabic_enabled: arabic, brand_color: colour.trim() ? colour.trim() : null,
+        name: name.trim(), arabic_enabled: arabic, html_blocks_enabled: htmlBlocks, brand_color: colour.trim() ? colour.trim() : null,
       });
       await reload();
       setSaved(true);
@@ -120,6 +121,13 @@ function SettingsForm({ school }: { school: SchoolRow }) {
             <label htmlFor="ss-arabic">{t("admin.school.arabic")}</label>
             <br />
             <small id="ss-arabic-hint">{t("admin.school.arabicHint")}</small>
+          </div>
+          <div className="field">
+            <input id="ss-html" type="checkbox" checked={htmlBlocks} disabled={!canEdit} aria-describedby="ss-html-hint"
+              onChange={(e) => setHtmlBlocks(e.target.checked)} />{" "}
+            <label htmlFor="ss-html">{t("admin.school.htmlBlocks")}</label>
+            <br />
+            <small id="ss-html-hint">{t("admin.school.htmlBlocksHint")}</small>
           </div>
           <div className="field">
             <label htmlFor="ss-colour">{t("admin.school.colour")}</label>

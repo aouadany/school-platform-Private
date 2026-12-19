@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import content_preview as preview
 from app import teaching
 from app import teaching_give as give
+from app import teaching_page
 from app import teaching_grid as grid_rules
 from app.api.errors import CodedError
 from app.db import get_session
@@ -219,6 +220,15 @@ class CourseOut(BaseModel):
     sections: list[SectionOut]
 
 
+class PageFileOut(BaseModel):
+    """8a: a course file shown as an attachment card in a page."""
+    path: str  # under media_base
+    name: str
+    ext: str
+    size: int
+    opens: Literal["viewer", "download"]
+
+
 class PageOut(BaseModel):
     id: uuid.UUID
     title: str
@@ -227,6 +237,8 @@ class PageOut(BaseModel):
     can_edit: bool
     media_base: str
     images: dict[str, str]
+    files: dict[str, PageFileOut] = {}
+    html_blocks: bool = True  # 8a: false when the school turned HTML blocks off (the page shows a notice instead)
 
 
 class UploadOut(BaseModel):
@@ -266,6 +278,17 @@ def _media_base(course) -> str:
 
 def _rel(f) -> str:
     return f.storage_key.split("/files/", 1)[1]
+
+
+async def page_files(session: AsyncSession, course, doc: dict) -> dict[str, PageFileOut]:
+    """The attachment cards of a page: only the files it names, only of this course."""
+    ids = teaching_page.attachments(doc) if isinstance(doc, dict) else set()
+    if not ids:
+        return {}
+    rows = (await session.execute(select(TeachingFile).where(TeachingFile.course_id == course.id, TeachingFile.kind == "file",
+                                                             TeachingFile.id.in_(ids)))).scalars()
+    return {str(f.id): PageFileOut(path=_rel(f), name=f.name, ext=f.ext, size=f.size,
+                                   opens="download" if f.ext in teaching.DOWNLOADED else "viewer") for f in rows}
 
 
 # --- Courses -----------------------------------------------------------------------------------------------------------
@@ -423,7 +446,8 @@ async def get_page(course_id: uuid.UUID, item_id: uuid.UUID, actor: Actor = Depe
     p = await teaching.page(session, actor, course_id, item_id)
     course = (await teaching.access(session, actor, course_id)).course
     files = {str(f.id): _rel(f) for f in await _images(session, course)}
-    return _no_store(PageOut(**p, media_base=_media_base(course), images=files))
+    return _no_store(PageOut(**p, media_base=_media_base(course), images=files, files=await page_files(session, course, p["doc"]),
+                             html_blocks=actor.school.html_blocks_enabled))
 
 
 async def _images(session: AsyncSession, course) -> list:

@@ -389,6 +389,7 @@ async def copy_course(session: AsyncSession, actor: Actor, course_id: uuid.UUID,
             payload["file_id"] = mapping[payload["file_id"]]
         if it.kind == "page" and isinstance(payload.get("doc"), dict):
             payload["doc"] = pages.rewrite_images(payload["doc"], mapping)
+            write_embeds(new, pages.embeds(payload["doc"]))  # 8a: the copy gets its own HTML block pages
         ni = TeachingItem(id=item_map[it.id], section_id=section_map[it.section_id], course_id=new.id, school_id=actor.school.id,
                           position=it.position, kind=it.kind, title=it.title, state=it.state,
                           available_from=it.available_from, available_until=it.available_until, payload=payload,
@@ -557,6 +558,16 @@ async def _payload(session: AsyncSession, actor: Actor, course: TeachingCourse, 
                 TeachingFile.course_id == course.id, TeachingFile.kind == "image", TeachingFile.id.in_(images)))).scalars())
             if images - found:
                 raise _err(status.HTTP_422_UNPROCESSABLE_ENTITY, "page_invalid", "an image is not one of this course's images")
+        attached = pages.attachments(doc)
+        if attached:
+            found = set((await session.execute(select(TeachingFile.id).where(
+                TeachingFile.course_id == course.id, TeachingFile.kind == "file", TeachingFile.id.in_(attached)))).scalars())
+            if attached - found:
+                raise _err(status.HTTP_422_UNPROCESSABLE_ENTITY, "page_invalid", "an attached file is not one of this course's files")
+        blocks = pages.embeds(doc)
+        if blocks and not actor.school.html_blocks_enabled:
+            raise _err(status.HTTP_422_UNPROCESSABLE_ENTITY, "html_blocks_off", "this school has turned HTML blocks off")
+        write_embeds(course, blocks)
         return {"language": language, "doc": doc}
     if kind == "file":
         fid = _uuid(raw.get("file_id"))
@@ -751,17 +762,24 @@ def _files_of(it: TeachingItem) -> set[str]:
     if it.kind == "file" and p.get("file_id"):
         return {str(p["file_id"])}
     if it.kind == "page" and isinstance(p.get("doc"), dict):
-        found: set[str] = set()
-
-        def walk(n: dict) -> None:
-            if n.get("type") == "image" and isinstance(n.get("attrs"), dict) and n["attrs"].get("fileId"):
-                found.add(str(n["attrs"]["fileId"]))
-            for ch in n.get("content") or []:
-                if isinstance(ch, dict):
-                    walk(ch)
-        walk(p["doc"])
-        return found
+        return pages.files_used(p["doc"])  # images and (8a) attachments
     return set()
+
+
+def embed_rel(embed_id: str) -> str:
+    """Where an HTML block is under the course's media address (the content server serves it with its own rules)."""
+    return f"embeds/{embed_id}.html"
+
+
+def write_embeds(course: TeachingCourse, blocks: dict[str, str]) -> None:
+    """8a: each HTML block becomes its own page on the content server (named by its content, so unchanged blocks are
+    not written again). Old blocks are left: they are a few KB, unreachable without the course's 3-hour address, and
+    removed with the course's folder."""
+    store = get_store()
+    for eid, html in blocks.items():
+        key = f"{course_prefix(course)}/files/{embed_rel(eid)}"
+        if not store.exists(key):
+            store.put(key, pages.embed_page(html))
 
 
 async def _drop_files(session: AsyncSession, course: TeachingCourse, ids: set[str]) -> None:

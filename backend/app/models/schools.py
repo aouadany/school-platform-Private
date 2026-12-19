@@ -30,6 +30,8 @@ class School(Base):
     # Per school, OFF by default (the Arabic is a preview until reviewed). ARABIC_ENABLED stays the master switch.
     arabic_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     brand_color: Mapped[str | None] = mapped_column(Text, nullable=True)  # "#rrggbb", lower case
+    # 8a: teachers may add HTML blocks (embed codes) to pages; the school admin can turn them off (owner, 2026-12-19)
+    html_blocks_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     created_at: Mapped[datetime] = created_at_column()
 
 

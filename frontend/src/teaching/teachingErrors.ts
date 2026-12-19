@@ -4,7 +4,7 @@ import { ApiError } from "../shared/api";
 
 const CODES = [
   "course_not_found", "read_only", "not_allowed", "was_published", "editor_not_teacher", "section_not_found", "item_not_found",
-  "dates", "too_many", "page_invalid", "file_missing", "link_invalid", "lesson_not_available", "file_type", "file_too_big",
+  "dates", "too_many", "page_invalid", "html_blocks_off", "file_missing", "link_invalid", "lesson_not_available", "file_type", "file_too_big",
   "file_empty", "file_mismatch", "file_not_found", "order_changed", "cannot_open", "bad_kind",
   // 7b: groups, giving a course, the student's side
   "not_your_class", "no_target", "class_archived", "group_not_found", "not_in_class", "assignment_not_found", "has_results",

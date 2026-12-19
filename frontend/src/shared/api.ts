@@ -10,6 +10,7 @@ export interface SchoolRow {
   slug: string | null;
   active: boolean;
   arabic_enabled: boolean;
+  html_blocks_enabled?: boolean; // 8a: teachers may add HTML blocks to pages (school admin's switch, on by default)
   brand_color: string | null;
   assets: string[]; // logo, favicon, sign_in_image
   my_roles: string[];
@@ -25,6 +26,7 @@ export interface MembershipRow {
 export interface SchoolSettings {
   name?: string;
   arabic_enabled?: boolean;
+  html_blocks_enabled?: boolean;
   brand_color?: string | null;
 }
 
@@ -591,6 +593,17 @@ export interface TeachingPage {
   can_edit: boolean;
   media_base: string;
   images: Record<string, string>;
+  /** 8a: the course files the page shows as attachment cards. */
+  files?: Record<string, PageFile>;
+  /** 8a: false when the school turned HTML blocks off. */
+  html_blocks?: boolean;
+}
+export interface PageFile {
+  path: string;
+  name: string;
+  ext: string;
+  size: number;
+  opens: "viewer" | "download";
 }
 export interface TeachingUpload {
   id: string;

@@ -60,3 +60,37 @@
 .grid-cell { background: none; border: 1px solid var(--sp-border); border-radius: 8px; padding: 4px 8px; color: inherit;
   font: inherit; text-align: start; cursor: pointer; inline-size: 100%; }
 .grid-cell:focus-visible { outline: 2px solid var(--sp-focus, currentColor); outline-offset: 2px; }
+
+/* Group 8a: the document editor's elements. Boxes keep the page's own text colour (contrast); the coloured edge only
+   repeats what the icon and the word already say. */
+.doc-callout { border: 1px solid var(--sp-border); border-inline-start-width: 6px; border-radius: 8px; padding: 8px 12px;
+  margin-block: 12px; }
+.doc-callout--note { border-inline-start-color: var(--sp-blue); }
+.doc-callout--tip { border-inline-start-color: var(--sp-green); }
+.doc-callout--warning { border-inline-start-color: var(--sp-amber); }
+.doc-callout-label { margin-block: 0 4px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.doc-math-block { text-align: center; margin-block: 12px; overflow-x: auto; font-size: 1.15em; }
+.doc-math { font-size: 1.05em; }
+.doc-math-source { font-family: monospace; }
+.doc-math-edit { border: 1px dashed transparent; border-radius: 6px; background: transparent; color: inherit; padding: 0 2px;
+  cursor: pointer; font: inherit; }
+.doc-math-edit:hover, .doc-math-edit:focus-visible { border-color: var(--sp-border-strong); }
+.doc-math-edit:focus-visible { outline: 3px solid var(--sp-focus, #2563eb); outline-offset: 2px; }
+.doc-card { border: 1px dashed var(--sp-border-strong); border-radius: 8px; padding: 6px 10px; margin-block: 8px; }
+.doc-card-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.doc-card-body p { margin: 0; }
+.doc-card-actions { display: flex; gap: 4px; }
+.doc-atom.is-selected, .doc-card.is-selected { outline: 3px solid var(--sp-focus, #2563eb); outline-offset: 2px; }
+.doc-video { margin: 12px 0; }
+.doc-video-frame { position: relative; inline-size: 100%; max-inline-size: 720px; aspect-ratio: 16 / 9; }
+.doc-video-frame iframe { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; border: 0; border-radius: 8px; }
+.doc-video figcaption { margin-block-start: 4px; }
+.doc-file { padding: 8px 12px; border: 1px solid var(--sp-border); border-radius: 8px; overflow-wrap: anywhere; }
+.doc-html { display: block; inline-size: 100%; border: 1px solid var(--sp-border); border-radius: 8px; background: #fff;
+  margin-block: 12px; }
+.doc-html-off { padding: 8px 12px; border: 1px dashed var(--sp-border-strong); border-radius: 8px; }
+.doc-palette { display: flex; flex-wrap: wrap; gap: 4px; margin-block: 8px; }
+.doc-palette .tool-btn { min-inline-size: 44px; font-size: 1.05em; }
+.doc-mathfield math-field { display: block; inline-size: 100%; min-block-size: 48px; font-size: 1.4em; padding: 4px 8px;
+  border: 1px solid var(--sp-border-strong); border-radius: 10px; }
+.doc-math-preview { padding: 8px; border: 1px solid var(--sp-border); border-radius: 8px; overflow-x: auto; }

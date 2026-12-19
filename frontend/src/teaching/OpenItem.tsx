@@ -103,7 +103,8 @@ export function ItemViewer({ opening, onClose, loadPage, loadOpen, student = fal
       {!student && <p style={{ marginBlock: "0 8px" }}><strong>{t("teaching.open.notRecorded")}</strong></p>}
       {(error ?? tab.error) && <p role="alert" className="error-text">{t((error ?? tab.error)!)}</p>}
       {!error && item && (item.kind === "page" || item.kind === "lesson" || (item.kind === "file" && item.file?.opens === "viewer" && !isPdf)) && !page && !link && <p role="status">{t("common.loading")}</p>}
-      {page && <PageView doc={page.doc} language={page.language} mediaBase={page.media_base} images={page.images} />}
+      {page && <PageView doc={page.doc} language={page.language} mediaBase={page.media_base} images={page.images}
+        files={page.files} htmlBlocks={page.html_blocks !== false} />}
       {item?.kind === "link" && item.url && (
         <>
           <p>{t("teaching.open.linkLeaves")}</p>

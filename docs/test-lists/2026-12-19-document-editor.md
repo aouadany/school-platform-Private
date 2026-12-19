@@ -1,0 +1,65 @@
+# Dev test list: group 8a (the document editor: maths, video, files, boxes, HTML blocks)
+
+Branch `work/group-8a-editor`. **Migration 0011** (one setting per school: HTML blocks on / off; offline SQL in
+`docs/migrations-sql/0011_html_blocks_switch.sql`). Check first, **in PowerShell, from the project folder** (not `frontend`):
+1. `git branch --show-current` says `work/group-8a-editor`.
+2. `docker compose -f docker-compose.dev.yml exec api alembic current` says `0011 (head)`.
+
+Use http://127.0.0.1:5173 and reload with Ctrl+F5 first. Accounts (School A): Tom Teacher (editor of Forces), Sally Student,
+Alice Admin (school admin). Do not paste passwords into your report.
+Data from 7c: Forces is published; section **Week 2** holds Quiz sheet (only for Sally). Sally finished Start, so Week 2 is
+open for her.
+
+## Tom: writing a page
+3. Tom > Courses > Forces > Week 2 > **Add** > Page, title **Maths and media** > open it. The toolbar has, after "Line":
+   **Formula**, **Video**, **File**, **Box**, **HTML**.
+4. Type a line "Kinetic energy:". **Formula**: a window "Add a formula" with a maths field, a row of ready expressions
+   (a⁄b, xⁿ, √, ±, ×, ≤, π, Ω, m/s², H₂O, ⇌ …) and a field "LaTeX (for those who know it)". Type in the LaTeX field
+   `E_k = \frac{1}{2} m v^{2}`: "How it will look:" shows the formula with a real fraction bar. Tick **Show it on its own
+   line, centred** > **Add the formula**: the formula shows in the page, centred, with Edit / Remove.
+5. In a new line type "Newton: " then **Formula** and this time use the **maths field** and the buttons only (click in
+   the field, type F, =, m, click **×**, type a). **Add the formula**: the formula sits inside the line. Click it: "Change
+   the formula" opens with it.
+6. **Formula** > LaTeX field `\href{https://example.org}{x}` > Add: "This command is not allowed in a formula: \href." and
+   nothing is added. Cancel.
+7. **Video** > link `https://example.org/video` > title "Test" > Add: "Paste the address of a YouTube or Vimeo video
+   (starting with https://).". Change the link to `https://www.youtube.com/watch?v=aqz-KE-bpKQ`, title "Big Buck Bunny"
+   > **Add the video**: a card "▶ YouTube video: Big Buck Bunny" with Edit / Remove.
+8. **File** > choose any small PDF of yours (invented content) > **Attach the file**: a card "📎 <file name>" right after
+   the video (the video is still there).
+9. Click in the "Kinetic energy:" line > **Box** > Kind of box **Warning** > **Put in a box**: the line is now in a box
+   that starts with "⚠️ Warning". Click **Change** in the box > Kind **Tip** > Apply: "💡 Tip".
+10. **HTML** > the window warns "The site you embed sees each student's visit…". Title **Check**, HTML code:
+    `<p>Hello from an HTML block</p><script>document.write('Can it reach the platform? ' + (function(){try{return parent.document ? 'YES' : 'no'}catch(e){return 'no'}})())</script>`
+    > Add: a card "⟨/⟩ HTML block: Check".
+11. **Save the page**: "All changes saved". **Preview**: the two formulas drawn, the video plays inside the page (with
+    "Open it on YouTube" under it), the file card "Open <name>" opens the PDF in a new tab, the box with "💡 Tip", and the
+    HTML block frame showing "Hello from an HTML block" and "**Can it reach the platform? no**".
+
+## Sally: reading it
+12. Tom publishes the page. Sally > My courses > Forces > Week 2 > **Maths and media**: everything as in item 11 (formulas,
+    video plays, PDF opens, box, HTML block says "no").
+
+## The school's switch
+13. Alice Admin > School settings: a box **Teachers may add HTML blocks (embed codes) to their pages** (ticked) with its
+    explanation. Untick > Save.
+    - Sally reloads the page: instead of the block, 'Embedded content ("Check") is turned off in this school.'
+    - Tom opens the page editor: no **HTML** button. **Save the page**: "This school has turned HTML blocks off. Remove the
+      HTML block to save the page."
+    - Alice ticks the box again > Save. Sally's page shows the block again.
+
+## Covered by tests, skip
+- Copying a course keeps the formulas, videos, boxes and HTML blocks and gives the copy its own files.
+- The server refuses any other formula command, any other video site, HTML blocks over 50 000 characters, and an
+  attached file of another course. A student's own documents (group 8b) will refuse HTML blocks and videos.
+
+## Language, phone, themes
+14. Page language **Arabic** (page editor > Page language > Arabic, Save): the text is right to left, the formulas still
+    read left to right.
+15. French: the buttons **Formule**, **Vidéo**, **Fichier**, **Encadré**, **HTML**; the windows in French ("Ajouter une
+    formule", "Expressions prêtes", "Joindre un fichier", "Type d'encadré"); "Remarque / Astuce / Attention" in boxes.
+16. Both themes: boxes, cards and formulas readable; each box shows an icon AND a word. Phone width (375 px, the owner,
+    Chrome F12 phone view): the expression buttons wrap, the video fits the width, the windows fit and scroll, every
+    button can be reached.
+
+Report: `# | OK / Failed / Partly / Not reached | What I saw | Screenshot`. Items 1-2 are for the owner (terminal).
