@@ -96,3 +96,12 @@ Reload with Ctrl+F5 first.
     picker has a fixed width. **Fixed** for every file picker in the app (one shared rule). Checked at 300 px: no
     sideways scroll with the rule, 23 px of scroll without it.
 - R1, R2, R3: **not run yet**.
+
+## Retest R1-R3 results (2026-12-19, tester, desktop width)
+- R1: OK. The file card showed the name at once, still did after Save + F5, opened in a new tab from Preview, and Sally
+  saw and opened the same card. (The tester attached a small picture instead of a PDF; same check.)
+- R2: OK in all three places (editor, Preview, Sally's page). Formulas are light text (rgb 203,213,225) on the dark
+  background, measured by the tester. No colour code was changed: the first report could not be reproduced by me either,
+  so it was most likely misread from a screenshot. Closed.
+- R3: OK. No scroll arrows beside the formula on its own line, in the editor or Preview.
+- **8a manual test complete.**
