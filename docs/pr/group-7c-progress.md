@@ -19,6 +19,7 @@ Branch: `work/group-7c-progress` (on top of main after 7b, PR 16). **No migratio
 ## Checked
 - Backend: **401 passed**, 1 skipped (real-LRS run, on demand). New tests/test_rules.py (6): rules checked when saved (every refusal code, loops, read-only people), locks and their reasons with Mark as done, "only for" groups and students, the grid with why-locked and overrides (kept after a rule change; coordinator reads only; another class's student refused), delete refused while a condition uses it and copies keep the rules, the lesson conditions and scores (at least / at most include X, ANY, excused).
 - Frontend: **268 passed** (teaching/rules-ui.test.tsx, 4 new); tsc and eslint clean.
+- Manual test (2026-12-19): owner items 1-2 OK; tester items 3-20 OK except 14 "Partly", which was a mistake in the test list (Tom teaches only 7A, so the grid rightly lists only 7A); list corrected. Phone width: owner check pending.
 - Rules I chose: DECISIONS "7c rules, locks, the grid". Test list: docs/test-lists/2026-12-19-rules-progress.md. TRACKING-SPEC: overrides are not sent to the LRS.
 
 ## Not in this PR

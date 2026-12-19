@@ -23,7 +23,7 @@ Data from the 7b test: Forces is published, section **Start** holds **Video site
 11. Forces > **Students' progress**: class **7A Maths**; a table with Sally Student and Sam Student as rows, Video site / Introduction / Notes / Quiz sheet as columns (each with its kind, section and rule). Sam: "✓ Done" on Start's items; Sally: "○ Not started" on Video site and "🔒 Locked" on Introduction. Column Total: "N of M".
 12. Click Sally's **Introduction** cell: a window "Sally Student: Introduction" with "Why it is locked for Sally Student:" and the in-order sentence. Close. Click Sam's **Quiz sheet** cell: "· Not for them" and "This item is only for some groups or students; this student does not see it."
 13. Click Sally's **Video site** cell > **Excuse**: "The student is excused for this item."; the cell shows "– Excused (by a teacher)", and Sally's Introduction cell is no longer Locked. Sally's page: Video site "Excused by your teacher", Introduction opens. Back on the grid: Video site cell > **Remove the teacher's change**: back to "Not started", Introduction locked again.
-14. "Show": **Group A** lists Sally and Sam; the class list also has 8B Science and 9C History (their students, all "Not started" or "Done").
+14. "Show": **Group A** lists Sally and Sam. The class list has only 7A Maths: Tom teaches only 7A, and a teacher sees only the classes they teach (8B is Tina's, 9C is Theo's). *(Corrected after the run; the first text wrongly expected 8B and 9C.)*
 
 ## Sally: going through
 15. Sally opens Video site (new tab), back: Introduction is open and shows **Mark as done**; Notes is still locked. Open Introduction and close it: still "Opened", Notes still locked (its rule is "marked done"). **Mark as done**: "✓ Done", Notes opens (it said "Opens after “Introduction” …" until then). Open Notes: "Opened". Week 2 is no longer locked and Quiz sheet opens. My courses: "N of N done" for the opened items.
@@ -41,3 +41,11 @@ Data from the 7b test: Forces is published, section **Start** holds **Video site
 20. Both themes: the padlock and statuses show an icon AND a word; the grid cells are readable. Phone width (375 px, the owner, Chrome F12 phone view): the grid scrolls sideways, the Rules window fits and scrolls, every button can be reached.
 
 Report: `# | OK / Failed / Partly / Not reached | What I saw | Screenshot`. Items 1-2 are for the owner (terminal).
+
+## Results (2026-12-19)
+- Owner, items 1-2: OK (branch work/group-7c-progress, database 0010 head; the compose command must run from the project folder, not frontend).
+- Tester, items 3-13 and 15-19: OK.
+- 14: Partly. Group A filter OK. The class list showed only 7A Maths, not 8B and 9C. **Not a bug:** Tom teaches only 7A; 8B is Tina's and 9C is Theo's, and a teacher sees only their own classes' students (Theo saw only 9C, Carla saw 7A and 8B, as expected). The test list was wrong and is corrected above.
+- 20: OK for both themes. The tester skipped phone width; that is the owner's check (still to do).
+- Note on 7: the refusal text showed below the visible part of the window in the tester's tool; they read it from the page text. Not an app bug.
+- The tester removed the temporary conditions used for 19-20; Quiz sheet is back to "Only for: Sally Student".
