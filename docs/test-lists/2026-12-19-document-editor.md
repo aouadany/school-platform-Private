@@ -87,3 +87,12 @@ Reload with Ctrl+F5 first.
   **screenshot** of what you see, and say which page it was (editor, Preview, or Sally's page).
 - R3: the formula on its own line (Kinetic energy) shows no small scroll arrows beside it, in the editor and in Preview.
 - R4 (owner): phone width 375 px (Chrome F12 phone view), item 16.
+
+## Retest results (2026-12-19, tester)
+- The tester ran R4 (phone width) instead of R1-R3, at about 299 px and 198 px (narrower than a 375 px phone):
+  - Toolbar wraps: OK. Video fits: OK. Every button reachable: OK at 299 px. At 198 px the tester's tool stopped
+    clicking (a tool problem, not the app), so that width is incomplete.
+  - Windows fit: **Partly**. The File window scrolled sideways a little because of the browser's file picker. Cause: the
+    picker has a fixed width. **Fixed** for every file picker in the app (one shared rule). Checked at 300 px: no
+    sideways scroll with the rule, 23 px of scroll without it.
+- R1, R2, R3: **not run yet**.

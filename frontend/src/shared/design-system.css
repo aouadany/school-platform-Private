@@ -336,3 +336,6 @@ html[data-theme="slate"] .sp-btn--primary:disabled {
 }
 
 .lang-switch .lang-preview { font-size: 0.85em; font-weight: 400; }
+
+/* The browser's file picker has a fixed width; on a narrow phone it made dialogs scroll sideways (tester 8a, R4). */
+input[type="file"] { max-inline-size: 100%; min-inline-size: 0; }
